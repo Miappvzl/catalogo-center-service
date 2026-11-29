@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import AdminNavigation from '@/components/admin/AdminNavigation'
 import FiscalGatekeeper from '@/components/admin/FiscalGatekeeper' // 🚀 INYECCIÓN AQUÍ
 import QuickCheckoutSheet from '@/components/admin/QuickCheckoutSheet'
+import { evaluateStoreSubscription } from '@/lib/config/billing'
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies()
@@ -29,15 +30,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect('/onboarding')
   }
 
+// ------------------------------------------------------------------
+  // 🛡️ INTERCEPCIÓN B: Modo de Solo Lectura con Soporte de 5 Días de Gracia
   // ------------------------------------------------------------------
-  // 🛡️ INTERCEPCIÓN B: Modo de Solo Lectura (Look but don't touch)
-  // ------------------------------------------------------------------
-  const targetDateString = store.subscription_ends_at || store.trial_ends_at;
-  const expirationDate = targetDateString ? new Date(targetDateString) : new Date();
-  const now = new Date();
-
-  // Evaluamos si está vencido. ¡Ya NO hacemos redirect!
-  const isExpired = expirationDate < now || store.subscription_status === 'expired';
+  const subscriptionEval = evaluateStoreSubscription(store);
+  const isExpired = subscriptionEval.isExpired;
   // ------------------------------------------------------------------
 
   // app/admin/layout.tsx

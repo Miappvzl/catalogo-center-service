@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getSupabase } from '@/lib/supabase-client'
-import { PREZISO_BILLING } from '@/lib/config/billing'
+import { PREZISO_BILLING, evaluateStoreSubscription } from '@/lib/config/billing'
 
 // ============================================================================
 // ISOTIPO OFICIAL VECTORIAL DE WHATSAPP (OBSIDIAN EDITION)
@@ -47,8 +47,11 @@ interface SubscriptionBannerProps {
 
 export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
   const [mounted, setMounted] = useState(false)
-  const [daysLeft, setDaysLeft] = useState<number | null>(null)
-  const [bannerType, setBannerType] = useState<'hidden' | 'trial' | 'trial_expired' | 'active_expiring' | 'active_expired'>('hidden')
+ const [daysLeft, setDaysLeft] = useState<number | null>(null)
+  const [hoursLeft, setHoursLeft] = useState<number | null>(null)
+  const [bannerType, setBannerType] = useState<
+    'hidden' | 'trial' | 'trial_expired' | 'active_expiring' | 'grace_period' | 'active_expired'
+  >('hidden')
   
   // 🚀 CONTROLADOR DE FLUJO EN 2 PASOS (PROGRESSIVE DISCLOSURE)
   const [showModal, setShowModal] = useState(false)
@@ -72,34 +75,42 @@ export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
     setMounted(true)
   }, [])
 
-  // 1. Evaluación de Fechas y Estado del Banner
+  // 1. Evaluación Determinista de Fechas, Trial (0d gracia) y Suscriptores (5d gracia)
   useEffect(() => {
     if (!store) return
 
-    const status = store.subscription_status
-    const hasPaidBefore = !!store.subscription_ends_at 
-    const targetDateString = hasPaidBefore ? store.subscription_ends_at : store.trial_ends_at
-    
-    if (!targetDateString) return
+    const subEval = evaluateStoreSubscription(store)
 
-    const endsAt = new Date(targetDateString)
-    const today = new Date()
-    
-    endsAt.setHours(0, 0, 0, 0)
-    today.setHours(0, 0, 0, 0)
-    
-    const diffTime = endsAt.getTime() - today.getTime()
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    if (subEval.isTrial) {
+      if (subEval.isExpired) {
+        setDaysLeft(0)
+        setHoursLeft(0)
+        setBannerType('trial_expired')
+      } else {
+        setDaysLeft(subEval.daysRemaining)
+        setHoursLeft(subEval.hoursRemaining)
+        setBannerType('trial')
+      }
+      return
+    }
 
-    setDaysLeft(diffDays)
-
-    if (hasPaidBefore) {
-      if (diffDays < 0 || status === 'expired') setBannerType('active_expired')
-      else if (diffDays <= 5) setBannerType('active_expiring')
-      else setBannerType('hidden') 
+    // Suscriptor comercial
+    if (subEval.isExpired) {
+      setDaysLeft(0)
+      setHoursLeft(0)
+      setBannerType('active_expired')
+    } else if (subEval.isInGracePeriod) {
+      setDaysLeft(subEval.graceDaysRemaining)
+      setHoursLeft(subEval.graceHoursRemaining)
+      setBannerType('grace_period')
+    } else if (subEval.daysRemaining <= 5) {
+      setDaysLeft(subEval.daysRemaining)
+      setHoursLeft(subEval.hoursRemaining)
+      setBannerType('active_expiring')
     } else {
-      if (diffDays < 0) setBannerType('trial_expired')
-      else setBannerType('trial')
+      setDaysLeft(subEval.daysRemaining)
+      setHoursLeft(subEval.hoursRemaining)
+      setBannerType('hidden')
     }
   }, [store])
 
@@ -148,28 +159,38 @@ export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
 
   if (bannerType === 'hidden' || daysLeft === null) return null
 
-  // --- TEXTOS FORMALES SIN EMOJIS ---
+ // --- TEXTOS FORMALES SIN EMOJIS ---
   let isCritical = false
   let message = ''
 
   switch (bannerType) {
     case 'trial':
       isCritical = daysLeft <= 3
-      message = isCritical 
-        ? `Suscripción requerida en ${daysLeft} día${daysLeft === 1 ? '' : 's'}.` 
-        : `Fase de prueba: ${daysLeft} días restantes.`
+      message =
+        hoursLeft !== null && hoursLeft <= 12
+          ? `Su prueba gratuita finaliza en ${hoursLeft} hora${hoursLeft === 1 ? '' : 's'}. Active su plan.`
+          : isCritical
+            ? `Suscripción requerida en ${daysLeft} día${daysLeft === 1 ? '' : 's'}.`
+            : `Fase de prueba: ${daysLeft} días restantes.`
       break
     case 'trial_expired':
       isCritical = true
       message = `Período de prueba expirado. Active su plan comercial.`
       break
     case 'active_expiring':
-      isCritical = daysLeft <= 2 
+      isCritical = daysLeft <= 2
       message = `Su licencia vence en ${daysLeft} día${daysLeft === 1 ? '' : 's'}.`
+      break
+    case 'grace_period':
+      isCritical = true
+      message =
+        hoursLeft !== null && hoursLeft <= 12
+          ? `Período de gracia finaliza en ${hoursLeft}h. Renueve ahora para evitar suspensión.`
+          : `Licencia vencida • Período de gracia activo (${daysLeft} día${daysLeft === 1 ? '' : 's'} restantes antes del corte).`
       break
     case 'active_expired':
       isCritical = true
-      message = `Licencia expirada. Acceso restringido a solo lectura.`
+      message = `Período de gracia concluido. Acceso restringido a solo lectura.`
       break
   }
 
@@ -218,10 +239,12 @@ export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
     }, 1200)
   }
 
-  // 🚀 ESTADO REAL Y DINÁMICO DE LA TIENDA
-  const getStatusBadge = () => {
+const getStatusBadge = () => {
     if (bannerType === 'active_expired' || bannerType === 'trial_expired') {
       return { label: 'Licencia Vencida', className: 'bg-rose-50 text-rose-700 border-rose-200/60' }
+    }
+    if (bannerType === 'grace_period') {
+      return { label: `En Gracia (${daysLeft}d)`, className: 'bg-amber-50 text-amber-800 border-amber-200/60' }
     }
     if (bannerType === 'trial') {
       return { label: 'Fase de Prueba', className: 'bg-amber-50 text-amber-800 border-amber-200/60' }

@@ -10,6 +10,7 @@ import RestaurantInterface from '@/components/restaurant/RestaurantInterface'
 import { Metadata } from 'next'
 import { Rocket } from 'lucide-react'
 import PrezisoFeedbackProvider from '@/components/ui/PrezisoFeedbackProvider'
+import { evaluateStoreSubscription } from '@/lib/config/billing'
 
 export const revalidate = 60
 
@@ -93,11 +94,10 @@ export default async function StorePage({
   const store = isPreview ? await getLiveStoreData(slug) : await getStoreData(slug)
   if (!store) return notFound()
 
-  // Escudo de Reputación / Suscripción
-  const targetDateString = store.subscription_ends_at || store.trial_ends_at
-  const expirationDate = targetDateString ? new Date(targetDateString) : new Date()
+// Escudo de Reputación / Suscripción (0 días de gracia en Trial, 5 días en Suscriptores)
+  const subscriptionEval = evaluateStoreSubscription(store)
 
-  if (expirationDate < new Date()) {
+  if (subscriptionEval.isExpired) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] flex flex-col items-center justify-center p-6 text-center font-sans relative overflow-hidden">
         <div className="bg-white p-10 md:p-14 rounded-3xl border border-gray-200 max-w-md w-full relative z-10">

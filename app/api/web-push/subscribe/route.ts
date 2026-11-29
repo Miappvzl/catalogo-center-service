@@ -9,23 +9,50 @@ export async function POST(request: Request) {
             process.env.SUPABASE_SERVICE_ROLE_KEY!
         );
 
-        const { subscription, storeId } = await request.json();
+       const { subscription, storeId, isBoss } = await request.json();
 
         if (!subscription || !subscription.endpoint || !storeId) {
             return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 });
         }
 
-        // Insertamos o actualizamos la suscripción usando el endpoint como llave única
+        // 1. Limpieza previa del mismo endpoint para esta tienda (inmune a ausencia de constraint UNIQUE compuesto)
+        await supabase
+            .from('push_subscriptions')
+            .delete()
+            .eq('store_id', storeId)
+            .eq('endpoint', subscription.endpoint);
+
+        // 2. Inserción limpia de las credenciales criptográficas VAPID
         const { error } = await supabase
             .from('push_subscriptions')
-            .upsert({
+            .insert({
                 store_id: storeId,
                 endpoint: subscription.endpoint,
                 p256dh: subscription.keys.p256dh,
                 auth: subscription.keys.auth
-            }, { onConflict: 'store_id, endpoint' });
+            });
 
         if (error) throw error;
+
+        // 3. Si la suscripción proviene de la consola Master (/boss), registramos el canal O(1)
+        if (isBoss) {
+            const { count } = await supabase
+                .from('notifications')
+                .select('id', { count: 'exact', head: true })
+                .eq('store_id', storeId)
+                .eq('type', 'boss_push_channel');
+
+            if (!count || count === 0) {
+                await supabase.from('notifications').insert({
+                    store_id: storeId,
+                    title: 'Canal Push Master Boss Activo',
+                    message: 'Dispositivo vinculado a alertas globales de plataforma.',
+                    type: 'boss_push_channel',
+                    is_read: true,
+                    link: '/boss'
+                });
+            }
+        }
 
         return NextResponse.json({ success: true, message: 'Suscripción guardada' });
 

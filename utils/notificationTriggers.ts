@@ -98,3 +98,118 @@ export async function triggerCriticalStockAlert({
         console.error('🔥 Error en el disparador de stock crítico:', error);
     }
 }
+
+const BOSS_ADMIN_EMAIL = 'quanzosinc@gmail.com';
+
+export interface BossPushAlertParams {
+    title: string;
+    body: string;
+    url?: string;
+    tag?: string;
+}
+
+/**
+ * Localiza los store_id asociados al Boss (quanzosinc@gmail.com) en O(1)
+ * y envía una notificación Web Push a todos los teléfonos/dispositivos registrados del Boss.
+ */
+export async function triggerBossPushNotification({
+    title,
+    body,
+    url = '/boss',
+    tag = 'preziso-boss-alert'
+}: BossPushAlertParams) {
+    try {
+        const supabase = createClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.SUPABASE_SERVICE_ROLE_KEY!
+        );
+
+        const bossStoreIds = new Set<string>();
+
+        // 1. Búsqueda O(1) por canal registrado explícitamente desde la consola /boss
+        const { data: registeredChannels } = await supabase
+            .from('notifications')
+            .select('store_id')
+            .eq('type', 'boss_push_channel')
+            .limit(5);
+
+        if (registeredChannels && registeredChannels.length > 0) {
+            registeredChannels.forEach((row) => {
+                if (row.store_id) bossStoreIds.add(row.store_id);
+            });
+        }
+
+        // 2. Fallback automático: resolver el user_id de quanzosinc@gmail.com y su tienda asociada
+        if (bossStoreIds.size === 0) {
+            const { data: usersData } = await supabase.auth.admin.listUsers({
+                page: 1,
+                perPage: 1000
+            });
+            const bossUser = usersData?.users?.find(
+                (u) => u.email?.toLowerCase() === BOSS_ADMIN_EMAIL.toLowerCase()
+            );
+
+            if (bossUser) {
+                const { data: bossStores } = await supabase
+                    .from('stores')
+                    .select('id')
+                    .eq('user_id', bossUser.id);
+
+                bossStores?.forEach((st) => bossStoreIds.add(st.id));
+            }
+        }
+
+        if (bossStoreIds.size === 0) return;
+
+        // 3. Obtener todas las suscripciones Web Push activas del Boss
+        const { data: subs } = await supabase
+            .from('push_subscriptions')
+            .select('*')
+            .in('store_id', Array.from(bossStoreIds));
+
+        if (!subs || subs.length === 0) return;
+
+        webpush.setVapidDetails(
+            `mailto:${BOSS_ADMIN_EMAIL}`,
+            process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
+            process.env.VAPID_PRIVATE_KEY!
+        );
+
+        const payload = JSON.stringify({
+            title,
+            body,
+            url,
+            tag,
+            icon: '/favicon-circle.png',
+            badge: '/badge.png'
+        });
+
+        // Deduplicar por endpoint físico para no enviar doble push al mismo teléfono
+        const uniqueSubs = Array.from(
+            new Map(subs.map((s) => [s.endpoint, s])).values()
+        );
+
+        await Promise.all(
+            uniqueSubs.map((sub) =>
+                webpush
+                    .sendNotification(
+                        {
+                            endpoint: sub.endpoint,
+                            keys: { p256dh: sub.p256dh, auth: sub.auth }
+                        },
+                        payload
+                    )
+                    .catch(async (err) => {
+                        if (err.statusCode === 410 || err.statusCode === 404) {
+                            await supabase
+                                .from('push_subscriptions')
+                                .delete()
+                                .eq('endpoint', sub.endpoint);
+                        }
+                    })
+            )
+        );
+    } catch (error) {
+        console.error('🔥 Error enviando Web Push al Boss:', error);
+    }
+}

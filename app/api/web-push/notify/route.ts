@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
+import { triggerBossPushNotification } from '@/utils/notificationTriggers';
 
 export async function POST(request: Request) {
     try {
@@ -17,7 +18,21 @@ export async function POST(request: Request) {
             process.env.SUPABASE_SERVICE_ROLE_KEY!
         );
 
-        const { storeId, orderNumber, totalUsd, customerName } = await request.json();
+       const bodyData = await request.json();
+
+        // 🚀 ALERTA DIRECTA AL BOSS: Nuevo Comercio Registrado en Onboarding
+        if (bodyData.event === 'new_store_onboarding') {
+            const { storeName, slug, storeType, phone } = bodyData;
+            await triggerBossPushNotification({
+                title: '🚀 Nuevo Usuario en Preziso',
+                body: `${storeName} (${slug}.preziso.shop) se registró (${storeType === 'restaurant' ? 'FoodTech' : 'Retail'}) • Tel: ${phone || 'S/N'}`,
+                url: '/boss',
+                tag: `new-store-${slug}`
+            });
+            return NextResponse.json({ success: true, message: 'Alerta de nuevo usuario enviada al Boss' });
+        }
+
+        const { storeId, orderNumber, totalUsd, customerName } = bodyData;
 
         // 3. Buscamos a qué dispositivos debemos avisarle de esta venta
         const { data: subscriptions, error } = await supabase

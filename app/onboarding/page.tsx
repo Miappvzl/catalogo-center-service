@@ -152,6 +152,19 @@ export default function OnboardingWizard() {
 
     await processReferral(user.id, partnerCode).catch(console.error)
 
+    // 🚀 NOTIFICACIÓN PUSH AL BOSS: Aviso instantáneo de nuevo usuario registrado
+      fetch('/api/web-push/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'new_store_onboarding',
+          storeName: storeName.trim(),
+          slug: slug.trim(),
+          storeType,
+          phone: phone.replace(/\D/g, '')
+        })
+      }).catch(() => {})
+
       setTimeout(() => {
         router.refresh()
         router.push('/admin?welcome=true')
