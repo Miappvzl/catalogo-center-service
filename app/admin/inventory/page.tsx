@@ -1,7 +1,6 @@
 'use client'
-
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { ArrowLeft, Search, AlertTriangle, CheckCircle2, XCircle, Package, Save, Loader2, ArrowUpRight, Receipt, Star, GripVertical, X, Zap, ChevronRight, Barcode, ArrowUpDown, ChevronDown, Check, Eye, EyeOff, Trash2, Tag, ArrowUp, Megaphone, Layers } from 'lucide-react'
+import { ArrowLeft, Search, AlertTriangle, CheckCircle2, XCircle, Package, Save, Loader2, ArrowUpRight, Receipt, Star, GripVertical, X, Zap, ChevronRight, Barcode, ArrowUpDown, ChevronDown, Check, Eye, EyeOff, Trash2, Tag, ArrowUp, Megaphone, Layers, DollarSign } from 'lucide-react'
 import { AnimatePresence, motion, Reorder } from 'framer-motion'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase-client'
@@ -14,6 +13,7 @@ import TaxCatalogToggle from '@/components/admin/TaxCatalogToggle'
 import { getVariantSwatchStyle } from '@/utils/ColorUtils'
 import { deleteStoreDemoProducts } from '@/app/admin/orders/action'
 import { formatUSD } from '@/utils/currency'
+import QuickPricingModal, { QuickPricingProductPayload, QuickPricingStoreContext, QuickPricingSaveResult } from '@/components/admin/QuickPricingModal'
 
 type InventorySortOption = 'recent' | 'price_asc' | 'price_desc' | 'stock_asc' | 'stock_desc' | 'margin_asc' | 'margin_desc';
 type InventoryFilterStatus = 'all' | 'active' | 'draft' | 'featured' | 'discounted' | 'below_cost' | 'campaign' | 'collection' | 'low' | 'out';
@@ -69,12 +69,23 @@ interface InventoryItem {
     cashPrice: number;
     listPrice: number;
     compareAtPrice: number | null;
-   hasActiveDiscount: boolean;
+    hasActiveDiscount: boolean;
     discountLabel: string | null;
     unitCost: number | null;
     profitUsd: number | null;
     marginPct: number | null;
     isBelowCost: boolean;
+    baseCashPrice: number;
+    basePenalty: number;
+    baseCompareAt: number | null;
+    baseCost: number | null;
+    wholesaleActive: boolean;
+    wholesaleMinQty: number;
+    wholesaleDiscountPct: number;
+    overridePrice: number | null;
+    overridePenalty: number | null;
+    overrideCompareAt: number | null;
+    overrideCost: number | null;
     isTaxExempt: boolean;
     isFeatured: boolean;
     displayOrder: number;
@@ -242,10 +253,10 @@ export default function InventoryPage() {
             setIsSavingOrder(false)
         }
     }
- // 🚀 ESTADOS DETERMINISTAS EN SSR Y CLIENTE (Cero Hydration Mismatch)
+    // 🚀 ESTADOS DETERMINISTAS EN SSR Y CLIENTE (Cero Hydration Mismatch)
     const [filterStatus, setFilterStatus] = useState<InventoryFilterStatus>('all')
     const [sortBy, setSortBy] = useState<InventorySortOption>('recent')
-   const [selectedCampaignId, setSelectedCampaignId] = useState<string>('ALL')
+    const [selectedCampaignId, setSelectedCampaignId] = useState<string>('ALL')
     const [selectedCollectionId, setSelectedCollectionId] = useState<string>('ALL')
     const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
     const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false)
@@ -275,7 +286,7 @@ export default function InventoryPage() {
             if (savedCampaign) setSelectedCampaignId(savedCampaign)
             if (savedCollection) setSelectedCollectionId(savedCollection)
             if (savedCat) setSelectedCategory(savedCat)
-        } catch {}
+        } catch { }
         isFilterStorageHydratedRef.current = true
     }, [])
 
@@ -314,6 +325,9 @@ export default function InventoryPage() {
     const [savingButtons, setSavingButtons] = useState<{ [key: string]: boolean }>({})
     const [fiscalProfile, setFiscalProfile] = useState<string | null>(null)
     const [showTaxInCatalog, setShowTaxInCatalog] = useState(false)
+    const [pricingStoreContext, setPricingStoreContext] = useState<QuickPricingStoreContext | null>(null)
+    const [productActiveCampaignMap, setProductActiveCampaignMap] = useState<Record<string, QuickPricingProductPayload['activeCampaign']>>({})
+    const [pricingModalTarget, setPricingModalTarget] = useState<{ productId: string; variantId: string | null } | null>(null)
 
     useEffect(() => {
         if (!isSortOpen) return
@@ -343,7 +357,7 @@ export default function InventoryPage() {
 
                 const { data: store } = await supabase
                     .from('stores')
-                    .select('id, fiscal_profile, show_tax_in_catalog, store_type, onboarding_missions')
+                    .select('id, slug, currency_type, fiscal_profile, default_tax_percentage, show_tax_in_catalog, store_type, onboarding_missions, wholesale_config, affiliate_config')
                     .eq('user_id', user.id)
                     .single();
                 if (!store) return
@@ -357,11 +371,11 @@ export default function InventoryPage() {
                     setDemoProductIds(store.onboarding_missions.demo_product_ids.map(String));
                 }
 
-                // 🚀 CONSULTA PARALELA TRIPLE (0ms extra): Productos + Campañas (Banners) + Colecciones con sus ítems
-              const [productsRes, promosRes, collectionsRes] = await Promise.all([
+                // 🚀 CONSULTA PARALELA CUÁDRUPLE (0ms extra): Productos + Campañas + Colecciones + Tasas BCV/Euro
+                const [productsRes, promosRes, collectionsRes, configRes] = await Promise.all([
                     supabase
                         .from('products')
-                        .select('id, name, image_url, category, stock, sku, status, usd_cash_price, usd_penalty, compare_at_usd, cost_usd, wholesale_active, wholesale_discount_pct, display_order, is_tax_exempt, is_featured, requires_shipping, product_variants(*), product_modifier_groups(group_id)')
+                        .select('id, name, image_url, category, stock, sku, status, usd_cash_price, usd_penalty, compare_at_usd, cost_usd, wholesale_active, wholesale_min_qty, wholesale_discount_pct, display_order, is_tax_exempt, is_featured, requires_shipping, product_variants(*), product_modifier_groups(group_id)')
                         .eq('store_id', store.id)
                         .order('created_at', { ascending: false }),
                     supabase
@@ -373,8 +387,28 @@ export default function InventoryPage() {
                         .from('collections')
                         .select('id, name, slug, description, image_url, is_active, valid_until, settings, display_order, collection_items(item_type, product_id, promotion_id, category_name)')
                         .eq('store_id', store.id)
-                        .order('display_order', { ascending: true })
+                        .order('display_order', { ascending: true }),
+                    supabase
+                        .from('app_config')
+                        .select('usd_rate, eur_rate')
+                        .eq('id', 1)
+                        .single()
                 ]);
+
+                const isEur = store.currency_type === 'eur'
+                const usdRate = Number(configRes.data?.usd_rate || 0)
+                const eurRate = Number(configRes.data?.eur_rate || 0)
+                setPricingStoreContext({
+                    storeId: store.id,
+                    storeSlug: store.slug || '',
+                    currency: isEur ? 'eur' : 'usd',
+                    activeRate: isEur ? eurRate : usdRate,
+                    rateLabel: isEur ? 'Tasa Euro' : 'Tasa BCV',
+                    fiscalProfile: store.fiscal_profile || 'informal',
+                    defaultTaxPercentage: Number(store.default_tax_percentage ?? 16),
+                    wholesaleConfig: store.wholesale_config || null,
+                    affiliateConfig: store.affiliate_config || null
+                })
 
                 const products = productsRes.data || [];
                 const allPromos = promosRes.data || [];
@@ -406,7 +440,7 @@ export default function InventoryPage() {
                 });
                 setCampaignsList(parsedCampaigns);
 
-                // 2. Construir Resumen Polimórfico de Colecciones (Productos directos + Categorías + Promociones)
+                // 2. Construir Resumen Polimórfico de Colecciones
                 const parsedCollections: CollectionSummary[] = allCollections.map((col: any) => {
                     const isExpired = Boolean(col.valid_until && new Date(col.valid_until).getTime() <= nowMs);
                     const allowedProductIds = new Set<string>();
@@ -465,8 +499,9 @@ export default function InventoryPage() {
                         (p.promo_type === 'bogo' && Number(p.bogo_buy) > 0);
                 });
 
-             const productPromoLabelMap = new Map<string, string>();
+                const productPromoLabelMap = new Map<string, string>();
                 const productPromoEffDiscountMap = new Map<string, number>();
+                const bestCampaignByProduct: Record<string, QuickPricingProductPayload['activeCampaign']> = {};
 
                 activeDiscountPromos.forEach((p: any) => {
                     const label = p.promo_type === 'percentage'
@@ -480,11 +515,23 @@ export default function InventoryPage() {
                         const key = String(pid);
                         productPromoLabelMap.set(key, label);
                         const prevPct = productPromoEffDiscountMap.get(key) || 0;
-                        if (effPct > prevPct) productPromoEffDiscountMap.set(key, effPct);
+                        if (effPct >= prevPct) {
+                            productPromoEffDiscountMap.set(key, effPct);
+                            bestCampaignByProduct[key] = {
+                                id: String(p.id),
+                                title: p.title || 'Campaña',
+                                promo_type: p.promo_type,
+                                discount_percentage: Number(p.discount_percentage || 0),
+                                bogo_buy: Number(p.bogo_buy || 0),
+                                bogo_pay: Number(p.bogo_pay || 0)
+                            };
+                        }
                     });
                 });
+                setProductActiveCampaignMap(bestCampaignByProduct);
 
                 const flatInventory: InventoryItem[] = []
+                const globalWholesalePct = store.wholesale_config?.active ? Number(store.wholesale_config.discount_percentage || 0) : 0
 
                 products.forEach((prod: any) => {
                     const isExempt = prod.is_tax_exempt || false
@@ -494,27 +541,40 @@ export default function InventoryPage() {
                     const prodStatus: 'active' | 'draft' = prod.status === 'draft' ? 'draft' : 'active'
                     const baseCash = Number(prod.usd_cash_price || 0)
                     const basePenalty = Number(prod.usd_penalty || 0)
-                    const baseCompareAt = Number(prod.compare_at_usd || 0)
-                    const baseCost = prod.cost_usd !== null && prod.cost_usd !== undefined ? Number(prod.cost_usd) : null
+                    const baseCompareAt = prod.compare_at_usd !== null && prod.compare_at_usd !== undefined && Number(prod.compare_at_usd) > 0
+                        ? Number(prod.compare_at_usd)
+                        : null
+                    const baseCost = prod.cost_usd !== null && prod.cost_usd !== undefined && Number(prod.cost_usd) > 0
+                        ? Number(prod.cost_usd)
+                        : null
+                    const wActive = Boolean(prod.wholesale_active)
+                    const wMinQty = Number(prod.wholesale_min_qty || 6)
+                    const wDiscountPct = Number(prod.wholesale_discount_pct || 0)
+
                     const campaignLabel = productPromoLabelMap.get(String(prod.id)) || null
                     const campaignEffPct = productPromoEffDiscountMap.get(String(prod.id)) || 0
-                    const wholesalePct = prod.wholesale_active ? Number(prod.wholesale_discount_pct || 0) : 0
+                    const wholesalePct = wActive ? wDiscountPct : globalWholesalePct
                     const maxActiveDiscountPct = Math.max(campaignEffPct, wholesalePct)
 
                     if (prod.product_variants && prod.product_variants.length > 0) {
                         prod.product_variants.forEach((variant: any) => {
-                            const vCash = variant.override_usd_price !== null && variant.override_usd_price !== undefined
+                            const ovPrice = variant.override_usd_price !== null && variant.override_usd_price !== undefined && Number(variant.override_usd_price) > 0
                                 ? Number(variant.override_usd_price)
-                                : baseCash
-                            const vPenalty = variant.override_usd_penalty !== null && variant.override_usd_penalty !== undefined
+                                : null
+                            const ovPenalty = variant.override_usd_penalty !== null && variant.override_usd_penalty !== undefined
                                 ? Number(variant.override_usd_penalty)
-                                : basePenalty
-                            const vCompareAt = variant.override_compare_at_usd !== null && variant.override_compare_at_usd !== undefined
+                                : null
+                            const ovCompareAt = variant.override_compare_at_usd !== null && variant.override_compare_at_usd !== undefined && Number(variant.override_compare_at_usd) > 0
                                 ? Number(variant.override_compare_at_usd)
-                                : baseCompareAt
-                            const vCost = variant.override_cost_usd !== null && variant.override_cost_usd !== undefined
+                                : null
+                            const ovCost = variant.override_cost_usd !== null && variant.override_cost_usd !== undefined && Number(variant.override_cost_usd) > 0
                                 ? Number(variant.override_cost_usd)
-                                : baseCost
+                                : null
+
+                            const vCash = ovPrice !== null ? ovPrice : baseCash
+                            const vPenalty = ovPenalty !== null ? ovPenalty : basePenalty
+                            const vCompareAt = ovCompareAt !== null ? ovCompareAt : (baseCompareAt || 0)
+                            const vCost = ovCost !== null ? ovCost : baseCost
 
                             const vListPrice = vCash + vPenalty
                             const hasCompareDiscount = vCompareAt > vListPrice && vListPrice > 0
@@ -523,9 +583,9 @@ export default function InventoryPage() {
                             const discountLabel = campaignLabel || (hasCompareDiscount ? `-${comparePct}%` : null)
 
                             const netEffectiveCash = Number((vCash * (1 - maxActiveDiscountPct / 100)).toFixed(2))
-                            const profitUsd = vCost !== null ? Number((netEffectiveCash - vCost).toFixed(2)) : null
-                            const marginPct = vCost !== null && netEffectiveCash > 0
-                                ? Number((((netEffectiveCash - vCost) / netEffectiveCash) * 100).toFixed(1))
+                            const profitUsd = vCost !== null ? Number((vCash - vCost).toFixed(2)) : null
+                            const marginPct = vCost !== null && vCash > 0
+                                ? Number((((vCash - vCost) / vCash) * 100).toFixed(1))
                                 : null
                             const isBelowCost = vCost !== null && (vCash < vCost || netEffectiveCash < vCost)
 
@@ -551,6 +611,17 @@ export default function InventoryPage() {
                                 profitUsd,
                                 marginPct,
                                 isBelowCost,
+                                baseCashPrice: baseCash,
+                                basePenalty,
+                                baseCompareAt,
+                                baseCost,
+                                wholesaleActive: wActive,
+                                wholesaleMinQty: wMinQty,
+                                wholesaleDiscountPct: wDiscountPct,
+                                overridePrice: ovPrice,
+                                overridePenalty: ovPenalty,
+                                overrideCompareAt: ovCompareAt,
+                                overrideCost: ovCost,
                                 isTaxExempt: isExempt,
                                 isFeatured: isFeat,
                                 displayOrder: dOrder,
@@ -559,15 +630,16 @@ export default function InventoryPage() {
                         })
                     } else {
                         const pListPrice = baseCash + basePenalty
-                        const hasCompareDiscount = baseCompareAt > pListPrice && pListPrice > 0
-                        const comparePct = hasCompareDiscount ? Math.round(((baseCompareAt - pListPrice) / baseCompareAt) * 100) : 0
+                        const rawCmp = baseCompareAt || 0
+                        const hasCompareDiscount = rawCmp > pListPrice && pListPrice > 0
+                        const comparePct = hasCompareDiscount ? Math.round(((rawCmp - pListPrice) / rawCmp) * 100) : 0
                         const hasActiveDiscount = hasCompareDiscount || Boolean(campaignLabel)
                         const discountLabel = campaignLabel || (hasCompareDiscount ? `-${comparePct}%` : null)
 
                         const netEffectiveCash = Number((baseCash * (1 - maxActiveDiscountPct / 100)).toFixed(2))
-                        const profitUsd = baseCost !== null ? Number((netEffectiveCash - baseCost).toFixed(2)) : null
-                        const marginPct = baseCost !== null && netEffectiveCash > 0
-                            ? Number((((netEffectiveCash - baseCost) / netEffectiveCash) * 100).toFixed(1))
+                        const profitUsd = baseCost !== null ? Number((baseCash - baseCost).toFixed(2)) : null
+                        const marginPct = baseCost !== null && baseCash > 0
+                            ? Number((((baseCash - baseCost) / baseCash) * 100).toFixed(1))
                             : null
                         const isBelowCost = baseCost !== null && (baseCash < baseCost || netEffectiveCash < baseCost)
 
@@ -586,13 +658,24 @@ export default function InventoryPage() {
                             status: prodStatus,
                             cashPrice: baseCash,
                             listPrice: pListPrice,
-                            compareAtPrice: hasCompareDiscount ? baseCompareAt : null,
+                            compareAtPrice: hasCompareDiscount ? rawCmp : null,
                             hasActiveDiscount,
                             discountLabel,
                             unitCost: baseCost,
                             profitUsd,
                             marginPct,
                             isBelowCost,
+                            baseCashPrice: baseCash,
+                            basePenalty,
+                            baseCompareAt,
+                            baseCost,
+                            wholesaleActive: wActive,
+                            wholesaleMinQty: wMinQty,
+                            wholesaleDiscountPct: wDiscountPct,
+                            overridePrice: null,
+                            overridePenalty: null,
+                            overrideCompareAt: null,
+                            overrideCost: null,
                             isTaxExempt: isExempt,
                             isFeatured: isFeat,
                             displayOrder: dOrder,
@@ -778,8 +861,142 @@ export default function InventoryPage() {
         return collectionsList.find(c => c.id === selectedCollectionId) || null;
     }, [collectionsList, selectedCollectionId]);
 
-   // Bloqueo de scroll de fondo cuando cualquier modal está abierto (Impide que la barra inferior móvil se asome)
-    const isAnyModalOpen = Boolean(isReordering || visibilityModalTarget || selectorModalType || isCategoryMenuOpen);
+    // Bloqueo de scroll de fondo cuando cualquier modal está abierto
+    const isAnyModalOpen = Boolean(isReordering || visibilityModalTarget || selectorModalType || isCategoryMenuOpen || pricingModalTarget);
+
+    // Construye el payload completo del producto y todas sus variantes desde la memoria RAM en 0ms
+    const activePricingProductPayload = useMemo<QuickPricingProductPayload | null>(() => {
+        if (!pricingModalTarget) return null
+        const siblingRows = items.filter(i => String(i.productId) === String(pricingModalTarget.productId))
+        if (siblingRows.length === 0) return null
+
+        const first = siblingRows[0]
+        const hasVars = siblingRows.some(r => r.variantId !== null)
+
+        const variantsList = hasVars
+            ? siblingRows
+                .filter(r => r.variantId !== null)
+                .map(r => ({
+                    variantId: String(r.variantId),
+                    color: r.color,
+                    hex: r.hex,
+                    size: r.size,
+                    sku: r.sku,
+                    stock: r.stock,
+                    image: r.image,
+                    overridePrice: r.overridePrice,
+                    overridePenalty: r.overridePenalty,
+                    overrideCompareAt: r.overrideCompareAt,
+                    overrideCost: r.overrideCost
+                }))
+            : []
+
+        return {
+            productId: String(first.productId),
+            name: first.name,
+            category: first.category,
+            image: first.image,
+            basePrice: first.baseCashPrice,
+            basePenalty: first.basePenalty,
+            baseCompareAt: first.baseCompareAt,
+            baseCost: first.baseCost,
+            isTaxExempt: first.isTaxExempt,
+            wholesaleActive: first.wholesaleActive,
+            wholesaleMinQty: first.wholesaleMinQty,
+            wholesaleDiscountPct: first.wholesaleDiscountPct,
+            variants: variantsList,
+            activeCampaign: productActiveCampaignMap[String(first.productId)] || null
+        }
+    }, [pricingModalTarget, items, productActiveCampaignMap])
+
+    const handleQuickPricingSaved = (result: QuickPricingSaveResult) => {
+        const globalWholesalePct = pricingStoreContext?.wholesaleConfig?.active
+            ? Number(pricingStoreContext.wholesaleConfig.discount_percentage || 0)
+            : 0
+        const activeCamp = productActiveCampaignMap[String(result.productId)]
+        const campEffPct = activeCamp
+            ? (activeCamp.promo_type === 'percentage'
+                ? Number(activeCamp.discount_percentage || 0)
+                : (Number(activeCamp.bogo_buy) > 0 ? ((Number(activeCamp.bogo_buy) - Number(activeCamp.bogo_pay)) / Number(activeCamp.bogo_buy)) * 100 : 0))
+            : 0
+        const campLabel = activeCamp
+            ? (activeCamp.promo_type === 'percentage'
+                ? `-${Number(activeCamp.discount_percentage)}% (${activeCamp.title})`
+                : `${activeCamp.bogo_buy}x${activeCamp.bogo_pay} (${activeCamp.title})`)
+            : null
+
+        const wholesalePct = result.wholesaleActive ? result.wholesaleDiscountPct : globalWholesalePct
+        const maxActiveDiscPct = Math.max(campEffPct, wholesalePct)
+
+        const variantMap = new Map(result.updatedVariants.map(v => [String(v.variantId), v]))
+
+        setItems(prev =>
+            prev.map(item => {
+                if (String(item.productId) !== String(result.productId)) return item
+
+                const vNode = item.variantId ? variantMap.get(String(item.variantId)) : null
+                const ovPrice = vNode ? vNode.overridePrice : null
+                const ovPenalty = vNode ? vNode.overridePenalty : null
+                const ovCompare = vNode ? vNode.overrideCompareAt : null
+                const ovCost = vNode ? vNode.overrideCost : null
+
+                const effCash = ovPrice !== null && ovPrice > 0 ? ovPrice : result.basePrice
+                const effPenalty = ovPenalty !== null ? ovPenalty : result.basePenalty
+                const effCompare = ovCompare !== null && ovCompare > 0 ? ovCompare : (result.baseCompareAt || 0)
+                const effCost = ovCost !== null && ovCost > 0 ? ovCost : result.baseCost
+
+                const effList = Number((effCash + effPenalty).toFixed(2))
+                const hasCompareDisc = effCompare > effList && effList > 0
+                const comparePct = hasCompareDisc ? Math.round(((effCompare - effList) / effCompare) * 100) : 0
+                const hasActiveDiscount = hasCompareDisc || Boolean(campLabel)
+                const discountLabel = campLabel || (hasCompareDisc ? `-${comparePct}%` : null)
+
+                const netEffectiveCash = Number((effCash * (1 - maxActiveDiscPct / 100)).toFixed(2))
+                const profitUsd = effCost !== null ? Number((effCash - effCost).toFixed(2)) : null
+                const marginPct = effCost !== null && effCash > 0
+                    ? Number((((effCash - effCost) / effCash) * 100).toFixed(1))
+                    : null
+                const isBelowCost = effCost !== null && (effCash < effCost || netEffectiveCash < effCost)
+
+                return {
+                    ...item,
+                    cashPrice: effCash,
+                    listPrice: effList,
+                    compareAtPrice: hasCompareDisc ? effCompare : null,
+                    hasActiveDiscount,
+                    discountLabel,
+                    unitCost: effCost,
+                    profitUsd,
+                    marginPct,
+                    isBelowCost,
+                    baseCashPrice: result.basePrice,
+                    basePenalty: result.basePenalty,
+                    baseCompareAt: result.baseCompareAt,
+                    baseCost: result.baseCost,
+                    wholesaleActive: result.wholesaleActive,
+                    wholesaleDiscountPct: result.wholesaleDiscountPct,
+                    overridePrice: ovPrice,
+                    overridePenalty: ovPenalty,
+                    overrideCompareAt: ovCompare,
+                    overrideCost: ovCost
+                }
+            })
+        )
+
+        setPricingModalTarget(null)
+        setRecentlyEditedProductId(String(result.productId))
+        setTimeout(() => setRecentlyEditedProductId(null), 3500)
+
+        const Toast = Swal.mixin({
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 2000,
+            customClass: { popup: 'bg-neutral-900 text-white rounded-xl text-xs font-semibold border border-neutral-800' }
+        })
+        Toast.fire({ icon: 'success', title: 'Precios y margen sincronizados' })
+    }
+
 
     useEffect(() => {
         if (isAnyModalOpen) {
@@ -835,7 +1052,7 @@ export default function InventoryPage() {
             const pidStr = String(item.productId);
             let statusMatch = true;
 
-          if (filterStatus === 'active') statusMatch = item.status === 'active';
+            if (filterStatus === 'active') statusMatch = item.status === 'active';
             else if (filterStatus === 'draft') statusMatch = item.status === 'draft';
             else if (filterStatus === 'featured') statusMatch = item.isFeatured === true;
             else if (filterStatus === 'discounted') statusMatch = item.hasActiveDiscount === true;
@@ -1065,7 +1282,7 @@ export default function InventoryPage() {
                     </div>
                 </div>
 
-              {/* ACCIONES RÁPIDAS MOBILE EN HEADER STICKY: ORDENAR VITRINA + ÍNDICE SUIZO DE CATEGORÍAS */}
+                {/* ACCIONES RÁPIDAS MOBILE EN HEADER STICKY: ORDENAR VITRINA + ÍNDICE SUIZO DE CATEGORÍAS */}
                 <div className="flex md:hidden items-center gap-1.5 shrink-0">
                     {items.length > 1 && (
                         <button
@@ -1084,11 +1301,10 @@ export default function InventoryPage() {
                         onClick={() => setIsCategoryMenuOpen(true)}
                         aria-label="Abrir índice de categorías"
                         title="Filtrar por categoría"
-                        className={`relative w-9 h-9 rounded-xl border flex flex-col items-center justify-center gap-[4.5px] transition-all active:scale-95 cursor-pointer shrink-0 ${
-                            selectedCategory !== 'ALL'
+                        className={`relative w-9 h-9 rounded-xl border flex flex-col items-center justify-center gap-[4.5px] transition-all active:scale-95 cursor-pointer shrink-0 ${selectedCategory !== 'ALL'
                                 ? 'bg-neutral-950 border-neutral-950 text-white'
                                 : 'bg-white border-neutral-200/70 text-neutral-900 hover:border-neutral-400'
-                        }`}
+                            }`}
                     >
                         <span className="w-4 h-[1.5px] bg-current rounded-full" />
                         <span className="w-4 h-[1.5px] bg-current rounded-full" />
@@ -1097,7 +1313,7 @@ export default function InventoryPage() {
                         )}
                     </button>
                 </div>
-              
+
                 {/* KPI CHIPS (Desktop) */}
                 <div className="hidden md:flex gap-2.5 shrink-0">
                     <div className="px-3.5 py-1.5 bg-white/80 rounded-lg flex items-center gap-2.5">
@@ -1166,8 +1382,8 @@ export default function InventoryPage() {
                                                     type="button"
                                                     onClick={() => setIsSortOpen(prev => !prev)}
                                                     className={`w-full sm:w-auto min-h-[38px] px-3.5 py-2 rounded-xl border bg-white text-xs flex items-center justify-between gap-2.5 transition-all cursor-pointer active:scale-[0.99] shadow-2xs ${isCustomSort || isSortOpen
-                                                            ? 'border-neutral-900 text-neutral-950'
-                                                            : 'border-neutral-200/60 hover:border-neutral-400 text-neutral-700'
+                                                        ? 'border-neutral-900 text-neutral-950'
+                                                        : 'border-neutral-200/60 hover:border-neutral-400 text-neutral-700'
                                                         }`}
                                                 >
                                                     <div className="flex items-center gap-2">
@@ -1209,8 +1425,8 @@ export default function InventoryPage() {
                                                                                 setIsSortOpen(false);
                                                                             }}
                                                                             className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${isSelected
-                                                                                    ? 'bg-neutral-950 text-white font-semibold'
-                                                                                    : 'text-neutral-700 hover:bg-neutral-100/80 font-medium'
+                                                                                ? 'bg-neutral-950 text-white font-semibold'
+                                                                                : 'text-neutral-700 hover:bg-neutral-100/80 font-medium'
                                                                                 }`}
                                                                         >
                                                                             <span>{option.label}</span>
@@ -1251,7 +1467,7 @@ export default function InventoryPage() {
                             </div>
                         </div>
 
-{/* NIVEL 2: Riel de Filtros con Gatillos de Modal para Campañas y Colecciones */}
+                        {/* NIVEL 2: Riel de Filtros con Gatillos de Modal para Campañas y Colecciones */}
                         <div className="relative w-full bg-neutral-100/70 p-1 rounded-xl border border-neutral-200/60 overflow-hidden">
                             <div
                                 ref={filterRailRef}
@@ -1260,7 +1476,7 @@ export default function InventoryPage() {
                                 className="flex overflow-x-auto no-scrollbar w-full gap-1 items-center"
                             >
                                 {[
-                                { id: 'all', label: 'Todo', count: stats.total, icon: null, isModalTrigger: false },
+                                    { id: 'all', label: 'Todo', count: stats.total, icon: null, isModalTrigger: false },
                                     { id: 'active', label: 'En Vitrina', count: stats.active, icon: Eye, isModalTrigger: false },
                                     { id: 'draft', label: 'Borradores', count: stats.draft, icon: EyeOff, isModalTrigger: false },
                                     { id: 'featured', label: 'Lo Más Vendido', count: stats.featured, icon: Star, isModalTrigger: false },
@@ -1304,11 +1520,10 @@ export default function InventoryPage() {
                                                     setFilterStatus(tab.id as InventoryFilterStatus);
                                                 }
                                             }}
-                                            className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
-                                                isActive
+                                            className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${isActive
                                                     ? 'bg-white text-neutral-950 shadow-2xs border border-neutral-200/60'
                                                     : 'text-neutral-500 hover:text-neutral-900 border border-transparent hover:bg-white/50'
-                                            }`}
+                                                }`}
                                         >
                                             {TabIcon && (
                                                 <TabIcon
@@ -1317,10 +1532,10 @@ export default function InventoryPage() {
                                                         tab.id === 'featured' && isActive
                                                             ? 'text-amber-500 fill-amber-500'
                                                             : tab.id === 'discounted' && isActive
-                                                              ? 'text-emerald-600'
-                                                              : (tab.id === 'campaign' || tab.id === 'collection') && isActive
-                                                                ? 'text-neutral-950'
-                                                                : 'opacity-70'
+                                                                ? 'text-emerald-600'
+                                                                : (tab.id === 'campaign' || tab.id === 'collection') && isActive
+                                                                    ? 'text-neutral-950'
+                                                                    : 'opacity-70'
                                                     }
                                                 />
                                             )}
@@ -1328,11 +1543,10 @@ export default function InventoryPage() {
                                             {tab.isModalTrigger && (
                                                 <ChevronDown size={11} className="text-neutral-400 -ml-0.5 shrink-0" />
                                             )}
-                                            <span className={`font-mono text-[10px] tabular-nums px-1.5 py-0.2 rounded-md ${
-                                                isActive
+                                            <span className={`font-mono text-[10px] tabular-nums px-1.5 py-0.2 rounded-md ${isActive
                                                     ? 'bg-neutral-900 text-white font-bold'
                                                     : 'bg-neutral-200/60 text-neutral-600'
-                                            }`}>
+                                                }`}>
                                                 {tab.count}
                                             </span>
                                         </button>
@@ -1430,7 +1644,7 @@ export default function InventoryPage() {
                                 </motion.div>
                             )}
                         </AnimatePresence>
-                    
+
                     </div>
                     {/* TABLA ELITE (Executive Cleanlook) */}
                     <div className="bg-white rounded-xl border border-neutral-200/50 shadow-[0_1px_3px_rgba(0,0,0,0.01)] w-full max-w-full relative overflow-hidden">
@@ -1504,8 +1718,8 @@ export default function InventoryPage() {
                                                         id={`inv-row-${item.rowId}`}
                                                         data-product-id={item.productId}
                                                         className={`group transition-colors duration-500 ${isRecentlyEdited
-                                                                ? 'bg-emerald-50/60 hover:bg-emerald-50/80'
-                                                                : 'hover:bg-neutral-50/40'
+                                                            ? 'bg-emerald-50/60 hover:bg-emerald-50/80'
+                                                            : 'hover:bg-neutral-50/40'
                                                             }`}
                                                     >
                                                         <td className="px-4 py-3 md:px-6 md:py-4 align-middle">
@@ -1540,8 +1754,21 @@ export default function InventoryPage() {
                                                                         )}
                                                                         <ArrowUpRight size={12} className="text-neutral-400 md:opacity-0 md:-translate-x-2 md:group-hover/portal:opacity-100 md:group-hover/portal:translate-x-0 transition-all duration-300 shrink-0" />
                                                                     </div>
-                                                                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                                                        <div className="inline-flex items-baseline gap-1.5">
+                                                                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                                        {/* 💎 GATILLO PRIMARIO TÁCTIL: Abre el Modal de Precios y Costos en 0ms sin navegar */}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.preventDefault()
+                                                                                e.stopPropagation()
+                                                                                setPricingModalTarget({
+                                                                                    productId: String(item.productId),
+                                                                                    variantId: item.variantId ? String(item.variantId) : null
+                                                                                })
+                                                                            }}
+                                                                            title="Clic para configurar precio, costo y margen de ganancia"
+                                                                            className="inline-flex items-center gap-1.5 px-2 py-0.5 -ml-1 rounded-md hover:bg-neutral-100 active:scale-95 transition-all cursor-pointer group/pricebtn border border-transparent hover:border-neutral-200/80"
+                                                                        >
                                                                             <span className="font-mono text-[11px] font-bold text-neutral-900 tabular-nums leading-none">
                                                                                 {formatUSD(item.listPrice)}
                                                                             </span>
@@ -1550,34 +1777,32 @@ export default function InventoryPage() {
                                                                                     {formatUSD(item.compareAtPrice)}
                                                                                 </span>
                                                                             )}
-                                                                        </div>
+
+                                                                            {item.unitCost !== null ? (
+                                                                                item.isBelowCost ? (
+                                                                                    <span className="inline-flex items-center gap-1 font-mono text-[8.5px] font-bold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/80 px-1.5 py-0.5 rounded leading-none">
+                                                                                        <AlertTriangle size={8.5} /> Bajo Costo ({formatUSD(item.profitUsd || 0)})
+                                                                                    </span>
+                                                                                ) : item.marginPct !== null ? (
+                                                                                    <span className={`inline-flex items-center font-mono text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border leading-none ${
+                                                                                        item.marginPct < 10
+                                                                                            ? 'bg-amber-50 text-amber-800 border-amber-200/70'
+                                                                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                                                                                    }`}>
+                                                                                        +{formatUSD(item.profitUsd || 0)} ({item.marginPct}%)
+                                                                                    </span>
+                                                                                ) : null
+                                                                            ) : (
+                                                                                <span className="inline-flex items-center gap-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wider text-[#2d2929e1] group-hover/pricebtn:text-neutral-950 bg-neutral-100/80 group-hover/pricebtn:bg-white border border-dashed border-[#353131aa] px-1.5 py-0.5 rounded leading-none transition-colors">
+                                                                                    + Costo / Ganancia
+                                                                                </span>
+                                                                            )}
+                                                                        </button>
 
                                                                         {item.hasActiveDiscount && item.discountLabel && (
                                                                             <span className="inline-flex items-center gap-1 font-mono text-[8.5px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-1.5 py-0.5 rounded leading-none">
                                                                                 <Tag size={8.5} /> {item.discountLabel}
                                                                             </span>
-                                                                        )}
-
-                                                                        {item.unitCost !== null && (
-                                                                            item.isBelowCost ? (
-                                                                                <span
-                                                                                    title={`Costo guardado: ${formatUSD(item.unitCost)} | Pérdida: ${formatUSD(item.profitUsd || 0)}`}
-                                                                                    className="inline-flex items-center gap-1 font-mono text-[8.5px] font-bold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/80 px-1.5 py-0.5 rounded leading-none"
-                                                                                >
-                                                                                    <AlertTriangle size={8.5} /> Bajo Costo ({formatUSD(item.profitUsd || 0)})
-                                                                                </span>
-                                                                            ) : item.marginPct !== null ? (
-                                                                                <span
-                                                                                    title={`Costo: ${formatUSD(item.unitCost)} | Ganancia Neta (Sin IVA): +${formatUSD(item.profitUsd || 0)}`}
-                                                                                    className={`inline-flex items-center font-mono text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border leading-none ${
-                                                                                        item.marginPct < 10
-                                                                                            ? 'bg-amber-50 text-amber-800 border-amber-200/70'
-                                                                                            : 'bg-neutral-100/80 text-neutral-600 border-neutral-200/60'
-                                                                                    }`}
-                                                                                >
-                                                                                    Margen {item.marginPct}%
-                                                                                </span>
-                                                                            ) : null
                                                                         )}
 
                                                                         {item.category && (
@@ -1758,6 +1983,27 @@ export default function InventoryPage() {
                                                                     )}
                                                                 </div>
 
+                                                                
+                                                                {/* GATILLO SECUNDARIO: MODAL RÁPIDO DE PRECIOS Y COSTO */}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setPricingModalTarget({
+                                                                            productId: String(item.productId),
+                                                                            variantId: item.variantId ? String(item.variantId) : null
+                                                                        })
+                                                                    }
+                                                                    className={`flex items-center justify-center gap-1 px-2 py-0.5 w-[84px] rounded text-[8px] font-bold uppercase tracking-wider transition-all border cursor-pointer ${
+                                                                        item.isBelowCost
+                                                                            ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100/70'
+                                                                            : 'bg-white border-neutral-200/70 text-neutral-700 hover:border-neutral-900 hover:text-neutral-950'
+                                                                    }`}
+                                                                    title="Configurar precios, costo y margen sin salir del inventario"
+                                                                >
+                                                                    <DollarSign size={9.5} />
+                                                                    <span>{item.unitCost !== null ? 'Margen' : 'Precios'}</span>
+                                                                </button>
+
                                                                 {/* GATILLO CON MODAL DE CONFIRMACIÓN (En Vitrina vs Borrador Oculto) */}
                                                                 <button
                                                                     type="button"
@@ -1909,28 +2155,24 @@ export default function InventoryPage() {
                                                 setSelectedCategory('ALL');
                                                 setIsCategoryMenuOpen(false);
                                             }}
-                                            className={`w-full px-6 py-4 flex items-baseline justify-between gap-3 text-left transition-colors cursor-pointer ${
-                                                isAllSelected
+                                            className={`w-full px-6 py-4 flex items-baseline justify-between gap-3 text-left transition-colors cursor-pointer ${isAllSelected
                                                     ? 'bg-neutral-950 text-white'
                                                     : 'bg-white text-neutral-900 hover:bg-neutral-50'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex items-baseline gap-4 min-w-0">
-                                                <span className={`font-mono text-[10px] tabular-nums shrink-0 ${
-                                                    isAllSelected ? 'text-neutral-400' : 'text-neutral-400'
-                                                }`}>
+                                                <span className={`font-mono text-[10px] tabular-nums shrink-0 ${isAllSelected ? 'text-neutral-400' : 'text-neutral-400'
+                                                    }`}>
                                                     00
                                                 </span>
-                                                <span className={`text-sm tracking-tight truncate ${
-                                                    isAllSelected ? 'font-bold' : 'font-medium'
-                                                }`}>
+                                                <span className={`text-sm tracking-tight truncate ${isAllSelected ? 'font-bold' : 'font-medium'
+                                                    }`}>
                                                     Todas las categorías
                                                 </span>
                                             </div>
 
-                                            <span className={`font-mono text-xs tabular-nums shrink-0 ${
-                                                isAllSelected ? 'text-white font-bold' : 'text-neutral-400'
-                                            }`}>
+                                            <span className={`font-mono text-xs tabular-nums shrink-0 ${isAllSelected ? 'text-white font-bold' : 'text-neutral-400'
+                                                }`}>
                                                 {items.length}
                                             </span>
                                         </button>
@@ -1950,19 +2192,17 @@ export default function InventoryPage() {
                                                 setSelectedCategory(cat.name);
                                                 setIsCategoryMenuOpen(false);
                                             }}
-                                            className={`w-full px-6 py-4 flex items-baseline justify-between gap-3 text-left transition-colors cursor-pointer ${
-                                                isSelected
+                                            className={`w-full px-6 py-4 flex items-baseline justify-between gap-3 text-left transition-colors cursor-pointer ${isSelected
                                                     ? 'bg-neutral-950 text-white'
                                                     : 'bg-white text-neutral-900 hover:bg-neutral-50'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex items-baseline gap-4 min-w-0">
                                                 <span className="font-mono text-[10px] text-neutral-400 tabular-nums shrink-0">
                                                     {indexLabel}
                                                 </span>
-                                                <span className={`text-sm tracking-tight truncate ${
-                                                    isSelected ? 'font-bold' : 'font-medium'
-                                                }`}>
+                                                <span className={`text-sm tracking-tight truncate ${isSelected ? 'font-bold' : 'font-medium'
+                                                    }`}>
                                                     {cat.name}
                                                 </span>
                                             </div>
@@ -1970,15 +2210,13 @@ export default function InventoryPage() {
                                             <div className="flex items-center gap-2 shrink-0">
                                                 {cat.outCount > 0 && (
                                                     <span
-                                                        className={`w-1.5 h-1.5 rounded-full ${
-                                                            isSelected ? 'bg-rose-400' : 'bg-rose-500'
-                                                        }`}
+                                                        className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-rose-400' : 'bg-rose-500'
+                                                            }`}
                                                         title={`${cat.outCount} agotados en esta categoría`}
                                                     />
                                                 )}
-                                                <span className={`font-mono text-xs tabular-nums ${
-                                                    isSelected ? 'text-white font-bold' : 'text-neutral-400'
-                                                }`}>
+                                                <span className={`font-mono text-xs tabular-nums ${isSelected ? 'text-white font-bold' : 'text-neutral-400'
+                                                    }`}>
                                                     {cat.rowCount}
                                                 </span>
                                             </div>
@@ -2095,27 +2333,24 @@ export default function InventoryPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => handleSelectEntity('ALL')}
-                                                className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] ${
-                                                    isCurrentFilterTypeActive && currentSelectedId === 'ALL'
+                                                className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] ${isCurrentFilterTypeActive && currentSelectedId === 'ALL'
                                                         ? 'bg-neutral-950 text-white border-neutral-950 shadow-xs'
                                                         : 'bg-white text-neutral-900 border-neutral-200/70 hover:border-neutral-400'
-                                                }`}
+                                                    }`}
                                             >
                                                 <div className="flex items-center gap-3 min-w-0">
-                                                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${
-                                                        isCurrentFilterTypeActive && currentSelectedId === 'ALL'
+                                                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${isCurrentFilterTypeActive && currentSelectedId === 'ALL'
                                                             ? 'bg-white/10 border-white/15 text-white'
                                                             : 'bg-neutral-50 border-neutral-200/60 text-neutral-700'
-                                                    }`}>
+                                                        }`}>
                                                         {isCampaignMode ? <Megaphone size={16} /> : <Layers size={16} />}
                                                     </div>
                                                     <div className="min-w-0">
                                                         <p className="font-bold text-xs truncate">
                                                             {isCampaignMode ? 'Todas las campañas (Vista combinada)' : 'Todas las colecciones (Vista combinada)'}
                                                         </p>
-                                                        <p className={`text-[10px] font-mono mt-0.5 ${
-                                                            isCurrentFilterTypeActive && currentSelectedId === 'ALL' ? 'text-neutral-300' : 'text-neutral-400'
-                                                        }`}>
+                                                        <p className={`text-[10px] font-mono mt-0.5 ${isCurrentFilterTypeActive && currentSelectedId === 'ALL' ? 'text-neutral-300' : 'text-neutral-400'
+                                                            }`}>
                                                             {entities.length} {isCampaignMode ? 'campañas registradas' : 'colecciones registradas'} · {allAssociatedRowsCount} filas en total
                                                         </p>
                                                     </div>
@@ -2142,11 +2377,10 @@ export default function InventoryPage() {
                                                         key={entity.id}
                                                         type="button"
                                                         onClick={() => handleSelectEntity(entity.id)}
-                                                        className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] ${
-                                                            isSelected
+                                                        className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] ${isSelected
                                                                 ? 'bg-neutral-950 text-white border-neutral-950 shadow-xs'
                                                                 : 'bg-white text-neutral-900 border-neutral-200/70 hover:border-neutral-400'
-                                                        }`}
+                                                            }`}
                                                     >
                                                         <div className="flex items-center gap-3 min-w-0 flex-1">
                                                             {/* Miniatura de Banner o Portada de Colección */}
@@ -2172,15 +2406,13 @@ export default function InventoryPage() {
                                                                             Expirada
                                                                         </span>
                                                                     ) : entity.isActive ? (
-                                                                        <span className={`text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                                                                            isSelected ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
-                                                                        }`}>
+                                                                        <span className={`text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${isSelected ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
+                                                                            }`}>
                                                                             Activa
                                                                         </span>
                                                                     ) : (
-                                                                        <span className={`text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                                                                            isSelected ? 'bg-white/15 text-neutral-300' : 'bg-neutral-100 text-neutral-500'
-                                                                        }`}>
+                                                                        <span className={`text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${isSelected ? 'bg-white/15 text-neutral-300' : 'bg-neutral-100 text-neutral-500'
+                                                                            }`}>
                                                                             Oculta
                                                                         </span>
                                                                     )}
@@ -2192,17 +2424,15 @@ export default function InventoryPage() {
                                                                     </span>
 
                                                                     {outOfStockRows > 0 && (
-                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                                                            isSelected ? 'bg-rose-500/25 text-rose-200' : 'bg-rose-50 text-rose-700'
-                                                                        }`}>
+                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold ${isSelected ? 'bg-rose-500/25 text-rose-200' : 'bg-rose-50 text-rose-700'
+                                                                            }`}>
                                                                             ⚠️ {outOfStockRows} agotados
                                                                         </span>
                                                                     )}
 
                                                                     {outOfStockRows === 0 && lowStockRows > 0 && (
-                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                                                            isSelected ? 'bg-amber-500/25 text-amber-200' : 'bg-amber-50 text-amber-700'
-                                                                        }`}>
+                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold ${isSelected ? 'bg-amber-500/25 text-amber-200' : 'bg-amber-50 text-amber-700'
+                                                                            }`}>
                                                                             {lowStockRows} stock bajo
                                                                         </span>
                                                                     )}
@@ -2497,9 +2727,22 @@ export default function InventoryPage() {
                 )}
             </AnimatePresence>
 
+              {/* 💎 MODAL EJECUTIVO DE EDICIÓN RÁPIDA DE PRECIOS, COSTOS Y MARGEN EN 0MS */}
+            <AnimatePresence>
+                {pricingModalTarget && activePricingProductPayload && pricingStoreContext && (
+                    <QuickPricingModal
+                        product={activePricingProductPayload}
+                        initialVariantId={pricingModalTarget.variantId}
+                        storeContext={pricingStoreContext}
+                        onClose={() => setPricingModalTarget(null)}
+                        onSaved={handleQuickPricingSaved}
+                    />
+                )}
+            </AnimatePresence>
+
             {/* 🚀 BOTÓN FLOTANTE DISCRETO: VOLVER ARRIBA (Detecta scroll en window o contenedores internos) */}
             <AnimatePresence>
-               {showScrollTop && !isReordering && !visibilityModalTarget && !selectorModalType && (
+                {showScrollTop && !isReordering && !visibilityModalTarget && !selectorModalType && (
                     <motion.button
                         type="button"
                         onClick={scrollToTop}

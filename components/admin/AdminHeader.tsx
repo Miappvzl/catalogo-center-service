@@ -151,10 +151,10 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
           <button
             type="button"
             onClick={() => openQuickCheckout()}
-            className="group inline-flex items-center gap-1.5 px-3 py-[.45rem] md:py-[.58rem] bg-white hover:bg-neutral-50 active:scale-95 border border-neutral-200 text-neutral-800 hover:text-neutral-950 rounded-full text-xs font-medium transition-all  shrink-0"
+            className="group inline-flex items-center gap-1.5 px-3 py-[.45rem] md:py-[.58rem] bg-[#010101] hover:bg-[#484444] active:scale-95 text-white hover:text-white rounded-full text-xs font-medium transition-all  shrink-0"
             title="Generar cobro rápido"
           >
-            <Zap size={13} strokeWidth={2} className="text-neutral-500 group-hover:text-neutral-950 transition-colors" />
+            <Zap size={13} strokeWidth={2} className="text-[#f9f9f9] group-hover:text-white transition-colors" />
             <span className="tracking-tight">Cobrar</span>
           </button>
           {store?.id && <NotificationBell storeId={store.id} />}
