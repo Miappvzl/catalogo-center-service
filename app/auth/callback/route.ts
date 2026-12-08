@@ -5,10 +5,16 @@ import { NextResponse } from 'next/server'
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  // IMPORTANTE: Si es nuevo, lo mandamos al admin. El admin decidirá si lo manda al onboarding.
-  const next = searchParams.get('next') ?? '/admin'
+  const tokenHash = searchParams.get('token_hash')
+  const type = searchParams.get('type')
+  const rawNext = searchParams.get('next') ?? '/admin'
 
-  if (code) {
+  // Blindaje contra Open Redirect: Garantiza que `next` sea estrictamente una ruta interna
+  const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/admin'
+  const isRecoveryFlow = type === 'recovery' || safeNext.includes('update-password')
+  const finalDestination = isRecoveryFlow ? '/login?mode=update-password' : safeNext
+
+  if (code || (tokenHash && type)) {
     const cookieStore = await cookies()
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -19,7 +25,7 @@ export async function GET(request: Request) {
           setAll(cookiesToSet) {
             try {
               cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
-            } catch (error) {
+            } catch {
               // Manejo de error silencioso en rutas de servidor
             }
           },
@@ -27,10 +33,25 @@ export async function GET(request: Request) {
       }
     )
 
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`)
+    if (code) {
+      const { error } = await supabase.auth.exchangeCodeForSession(code)
+      if (!error) {
+        return NextResponse.redirect(`${origin}${finalDestination}`)
+      }
+    } else if (tokenHash && type) {
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: type as 'recovery' | 'signup' | 'email' | 'invite' | 'magiclink',
+      })
+      if (!error) {
+        return NextResponse.redirect(`${origin}${finalDestination}`)
+      }
     }
+  }
+
+  // Si el enlace de recuperación expiró o ya fue usado, avisamos explícitamente en /login
+  if (isRecoveryFlow) {
+    return NextResponse.redirect(`${origin}/login?error=recovery-expired`)
   }
 
   return NextResponse.redirect(`${origin}/login?error=auth-error`)

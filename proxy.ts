@@ -123,10 +123,13 @@ export async function proxy(request: NextRequest) {
 
     const { data: { user } } = await supabase.auth.getUser()
 
+   const isPasswordRecoveryMode =
+      isLoginRoute && request.nextUrl.searchParams.get('mode') === 'update-password'
+
     if (isProtectedRoute && !user) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
-    if (isLoginRoute && user) {
+    if (isLoginRoute && user && !isPasswordRecoveryMode) {
       return NextResponse.redirect(new URL('/admin', request.url))
     }
   }

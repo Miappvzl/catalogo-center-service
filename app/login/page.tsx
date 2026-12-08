@@ -1,7 +1,7 @@
 // app/login/page.tsx
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import Image from 'next/image'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
@@ -13,7 +13,9 @@ import {
   ShieldCheck, 
   ArrowLeft,
   Eye,
-  EyeOff
+  EyeOff,
+  KeyRound,
+  CheckCircle2
 } from 'lucide-react'
 import Swal from 'sweetalert2'
 import { motion, AnimatePresence, type Variants } from 'framer-motion'
@@ -97,8 +99,17 @@ function mapAuthError(rawMessage: string): string {
   if (msg.includes('password should be at least')) {
     return 'La contraseña debe tener un mínimo de 6 caracteres.'
   }
-  if (msg.includes('rate limit') || msg.includes('over_email_send_rate_limit')) {
-    return 'Has realizado demasiados intentos en poco tiempo. Por seguridad, espera unos minutos.'
+  if (msg.includes('different from the old password') || msg.includes('same_password')) {
+    return 'Por seguridad, la nueva contraseña debe ser diferente a tu contraseña anterior.'
+  }
+  if (msg.includes('auth session missing') || msg.includes('session_not_found')) {
+    return 'Tu sesión de recuperación expiró. Por favor solicita un nuevo enlace o código.'
+  }
+  if (msg.includes('expired') || msg.includes('token has expired') || msg.includes('otp_expired')) {
+    return 'El código o enlace ha expirado. Solicita uno nuevo para continuar.'
+  }
+  if (msg.includes('rate limit') || msg.includes('over_email_send_rate_limit') || msg.includes('for security purposes')) {
+    return 'Has realizado demasiados intentos en poco tiempo. Por seguridad, espera 60 segundos.'
   }
   if (msg.includes('network') || msg.includes('fetch')) {
     return 'Error de conexión. Revisa tu conexión a internet e inténtalo de nuevo.'
@@ -117,16 +128,64 @@ export default function LoginPage() {
     )
   }, [])
 
-  // Estados del Formulario
+ // Estados del Formulario
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [isRegistering, setIsRegistering] = useState(false)
   
-  // Estados de Verificación OTP
+  // Estados de Verificación OTP de Registro
   const [waitingOtp, setWaitingOtp] = useState(false)
   const [otpCode, setOtpCode] = useState('')
+
+  // Estados de Recuperación de Contraseña ('idle' | 'request' | 'verify_sent' | 'update_password')
+  const [recoveryStep, setRecoveryStep] = useState<'idle' | 'request' | 'verify_sent' | 'update_password'>('idle')
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  // Detector de Retorno desde Enlace de Correo y Evento Nativo de Supabase
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      const mode = params.get('mode')
+      const errorParam = params.get('error')
+
+      if (mode === 'update-password') {
+        setRecoveryStep('update_password')
+        setWaitingOtp(false)
+      } else if (errorParam === 'recovery-expired') {
+        setRecoveryStep('request')
+        Swal.fire({
+          title: 'Enlace expirado',
+          text: 'El enlace de recuperación ya fue utilizado o expiró. Ingresa tu correo para enviarte uno nuevo.',
+          icon: 'warning',
+          confirmButtonText: 'Entendido',
+          ...SWEET_ALERT_CONFIG
+        })
+        window.history.replaceState({}, '', '/login')
+      }
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryStep('update_password')
+        setWaitingOtp(false)
+      }
+    })
+
+    return () => subscription.unsubscribe()
+  }, [supabase])
+
+  // Temporizador de Enfriamiento (Cooldown de 60s para proteger cuota SMTP)
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [resendCooldown])
 
   // 2. Manejador de Autenticación (Login & Registro)
   const handleAuth = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -184,7 +243,7 @@ export default function LoginPage() {
     }
   }
 
-  // 3. Manejador de Validación OTP
+  // 3. Manejador de Validación OTP (Registro)
   const handleVerifyOtp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (loading || otpCode.length !== 6) return
@@ -204,7 +263,7 @@ export default function LoginPage() {
       router.replace('/admin')
       router.refresh()
 
-    } catch (err: unknown) {
+    } catch {
       Swal.fire({
         title: 'Código incorrecto', 
         text: 'El código de 6 dígitos no coincide o ya ha vencido. Inténtalo de nuevo.', 
@@ -216,10 +275,153 @@ export default function LoginPage() {
     }
   }
 
+  // 4. Manejador de Solicitud de Recuperación de Contraseña
+  const handleRequestPasswordReset = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    if (loading || resendCooldown > 0) return
+
+    const sanitizedEmail = email.trim().toLowerCase()
+    if (!sanitizedEmail || !sanitizedEmail.includes('@')) {
+      Swal.fire({
+        title: 'Correo requerido',
+        text: 'Por favor ingresa el correo electrónico con el que registraste tu tienda.',
+        icon: 'warning',
+        confirmButtonText: 'Entendido',
+        ...SWEET_ALERT_CONFIG
+      })
+      return
+    }
+
+    setLoading(true)
+    try {
+      const redirectUrl = `${window.location.origin}/auth/callback?next=/login?mode=update-password`
+      const { error } = await supabase.auth.resetPasswordForEmail(sanitizedEmail, {
+        redirectTo: redirectUrl
+      })
+
+      if (error) throw error
+
+      setOtpCode('')
+      setRecoveryStep('verify_sent')
+      setResendCooldown(60)
+    } catch (err: unknown) {
+      const rawMessage = err instanceof Error ? err.message : 'No se pudo enviar el correo.'
+      Swal.fire({
+        title: 'Atención',
+        text: mapAuthError(rawMessage),
+        icon: 'error',
+        confirmButtonText: 'Entendido',
+        ...SWEET_ALERT_CONFIG
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 5. Manejador Híbrido: Validar Código de 6 Dígitos de Recuperación (Funciona entre PC y Móvil)
+  const handleVerifyRecoveryOtp = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (loading || otpCode.length !== 6) return
+    setLoading(true)
+
+    const sanitizedEmail = email.trim().toLowerCase()
+
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: sanitizedEmail,
+        token: otpCode,
+        type: 'recovery'
+      })
+
+      if (error) throw error
+
+      setPassword('')
+      setConfirmPassword('')
+      setRecoveryStep('update_password')
+    } catch (err: unknown) {
+      const rawMessage = err instanceof Error ? err.message : 'Código inválido'
+      Swal.fire({
+        title: 'Código incorrecto',
+        text: mapAuthError(rawMessage),
+        icon: 'error',
+        confirmButtonText: 'Reintentar',
+        ...SWEET_ALERT_CONFIG
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 6. Manejador de Guardado de Nueva Contraseña
+  const handleUpdatePassword = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (loading) return
+
+    if (password.length < 6) {
+      Swal.fire({
+        title: 'Contraseña muy corta',
+        text: 'La nueva contraseña debe tener al menos 6 caracteres.',
+        icon: 'warning',
+        confirmButtonText: 'Corregir',
+        ...SWEET_ALERT_CONFIG
+      })
+      return
+    }
+
+    if (password !== confirmPassword) {
+      Swal.fire({
+        title: 'Las contraseñas no coinciden',
+        text: 'Asegúrate de escribir exactamente la misma contraseña en ambos campos.',
+        icon: 'warning',
+        confirmButtonText: 'Revisar',
+        ...SWEET_ALERT_CONFIG
+      })
+      return
+    }
+
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: password
+      })
+
+      if (error) throw error
+
+      await Swal.fire({
+        title: '¡Contraseña actualizada!',
+        text: 'Tu nueva clave ha sido guardada con éxito. Entrando a tu panel...',
+        icon: 'success',
+        timer: 1800,
+        showConfirmButton: false,
+        ...SWEET_ALERT_CONFIG
+      })
+
+      router.replace('/admin')
+      router.refresh()
+    } catch (err: unknown) {
+      const rawMessage = err instanceof Error ? err.message : 'No se pudo actualizar la contraseña.'
+      const friendlyMessage = mapAuthError(rawMessage)
+
+      Swal.fire({
+        title: 'No se pudo guardar',
+        text: friendlyMessage,
+        icon: 'error',
+        confirmButtonText: 'Entendido',
+        ...SWEET_ALERT_CONFIG
+      })
+
+      if (rawMessage.toLowerCase().includes('session')) {
+        setRecoveryStep('request')
+      }
+      setLoading(false)
+    }
+  }
+
   // Alternador de modo inteligente (Conserva el correo para evitar re-digitación)
   const toggleAuthMode = () => {
     setIsRegistering((prev) => !prev)
     setPassword('')
+    setRecoveryStep('idle')
   }
 
   return (
@@ -253,13 +455,333 @@ export default function LoginPage() {
           </a>
         </header>
 
-        {/* Zona Central Dinámica */}
+      {/* Zona Central Dinámica */}
         <div className="w-full max-w-[400px] mx-auto my-auto py-8 sm:py-10">
           <AnimatePresence mode="wait" initial={false}>
-            {waitingOtp ? (
+            {recoveryStep === 'request' ? (
+
+              /* -------------------------------------------------------------
+                 VISTA RECUPERACIÓN 1: SOLICITAR CORREO
+                 ------------------------------------------------------------- */
+              <motion.div
+                key="recovery-request"
+                variants={VIEW_VARIANTS}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="w-full"
+              >
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-neutral-100 text-neutral-950 mb-6">
+                  <KeyRound size={22} strokeWidth={1.8} />
+                </div>
+
+                <div className="space-y-2 mb-8">
+                  <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-widest block">
+                    Recuperación de Acceso
+                  </span>
+                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-neutral-950">
+                    ¿Olvidaste tu contraseña?
+                  </h1>
+                  <p className="text-sm text-neutral-500 leading-relaxed font-normal">
+                    Ingresa el correo electrónico de tu tienda y te enviaremos las instrucciones para crear una nueva clave en segundos.
+                  </p>
+                </div>
+
+                <form onSubmit={handleRequestPasswordReset} className="space-y-5">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="recovery-email"
+                      className="text-[11px] font-semibold text-neutral-500 uppercase tracking-widest block pl-0.5"
+                    >
+                      Correo electrónico registrado
+                    </label>
+                    <div className="relative group">
+                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-neutral-950 transition-colors pointer-events-none">
+                        <Mail size={17} strokeWidth={2} />
+                      </div>
+                      <input
+                        id="recovery-email"
+                        type="email"
+                        autoComplete="email"
+                        autoFocus
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="tu@negocio.com"
+                        required
+                        className="w-full h-13 pl-11 pr-4 rounded-xl border border-neutral-200 bg-neutral-50/50 text-neutral-900 text-sm placeholder:text-neutral-400 focus:bg-white focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950 transition-all outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading || !email.trim()}
+                    className="w-full h-13 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-40 text-white rounded-xl text-sm font-medium transition-all active:scale-[0.99] flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                  >
+                    {loading ? (
+                      <Loader2 className="animate-spin" size={18} />
+                    ) : (
+                      <>
+                        <span>Enviar instrucciones a mi correo</span>
+                        <ArrowRight size={15} />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <div className="mt-8 pt-6 border-t border-neutral-100 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setRecoveryStep('idle')}
+                    className="inline-flex items-center gap-2 text-xs font-medium text-neutral-500 hover:text-neutral-950 transition-colors group cursor-pointer"
+                  >
+                    <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition-transform" />
+                    Volver a iniciar sesión
+                  </button>
+                </div>
+              </motion.div>
+
+            ) : recoveryStep === 'verify_sent' ? (
+
+              /* -------------------------------------------------------------
+                 VISTA RECUPERACIÓN 2: CORREO ENVIADO (SOPORTE HÍBRIDO ENLACE + OTP 6 DÍGITOS)
+                 ------------------------------------------------------------- */
+              <motion.div
+                key="recovery-verify"
+                variants={VIEW_VARIANTS}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="w-full"
+              >
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-neutral-100 text-neutral-950 mb-6">
+                  <ShieldCheck size={24} strokeWidth={1.8} />
+                </div>
+
+                <div className="space-y-2 mb-6">
+                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-neutral-950">
+                    Revisa tu correo
+                  </h1>
+                  <p className="text-sm text-neutral-500 leading-relaxed font-normal">
+                    Enviamos un mensaje de recuperación a <strong className="text-neutral-900 font-semibold">{email}</strong>.
+                  </p>
+                </div>
+
+                {/* Instrucción Dual: Enlace directo o Código de 6 dígitos */}
+                <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200/80 text-xs text-neutral-600 leading-relaxed mb-6 space-y-1">
+                  <p className="font-semibold text-neutral-900">¿Cómo continuar?</p>
+                  <p>
+                    1. Haz clic en el <b>enlace de recuperación</b> dentro del correo, <b>o</b><br />
+                    2. Si el correo incluye un <b>código de 6 dígitos</b>, escríbelo aquí abajo:
+                  </p>
+                </div>
+
+                <form onSubmit={handleVerifyRecoveryOtp} className="space-y-5">
+                  <div className="space-y-2.5">
+                    <label 
+                      htmlFor="recovery-otp-input"
+                      className="text-[11px] font-semibold text-neutral-400 uppercase tracking-widest block"
+                    >
+                      Código de 6 dígitos (Opcional si usas el enlace)
+                    </label>
+                    
+                    <div className="relative">
+                      <input
+                        id="recovery-otp-input"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-text z-20"
+                      />
+
+                      <div className="grid grid-cols-6 gap-2 sm:gap-2.5">
+                        {Array.from({ length: 6 }).map((_, idx) => {
+                          const digit = otpCode[idx] ?? ''
+                          const isActive = otpCode.length === idx || (otpCode.length === 6 && idx === 5)
+                          return (
+                            <div 
+                              key={idx}
+                              className={`h-13 sm:h-14 rounded-xl border flex items-center justify-center text-lg font-semibold transition-all duration-200 ${
+                                digit 
+                                  ? 'border-neutral-950 text-neutral-950 bg-white shadow-sm' 
+                                  : 'border-neutral-200 bg-neutral-50 text-neutral-400'
+                              } ${isActive ? 'ring-2 ring-neutral-950/10 border-neutral-950' : ''}`}
+                            >
+                              {digit}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {otpCode.length > 0 && (
+                    <button
+                      type="submit"
+                      disabled={loading || otpCode.length !== 6}
+                      className="w-full h-13 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-40 text-white rounded-xl text-sm font-medium transition-all active:scale-[0.99] flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                    >
+                      {loading ? (
+                        <Loader2 className="animate-spin" size={18} />
+                      ) : (
+                        <>
+                          <span>Validar código y cambiar contraseña</span>
+                          <ArrowRight size={15} />
+                        </>
+                      )}
+                    </button>
+                  )}
+                </form>
+
+                <div className="mt-7 pt-5 border-t border-neutral-100 flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => { setRecoveryStep('request'); setOtpCode(''); }}
+                    className="inline-flex items-center gap-1.5 font-medium text-neutral-500 hover:text-neutral-950 transition-colors group cursor-pointer"
+                  >
+                    <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition-transform" />
+                    Cambiar correo
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={loading || resendCooldown > 0}
+                    onClick={() => handleRequestPasswordReset()}
+                    className="font-semibold text-neutral-900 hover:underline disabled:text-neutral-400 disabled:no-underline transition-colors cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {resendCooldown > 0 ? `Reenviar en ${resendCooldown}s` : 'Reenviar correo'}
+                  </button>
+                </div>
+              </motion.div>
+
+            ) : recoveryStep === 'update_password' ? (
+
+              /* -------------------------------------------------------------
+                 VISTA RECUPERACIÓN 3: DEFINIR NUEVA CONTRASEÑA
+                 ------------------------------------------------------------- */
+              <motion.div
+                key="recovery-update-password"
+                variants={VIEW_VARIANTS}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="w-full"
+              >
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-neutral-100 text-neutral-950 mb-6">
+                  <Lock size={22} strokeWidth={1.8} />
+                </div>
+
+                <div className="space-y-2 mb-7">
+                  <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-widest block">
+                    Seguridad de la Cuenta
+                  </span>
+                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-neutral-950">
+                    Crea tu nueva contraseña
+                  </h1>
+                  <p className="text-sm text-neutral-500 leading-relaxed font-normal">
+                    Elige una contraseña segura de al menos 6 caracteres para volver a entrar a tu tienda.
+                  </p>
+                </div>
+
+                <form onSubmit={handleUpdatePassword} className="space-y-4">
+                  {/* Nueva Contraseña */}
+                  <div className="space-y-1.5">
+                    <label 
+                      htmlFor="new-password"
+                      className="text-[11px] font-semibold text-neutral-500 uppercase tracking-widest block pl-0.5"
+                    >
+                      Nueva contraseña
+                    </label>
+                    <div className="relative group">
+                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-neutral-950 transition-colors pointer-events-none">
+                        <Lock size={17} strokeWidth={2} />
+                      </div>
+                      <input
+                        id="new-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        autoFocus
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Mínimo 6 caracteres"
+                        minLength={6}
+                        required
+                        className="w-full h-13 pl-11 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-neutral-900 text-sm placeholder:text-neutral-400 focus:bg-white focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950 transition-all outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-900 transition-colors focus:outline-none rounded-lg cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Confirmar Nueva Contraseña */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between pl-0.5">
+                      <label 
+                        htmlFor="confirm-new-password"
+                        className="text-[11px] font-semibold text-neutral-500 uppercase tracking-widest block"
+                      >
+                        Confirmar contraseña
+                      </label>
+                      {confirmPassword.length > 0 && password === confirmPassword && password.length >= 6 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+                          <CheckCircle2 size={11} /> Coinciden
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative group">
+                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-neutral-950 transition-colors pointer-events-none">
+                        <Lock size={17} strokeWidth={2} />
+                      </div>
+                      <input
+                        id="confirm-new-password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Repite tu nueva contraseña"
+                        minLength={6}
+                        required
+                        className="w-full h-13 pl-11 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-neutral-900 text-sm placeholder:text-neutral-400 focus:bg-white focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950 transition-all outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-900 transition-colors focus:outline-none rounded-lg cursor-pointer"
+                      >
+                        {showConfirmPassword ? <EyeOff size={18} strokeWidth={2} /> : <Eye size={18} strokeWidth={2} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading || password.length < 6 || password !== confirmPassword}
+                    className="w-full h-13 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-40 text-white rounded-xl text-sm font-medium transition-all active:scale-[0.99] flex items-center justify-center gap-2 shadow-sm mt-2 cursor-pointer"
+                  >
+                    {loading ? (
+                      <Loader2 className="animate-spin" size={18} />
+                    ) : (
+                      <>
+                        <span>Guardar contraseña y entrar</span>
+                        <ArrowRight size={15} />
+                      </>
+                    )}
+                  </button>
+                </form>
+              </motion.div>
+
+            ) : waitingOtp ? (
               
               /* -------------------------------------------------------------
-                 VISTA: VERIFICACIÓN OTP
+                 VISTA: VERIFICACIÓN OTP (REGISTRO)
                  ------------------------------------------------------------- */
               <motion.div
                 key="otp-step"
@@ -293,7 +815,6 @@ export default function LoginPage() {
                     </label>
                     
                     <div className="relative">
-                      {/* Input táctil con sanitización en tiempo real */}
                       <input
                         id="otp-input"
                         type="text"
@@ -307,7 +828,6 @@ export default function LoginPage() {
                         required
                       />
 
-                      {/* Display visual de 6 dígitos */}
                       <div className="grid grid-cols-6 gap-2 sm:gap-2.5">
                         {Array.from({ length: 6 }).map((_, idx) => {
                           const digit = otpCode[idx] ?? ''
@@ -413,14 +933,26 @@ export default function LoginPage() {
                     </div>
                   </div>
 
-                  {/* Contraseña con Ojito Toggle */}
+                  {/* Contraseña con Ojito Toggle y Enlace "¿Olvidaste tu contraseña?" */}
                   <div className="space-y-1.5">
-                    <label 
-                      htmlFor="auth-password"
-                      className="text-[11px] font-semibold text-neutral-500 uppercase tracking-widest block pl-0.5"
-                    >
-                      Contraseña
-                    </label>
+                    <div className="flex items-center justify-between pl-0.5">
+                      <label 
+                        htmlFor="auth-password"
+                        className="text-[11px] font-semibold text-neutral-500 uppercase tracking-widest block"
+                      >
+                        Contraseña
+                      </label>
+
+                      {!isRegistering && (
+                        <button
+                          type="button"
+                          onClick={() => setRecoveryStep('request')}
+                          className="text-xs font-medium text-neutral-500 hover:text-neutral-950 transition-colors cursor-pointer"
+                        >
+                          ¿Olvidaste tu contraseña?
+                        </button>
+                      )}
+                    </div>
                     <div className="relative group">
                       <div className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-neutral-950 transition-colors pointer-events-none">
                         <Lock size={17} strokeWidth={2} />
@@ -439,7 +971,7 @@ export default function LoginPage() {
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-900 transition-colors focus:outline-none rounded-lg"
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-900 transition-colors focus:outline-none rounded-lg cursor-pointer"
                         aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
                       >
                         {showPassword ? (
@@ -455,7 +987,7 @@ export default function LoginPage() {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-13 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-50 text-white rounded-xl text-sm font-medium transition-all active:scale-[0.99] flex items-center justify-center gap-2 shadow-[0_2px_12px_rgba(0,0,0,0.08)] mt-2 group"
+                    className="w-full h-13 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-50 text-white rounded-xl text-sm font-medium transition-all active:scale-[0.99] flex items-center justify-center gap-2 shadow-[0_2px_12px_rgba(0,0,0,0.08)] mt-2 group cursor-pointer"
                   >
                     {loading ? (
                       <Loader2 className="animate-spin" size={18} />
@@ -477,7 +1009,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={toggleAuthMode}
-                    className="font-semibold text-neutral-950 hover:underline underline-offset-4 decoration-neutral-300 transition-all"
+                    className="font-semibold text-neutral-950 hover:underline underline-offset-4 decoration-neutral-300 transition-all cursor-pointer"
                   >
                     {isRegistering ? 'Inicia sesión' : 'Registrarme gratis'}
                   </button>
@@ -494,8 +1026,6 @@ export default function LoginPage() {
                       ? 'Construído con una sola meta: que ningún comerciante en Venezuela vuelva a perder una venta por el desorden de las tasas o WhatsApp. Este sistema lo hicimos para ti.'
                       : 'Tu catálogo listo, tus tasas al día y el control de tus ventas. Hoy es otro día para abrir santamaría y seguir creciendo.'}
                   </p>
-
-                 
                 </div>
 
               </motion.div>
