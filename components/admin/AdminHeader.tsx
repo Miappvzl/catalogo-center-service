@@ -115,14 +115,16 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
       {store && <SubscriptionBanner store={store} />}
 
       {/* HEADER STICKY CON ANIMACIÓN Y CONTENCIÓN (Oculto cuando hay modal activo) */}
-      <header 
-        className={`bg-white sticky top-0 z-40 w-full px-3 sm:px-4 md:px-8 py-3 md:py-3.5 flex justify-between items-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] border-b border-neutral-200/50 ${
+<header 
+        className={`bg-white/80 backdrop-blur-xl sticky top-0 z-40 w-full px-3 sm:px-4 md:px-8 py-3 md:py-3.5 flex justify-between items-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] border-b border-slate-200/60 ${
           isHeaderVisible && !isModalActive ? 'translate-y-0 ' : '-translate-y-full'
         }`}
       >
+        {/* 💎 LÍNEA ESPECULAR DE ESCARCHA PLATINO CON SUBTONO GLACIAL (1px) */}
+        <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-sky-400/30 to-transparent pointer-events-none" />
         
-        {/* TÍTULO / LINK CATÁLOGO */}
-        <div className="min-w-0 flex-1 mr-2 sm:mr-3">
+        {/* TÍTULO / LINK CATÁLOGO + INSIGNIA INVERNAL */}
+        <div className="min-w-0 flex-1 mr-2 sm:mr-3 flex items-center gap-2.5">
           {title ? (
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-sm sm:text-base md:text-lg font-bold tracking-tight text-neutral-900 truncate block">
@@ -133,7 +135,7 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
             <a 
               href={`/${store.slug}`} 
               target="_blank" 
-              className="group inline-flex items-center gap-1.5 outline-none active:scale-[0.98] transition-all min-w-0 max-w-full" 
+              className="group inline-flex items-center gap-1.5 outline-none active:scale-[0.98] transition-all min-w-0" 
               title="Ver catálogo público"
             >
               <span className="text-sm sm:text-base md:text-lg font-bold tracking-tight text-neutral-900 group-hover:text-neutral-600 transition-colors truncate block">
@@ -142,19 +144,34 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
               <ArrowUpRight size={14} className="text-neutral-800 group-hover:text-neutral-900 shrink-0" strokeWidth={2.5} />
             </a>
           )}
+
+          {/* 💎 CÁPSULA INVERNAL: PLATINO PROTAGONISTA + NÚCLEO AZUL GLACIAL DISCRETO */}
+          <div
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-slate-100/95 to-white/90 border border-slate-200/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,1),0_1px_4px_rgba(2,132,199,0.05)] shrink-0 select-none"
+            title="Edición Diciembre · Temporada Alta"
+          >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" className="text-slate-700 shrink-0" aria-hidden="true">
+              <path d="M12 2V22M3.34 7L20.66 17M3.34 17L20.66 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="12" cy="12" r="2.3" fill="#0284C7" />
+            </svg>
+            <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-slate-700">
+              <span className="sm:hidden">DIC</span>
+              <span className="hidden sm:inline">Edición Diciembre</span>
+            </span>
+          </div>
         </div>
 
         {/* ACCIONES DERECHA */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
 
-           {/* Micro-Terminal Chip de Cobro Rápido (Diseño Awwwards / Linear) */}
+          {/* Micro-Terminal Chip de Cobro Rápido (Obsidiana con Filo Especular Platino-Glacial) */}
           <button
             type="button"
             onClick={() => openQuickCheckout()}
-            className="group inline-flex items-center gap-1.5 px-3 py-[.45rem] md:py-[.58rem] bg-[#010101] hover:bg-[#484444] active:scale-95 text-white hover:text-white rounded-full text-xs font-medium transition-all  shrink-0"
+            className="group inline-flex items-center gap-1.5 px-3 py-[.45rem] md:py-[.58rem] bg-[#010101] hover:bg-neutral-800 active:scale-95 text-white rounded-full text-xs font-medium transition-all shadow-[inset_0_1px_0_0_rgba(186,230,253,0.28)] shrink-0"
             title="Generar cobro rápido"
           >
-            <Zap size={13} strokeWidth={2} className="text-[#f9f9f9] group-hover:text-white transition-colors" />
+            <Zap size={13} strokeWidth={2} className="text-white group-hover:text-sky-100 transition-colors" />
             <span className="tracking-tight">Cobrar</span>
           </button>
           {store?.id && <NotificationBell storeId={store.id} />}

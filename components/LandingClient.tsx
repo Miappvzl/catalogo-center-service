@@ -95,14 +95,12 @@ const FloatingNavbar = ({ bcvRate }: { bcvRate: number }) => {
 
   return (
     <>
-      {/* 🚀 EFECTO CENITAL DISCRETO (Atmospheric Scrim)
-          No tiene contenedor, no tiene bordes y no intercepta clics.
-          Oscurece ligeramente el borde superior y se desvanece a transparente. */}
+  {/* 🚀 EFECTO CENITAL DISCRETO (Atmospheric Scrim Monocromo) */}
       <div
         className={`fixed top-0 left-0 right-0 h-28 md:h-36 pointer-events-none z-[95] transition-opacity duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${isScrolled ? 'opacity-100' : 'opacity-0'
           }`}
         style={{
-          background: 'linear-gradient(to bottom, rgba(10, 10, 10, 0.08) 0%, rgba(10, 10, 10, 0.06) 35%, rgba(10, 10, 10, 0.035) 45%, rgba(10, 10, 10, 0.015) 75%, rgba(10, 10, 10, 0) 100%)'
+          background: 'linear-gradient(to bottom, rgba(10, 10, 10, 0.08) 0%, rgba(10, 10, 10, 0.05) 35%, rgba(10, 10, 10, 0.02) 65%, rgba(10, 10, 10, 0) 100%)'
         }}
       />
 
@@ -136,11 +134,12 @@ const FloatingNavbar = ({ bcvRate }: { bcvRate: number }) => {
           ))}
         </div>
 
-        {/* Widgets & CTAs */}
+     {/* Widgets & CTAs */}
         <div className="flex items-center gap-6 md:gap-8 pointer-events-auto">
-          <div className="hidden sm:flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[10px] font-mono font-bold text-neutral-600 uppercase tracking-widest">
+          {/* 💎 PASTILLA BCV SIN BORDES CON DESVANECIDO VERTICAL (Platino -> Azul Glacial Discreto -> Transparente) */}
+          <div className="hidden sm:flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-b from-slate-200/85 via-sky-100/40 to-transparent select-none">
+            <div className="w-1.5 h-1.5 rounded-full bg-sky-600/80" />
+            <span className="text-[10px] font-mono font-bold text-neutral-700 uppercase tracking-widest">
               BCV: {bcvRate}
             </span>
           </div>
@@ -238,8 +237,156 @@ const FloatingNavbar = ({ bcvRate }: { bcvRate: number }) => {
 const NodeZeroHero = () => {
   const [isFounderModalOpen, setIsFounderModalOpen] = useState(false);
 
+  // 🚀 FÍSICA INTERACTIVA EN GPU (0 Re-renders en React, 120 FPS)
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+
+  const springFast = { damping: 22, stiffness: 110, mass: 0.5 };
+  const springSlow = { damping: 32, stiffness: 65, mass: 0.9 };
+
+  // Paralaje multicapa y rotación cristalina reactiva al cursor
+  const layer1X = useSpring(useTransform(mouseX, [-0.5, 0.5], [-34, 34]), springFast);
+  const layer1Y = useSpring(useTransform(mouseY, [-0.5, 0.5], [-26, 26]), springFast);
+  const layer1Rotate = useSpring(useTransform(mouseX, [-0.5, 0.5], [-28, 28]), springFast);
+
+  const layer2X = useSpring(useTransform(mouseX, [-0.5, 0.5], [24, -24]), springSlow);
+  const layer2Y = useSpring(useTransform(mouseY, [-0.5, 0.5], [18, -18]), springSlow);
+  const layer2Rotate = useSpring(useTransform(mouseX, [-0.5, 0.5], [20, -20]), springSlow);
+
+  const handleHeroMouseMove = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
+    mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
+  }, [mouseX, mouseY]);
+
+  const handleHeroMouseLeave = useCallback(() => {
+    mouseX.set(0);
+    mouseY.set(0);
+  }, [mouseX, mouseY]);
+
+  // Geometría de Cristal Invernal Facetado (Platino protagonista + destello Azul Glacial discreto)
+  const renderFacetedCrystal = (size: number, idSuffix: string) => (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className="overflow-visible">
+      <defs>
+        <linearGradient id={`pz-hero-crystal-${idSuffix}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#334155" />
+          <stop offset="50%" stopColor="#94A3B8" />
+          <stop offset="80%" stopColor="#0284C7" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#475569" />
+        </linearGradient>
+      </defs>
+      {/* Ejes Principales de Platino */}
+      <g stroke={`url(#pz-hero-crystal-${idSuffix})`} strokeWidth="1.35" strokeLinecap="round">
+        <path d="M16 2V30M3.88 9L28.12 23M3.88 23L28.12 9" />
+        {/* Nervaduras Dendríticas (Chevrons de Alta Relojería) */}
+        <path d="M13 5.5L16 8.5L19 5.5M13 26.5L16 23.5L19 26.5" strokeWidth="1.1" />
+        <path d="M6.2 12.8L10 12.2L8.8 8.5M25.8 19.2L22 19.8L23.2 23.5" strokeWidth="1.1" />
+        <path d="M8.8 23.5L10 19.8L6.2 19.2M23.2 8.5L22 12.2L25.8 12.8" strokeWidth="1.1" />
+      </g>
+      {/* Faceta Central de Diamante con Toque Azul Glacial y Núcleo Blanco Brillante */}
+      <polygon points="16,11.5 20.5,16 16,20.5 11.5,16" fill="#E0F2FE" fillOpacity="0.65" stroke="#38BDF8" strokeWidth="0.9" strokeOpacity="0.6" />
+      <circle cx="16" cy="16" r="1.8" fill="#FFFFFF" />
+    </svg>
+  );
+
+  const heroCrystalsLayer1 = [
+    { id: 'c1', top: '13%', left: '8%', size: 26, anim: 'pz-hero-drift-a' },
+    { id: 'c2', top: '22%', left: '44%', size: 22, anim: 'pz-hero-drift-b' },
+    { id: 'c3', top: '14%', left: '78%', size: 28, anim: 'pz-hero-drift-a' },
+    { id: 'c4', top: '64%', left: '51%', size: 20, anim: 'pz-hero-drift-b' },
+  ];
+
+  const heroCrystalsLayer2 = [
+    { id: 'c5', top: '9%', left: '26%', size: 18, anim: 'pz-hero-drift-b' },
+    { id: 'c6', top: '34%', left: '6%', size: 16, anim: 'pz-hero-drift-a' },
+    { id: 'c7', top: '11%', left: '61%', size: 19, anim: 'pz-hero-drift-a' },
+    { id: 'c8', top: '38%', left: '91%', size: 22, anim: 'pz-hero-drift-b' },
+    { id: 'c9', top: '76%', left: '41%', size: 16, anim: 'pz-hero-drift-a' },
+  ];
+
   return (
-    <section className="relative min-h-[90vh] md:min-h-screen w-full bg-white flex flex-col items-center justify-center overflow-hidden border-b border-neutral-200/50 pt-32 lg:pt-28 pb-12">
+    <section
+      onMouseMove={handleHeroMouseMove}
+      onMouseLeave={handleHeroMouseLeave}
+      className="relative min-h-[90vh] md:min-h-screen w-full bg-white flex flex-col items-center justify-center overflow-hidden border-b border-neutral-200/50 pt-32 lg:pt-28 pb-12"
+    >
+      {/* 🚀 MOTOR CSS DE FLOTACIÓN ORBITAL Y BRILLO ESPECULAR (GLINT) */}
+      <style dangerouslySetInnerHTML={{
+        __html: `
+        @keyframes pzHeroDriftA {
+          0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.72; filter: drop-shadow(0 0 4px rgba(255,255,255,0.8)) drop-shadow(0 0 6px rgba(56,189,248,0.18)); }
+          50% { transform: translate3d(8px, -14px, 0) rotate(22deg); opacity: 1; filter: drop-shadow(0 0 8px rgba(255,255,255,1)) drop-shadow(0 0 11px rgba(56,189,248,0.42)); }
+        }
+        @keyframes pzHeroDriftB {
+          0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.92; filter: drop-shadow(0 0 7px rgba(255,255,255,0.95)) drop-shadow(0 0 9px rgba(56,189,248,0.32)); }
+          50% { transform: translate3d(-10px, 12px, 0) rotate(-24deg); opacity: 0.62; filter: drop-shadow(0 0 3px rgba(255,255,255,0.6)) drop-shadow(0 0 4px rgba(56,189,248,0.12)); }
+        }
+        .pz-hero-drift-a { animation: pzHeroDriftA 6.5s ease-in-out infinite; will-change: transform, opacity; }
+        .pz-hero-drift-b { animation: pzHeroDriftB 8s ease-in-out infinite; will-change: transform, opacity; }
+      `}} />
+
+      {/* 💎 ARCTIC LIGHT & SILVER FROST + SUBTONO AZUL GLACIAL DISCRETO */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-full pointer-events-none select-none overflow-hidden z-0"
+      >
+        {/* Bóveda Cenital Platino con un susurro de Azul Glacial (5%) */}
+        <div
+          className="absolute inset-x-0 top-0 h-[520px]"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(15, 23, 42, 0.055) 0%, rgba(2, 132, 199, 0.025) 38%, rgba(255, 255, 255, 0) 100%)'
+          }}
+        />
+        {/* Haces de Luz Invernal en Diagonal (Platino Blanco + Sub-refracción Glacial) */}
+        <div className="absolute -top-24 left-[16%] w-56 h-[440px] bg-gradient-to-b from-white via-white/85 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
+        <div className="absolute -top-24 left-[48%] w-64 h-[460px] bg-gradient-to-b from-sky-50/70 via-white/80 to-transparent -rotate-[32deg] blur-3xl opacity-90 transform-gpu" />
+
+        {/* CAPA INTERACTIVA 1: Copos de Primer Plano (Reaccionan al cursor + Hover individual) */}
+        <motion.div
+          style={{ x: layer1X, y: layer1Y, rotate: layer1Rotate }}
+          className="absolute inset-0 pointer-events-none z-10"
+        >
+          {heroCrystalsLayer1.map((c) => (
+            <div key={c.id} style={{ top: c.top, left: c.left }} className="absolute">
+              <motion.div
+                whileHover={{
+                  scale: 1.45,
+                  rotate: 60,
+                  filter: 'drop-shadow(0 0 14px rgba(56, 189, 248, 0.65))'
+                }}
+                transition={{ type: 'spring', stiffness: 300, damping: 15 }}
+                className={`pointer-events-auto cursor-pointer p-2 ${c.anim}`}
+                title="Cristal Ártico Preziso"
+              >
+                {renderFacetedCrystal(c.size, c.id)}
+              </motion.div>
+            </div>
+          ))}
+        </motion.div>
+
+        {/* CAPA INTERACTIVA 2: Copos de Segundo Plano (Contra-Paralaje Magnético) */}
+        <motion.div
+          style={{ x: layer2X, y: layer2Y, rotate: layer2Rotate }}
+          className="absolute inset-0 pointer-events-none z-10"
+        >
+          {heroCrystalsLayer2.map((c) => (
+            <div key={c.id} style={{ top: c.top, left: c.left }} className="absolute">
+              <motion.div
+                whileHover={{
+                  scale: 1.4,
+                  rotate: -60,
+                  filter: 'drop-shadow(0 0 12px rgba(56, 189, 248, 0.55))'
+                }}
+                transition={{ type: 'spring', stiffness: 300, damping: 15 }}
+                className={`pointer-events-auto cursor-pointer p-2 ${c.anim}`}
+              >
+                {renderFacetedCrystal(c.size, c.id)}
+              </motion.div>
+            </div>
+          ))}
+        </motion.div>
+      </div>
 
       <div className="max-w-7xl mx-auto px-6 w-full grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-8 items-center relative z-10">
 
@@ -252,6 +399,33 @@ const NodeZeroHero = () => {
           transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
           className="flex flex-col items-center lg:items-start text-center lg:text-left"
         >
+          {/* 💎 CÁPSULA EDITORIAL: PLATINO PROTAGONISTA + ACENTO AZUL GLACIAL DISCRETO */}
+          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-gradient-to-b from-slate-100/95 to-white/90 backdrop-blur-md border border-slate-200/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,1),0_2px_10px_rgba(2,132,199,0.05)] mb-6">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              className="text-slate-800 shrink-0"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 2V22M3.34 7L20.66 17M3.34 17L20.66 7"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <circle cx="12" cy="12" r="2.2" fill="#0284C7" />
+            </svg>
+            <span className="text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-neutral-900">
+              Edición Diciembre
+            </span>
+            <span className="w-1 h-1 rounded-full bg-sky-500/70" />
+            <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-500">
+              Temporada Alta
+            </span>
+          </div>
+
           <h1 className="text-4xl sm:text-5xl lg:text-7xl font-light tracking-tighter text-neutral-900 leading-[1.1] mb-6">
             Crea tu tienda online en Venezuela y vende por WhatsApp.
           </h1>
@@ -262,10 +436,10 @@ const NodeZeroHero = () => {
 
           {/* Botones de Acción (Primary + Founder Manifesto) */}
           <div className="flex flex-col sm:flex-row items-center lg:items-start gap-4 w-full sm:w-auto">
-           <Link
-  href="/login"
-  className="group flex items-center justify-center gap-3 bg-neutral-950 border border-neutral-700 px-8 py-4 rounded-xl text-white font-bold uppercase tracking-widest text-xs transition-all duration-300 hover:bg-black active:scale-[0.98] shadow-[0_10px_20px_rgba(0,0,0,0.1)] w-full sm:w-auto shrink-0"
->
+            <Link
+              href="/login"
+              className="group flex items-center justify-center gap-3 bg-neutral-950 border border-neutral-800 px-8 py-4 rounded-xl text-white font-bold uppercase tracking-widest text-xs transition-all duration-300 hover:bg-black active:scale-[0.98] shadow-[inset_0_1px_0_0_rgba(186,230,253,0.25),0_10px_20px_rgba(0,0,0,0.1)] w-full sm:w-auto shrink-0"
+            >
               <span>Crear tienda gratis</span>
               <ArrowUpRight
                 size={18}
@@ -293,7 +467,7 @@ const NodeZeroHero = () => {
         </motion.div>
 
         {/* ========================================= */}
-        {/* COLUMNA DERECHA: MOCKUP CON FADE-OUT INFERIOR */}
+        {/* COLUMNA DERECHA: MOCKUP CON HALO PLATINO & SUBTONO AZUL GLACIAL */}
         {/* ========================================= */}
         <motion.div
           initial={{ opacity: 0, x: 30 }}
@@ -301,7 +475,8 @@ const NodeZeroHero = () => {
           transition={{ duration: 1, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="relative w-full flex justify-center lg:justify-end items-center h-[350px] md:h-[500px] lg:h-[550px]"
         >
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[70%] h-[70%] bg-neutral-100/80 rounded-full blur-[80px] -z-10" />
+          {/* Halo de Escarcha Plateada + Subtono Glacial con Blur Gaussiano Real de 100px */}
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[74%] h-[74%] bg-gradient-to-tr from-slate-200/75 via-sky-100/40 to-transparent rounded-full blur-[100px] pointer-events-none -z-10" />
 
           <img
             src="/hero-hand-mockup.webp"

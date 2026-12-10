@@ -300,11 +300,109 @@ export default async function AdminDashboard() {
     const isRestaurant = store.store_type === 'restaurant';
     return (
         // 🚀 FIX: overflow-x-clip corta el desbordamiento fantasma SIN crear contexto de scroll y SIN romper position: sticky
-        <div className="min-h-screen w-full bg-[#F6F6F6] pb-32 font-sans text-gray-900 selection:bg-black selection:text-white relative overflow-x-clip">
+   <div className="min-h-screen w-full bg-[#F6F6F6] pb-32 font-sans text-gray-900 selection:bg-black selection:text-white relative overflow-x-clip">
+            {/* 💎 ARCTIC LIGHT, SILVER FROST & DISCREET GLACIAL BLUE (Copos Facetados con Brillo y Movimiento en GPU) */}
+            <style dangerouslySetInnerHTML={{
+                __html: `
+                @keyframes pzAdminCrystalDriftA {
+                    0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.7; filter: drop-shadow(0 0 4px rgba(255,255,255,0.9)) drop-shadow(0 0 5px rgba(56,189,248,0.2)); }
+                    50% { transform: translate3d(7px, -10px, 0) rotate(20deg); opacity: 1; filter: drop-shadow(0 0 7px rgba(255,255,255,1)) drop-shadow(0 0 10px rgba(56,189,248,0.45)); }
+                }
+                @keyframes pzAdminCrystalDriftB {
+                    0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.95; filter: drop-shadow(0 0 6px rgba(255,255,255,0.95)) drop-shadow(0 0 8px rgba(56,189,248,0.32)); }
+                    50% { transform: translate3d(-8px, 9px, 0) rotate(-22deg); opacity: 0.6; filter: drop-shadow(0 0 3px rgba(255,255,255,0.7)) drop-shadow(0 0 4px rgba(56,189,248,0.15)); }
+                }
+                .pz-admin-crystal-a { animation: pzAdminCrystalDriftA 6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; will-change: transform, opacity; }
+                .pz-admin-crystal-b { animation: pzAdminCrystalDriftB 7.5s ease-in-out infinite; transform-origin: center; transform-box: fill-box; will-change: transform, opacity; }
+            `}} />
+
+            <div
+                aria-hidden="true"
+                className="absolute top-0 inset-x-0 h-[480px] pointer-events-none select-none overflow-hidden z-0"
+            >
+                {/* 1. Bóveda Cenital Invernal (Platino protagonista + subtono Azul Glacial al 3.5%) */}
+                <div
+                    className="absolute inset-0"
+                    style={{
+                        background:
+                            'linear-gradient(180deg, rgba(15, 23, 42, 0.075) 0%, rgba(2, 132, 199, 0.032) 38%, rgba(246, 246, 246, 0) 100%)'
+                    }}
+                />
+
+                {/* 2. Haces de Luz Blanca Invernal y Refracción Glacial Discreta en Diagonal */}
+                <div className="absolute -top-28 left-[10%] w-48 h-[420px] bg-gradient-to-b from-white via-white/75 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
+                <div className="absolute -top-24 left-[40%] w-64 h-[460px] bg-gradient-to-b from-sky-50/75 via-white/85 to-transparent -rotate-[32deg] blur-3xl opacity-95 transform-gpu" />
+                <div className="absolute -top-28 right-[14%] w-52 h-[420px] bg-gradient-to-b from-white via-white/70 to-transparent -rotate-[32deg] blur-2xl opacity-90 transform-gpu" />
+
+                {/* 3. Cristales de Nieve Facetados de Alta Precisión con Destello Especular */}
+                <svg
+                    className="w-full h-full object-cover"
+                    viewBox="0 0 1440 480"
+                    fill="none"
+                    preserveAspectRatio="xMidYMin slice"
+                >
+                    <defs>
+                        {/* Gradiente Metálico Platino con Reflejo Azul Glacial Discreto */}
+                        <linearGradient id="pz-admin-crystal-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#334155" />
+                            <stop offset="55%" stopColor="#64748B" />
+                            <stop offset="82%" stopColor="#0284C7" stopOpacity="0.8" />
+                            <stop offset="100%" stopColor="#475569" />
+                        </linearGradient>
+
+                        {/* Símbolo Reutilizable de Cristal Dendrítico Facetado */}
+                        <g id="pz-faceted-snowflake">
+                            <g stroke="url(#pz-admin-crystal-grad)" strokeWidth="1.4" strokeLinecap="round">
+                                <path d="M0 -11V11M-9.5 -5.5L9.5 5.5M-9.5 5.5L9.5 -5.5" />
+                                <path d="M-2.5 -7.5L0 -5L2.5 -7.5M-2.5 7.5L0 5L2.5 7.5" strokeWidth="1.1" />
+                                <path d="M-7.5 -1.5L-4.5 -2.5L-5.5 -5.5M7.5 1.5L4.5 2.5L5.5 5.5" strokeWidth="1.1" />
+                                <path d="M-5.5 5.5L-4.5 2.5L-7.5 1.5M5.5 -5.5L4.5 -2.5L7.5 -1.5" strokeWidth="1.1" />
+                            </g>
+                            <polygon points="0,-3.5 3.5,0 0,3.5 -3.5,0" fill="#E0F2FE" fillOpacity="0.75" stroke="#38BDF8" strokeWidth="0.8" strokeOpacity="0.65" />
+                            <circle cx="0" cy="0" r="1.4" fill="#FFFFFF" />
+                        </g>
+                    </defs>
+
+                    {/* Copos Facetados en Flotación Asíncrona (Mucho más notorios, brillantes y nítidos) */}
+                    <g className="pz-admin-crystal-a">
+                        <use href="#pz-faceted-snowflake" transform="translate(115, 42) scale(1.15)" />
+                        <use href="#pz-faceted-snowflake" transform="translate(465, 34) scale(0.95)" />
+                        <use href="#pz-faceted-snowflake" transform="translate(825, 48) scale(1.2)" />
+                        <use href="#pz-faceted-snowflake" transform="translate(1240, 38) scale(1.1)" />
+                    </g>
+
+                    <g className="pz-admin-crystal-b">
+                        <use href="#pz-faceted-snowflake" transform="translate(285, 76) scale(0.85)" />
+                        <use href="#pz-faceted-snowflake" transform="translate(645, 68) scale(1.1)" />
+                        <use href="#pz-faceted-snowflake" transform="translate(1035, 64) scale(0.95)" />
+                        <use href="#pz-faceted-snowflake" transform="translate(1365, 82) scale(0.9)" />
+                    </g>
+
+                    {/* Micro-Destellos de Escarcha (Polvo de Luz Blanca y Plata-Hielo) */}
+                    <g className="pz-admin-crystal-a">
+                        <circle cx="195" cy="52" r="2.8" fill="#FFFFFF" />
+                        <circle cx="370" cy="44" r="2" fill="#38BDF8" fillOpacity="0.45" />
+                        <circle cx="555" cy="58" r="3" fill="#FFFFFF" />
+                        <circle cx="740" cy="36" r="2.2" fill="#64748B" fillOpacity="0.45" />
+                        <circle cx="940" cy="52" r="2.8" fill="#FFFFFF" />
+                        <circle cx="1150" cy="46" r="2" fill="#38BDF8" fillOpacity="0.45" />
+                    </g>
+
+                    <g className="pz-admin-crystal-b">
+                        <circle cx="155" cy="92" r="2.2" fill="#64748B" fillOpacity="0.4" />
+                        <circle cx="510" cy="88" r="2.5" fill="#FFFFFF" />
+                        <circle cx="885" cy="84" r="2.5" fill="#FFFFFF" />
+                        <circle cx="1295" cy="56" r="2.8" fill="#FFFFFF" />
+                    </g>
+                </svg>
+            </div>
+
             <AdminHeader store={store} />
 
-           <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-4 sm:py-6 md:py-8 space-y-4 sm:space-y-6 relative z-10">
+            <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-4 sm:py-6 md:py-8 space-y-4 sm:space-y-6 relative z-10">
                 <PushNotificationManager storeId={store.id} />
+
+                
 
                 {/* 🚀 BARRA DE ACCESOS DIRECTOS Y ACCIONES RÁPIDAS (Siempre visible con o sin misiones) */}
             <QuickActionsBar
@@ -349,12 +447,17 @@ export default async function AdminDashboard() {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 w-full">
                             
                             {/* 1. MISIÓN 01: TU PRIMER PRODUCTO (PEDESTAL OBSIDIANA) */}
-                            <Link 
+                           <Link 
                                 href={missions.mission_1 ? "#" : "/admin/product/new?mission=1"} 
-                                className={`group md:col-span-2 bg-[#0C0D0E] text-white p-4 sm:p-5 md:p-6 rounded-xl shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between relative overflow-hidden transition-all duration-200 border border-neutral-800 w-full min-h-[190px] ${missions.mission_1 ? 'opacity-70 cursor-default' : 'hover:border-neutral-700 active:scale-[0.995]'}`}
+                                className={`group md:col-span-2 bg-[#0B0D0C] text-white p-4 sm:p-5 md:p-6 rounded-xl shadow-[inset_0_1px_0_0_rgba(251,191,36,0.18),0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between relative overflow-hidden transition-all duration-200 border border-neutral-800 w-full min-h-[190px] ${missions.mission_1 ? 'opacity-70 cursor-default' : 'hover:border-amber-500/30 active:scale-[0.995]'}`}
                             >
-                                <div className="absolute inset-0 shadow-[inset_0_0_24px_rgba(255,255,255,0.06)] pointer-events-none rounded-xl" />
-                                <div className="absolute -top-12 -right-12 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none transform-gpu" />
+                                <div className="absolute inset-0 shadow-[inset_0_0_24px_rgba(255,255,255,0.04)] pointer-events-none rounded-xl" />
+                                <div className="absolute -top-12 -right-12 w-56 h-56 bg-amber-400/10 rounded-full blur-3xl pointer-events-none transform-gpu" />
+                                <div className="absolute -bottom-12 left-1/4 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none transform-gpu" />
+                                {/* Filigrana Estelar Invernal */}
+                                <svg className="absolute top-4 right-44 w-16 h-16 text-amber-200/[0.05] pointer-events-none select-none" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <path d="M12 0L14 10L24 12L14 14L12 24L10 14L0 12L10 10L12 0Z" fill="currentColor" />
+                                </svg>
 
                                 {/* 🚀 Escultura 3D Flotante Misión 01 - Tamaño Ampliado */}
                                 <div className={`absolute -right-3 sm:right-2 md:right-4 top-1/2 -translate-y-1/2 w-36 h-36 sm:w-44 sm:h-44 md:w-52 md:h-52 lg:w-56 lg:h-56 pointer-events-none select-none transition-transform duration-500 ease-out group-hover:scale-105 group-hover:-translate-y-[52%] ${missions.mission_1 ? 'grayscale opacity-30' : ''}`}>
@@ -562,11 +665,10 @@ export default async function AdminDashboard() {
                             />
                         </FadeInBlock>
 
-                        {/* FILA 1: POR DESPACHAR */}
-                        <FadeInBlock className="col-span-1 min-h-[140px] w-full">
-                            <Link href="/admin/orders" className="bg-[#0a0a0a] text-white p-5 md:p-6 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] flex flex-col justify-between h-full group relative overflow-hidden transition-transform hover:-translate-y-1 active:scale-[0.99]">
-                                <div className="absolute -top-10 -right-10 w-32 h-32 bg-amber-500/15 rounded-full blur-2xl pointer-events-none transform-gpu" />
-                                <div className="absolute -bottom-10 -left-10 w-24 h-24 bg-amber-600/10 rounded-full blur-xl pointer-events-none transform-gpu" />
+                     <FadeInBlock className="col-span-1 min-h-[140px] w-full">
+                            <Link href="/admin/orders" className="bg-[#0a0a0a] text-white p-5 md:p-6 rounded-xl border border-neutral-800/80 shadow-[inset_0_1px_0_0_rgba(186,230,253,0.22),0_20px_50px_rgba(0,0,0,0.15)] flex flex-col justify-between h-full group relative overflow-hidden transition-transform hover:-translate-y-1 active:scale-[0.99]">
+                                <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-sky-200/[0.04] to-transparent pointer-events-none" />
+                                <div className="absolute -top-10 -right-10 w-32 h-32 bg-sky-300/[0.07] rounded-full blur-2xl pointer-events-none transform-gpu" />
                                 <div className="flex justify-between items-start relative z-10">
                                     <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0">
                                         <Clock size={18} strokeWidth={2.2} />
