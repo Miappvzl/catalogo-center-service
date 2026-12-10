@@ -205,19 +205,25 @@ function SubscriptionContent() {
         copyToClipboard(fullData, 'master_pm')
     }
 
-    const handleReportPayment = () => {
-        const message = PREZISO_BILLING.generateReportMessage(
-            store?.name || 'Tienda', 
-            store?.id || 'ID-Pendiente', 
-            amountBs, 
+   const whatsappReportUrl = `https://wa.me/${PREZISO_BILLING.whatsappContact}?text=${encodeURIComponent(
+        PREZISO_BILLING.generateReportMessage(
+            store?.name || 'Tienda',
+            store?.id || 'ID-Pendiente',
+            amountBs,
             billingData.finalPrice
         )
-        const url = `https://wa.me/${PREZISO_BILLING.whatsappContact}?text=${encodeURIComponent(message)}`
-        
+    )}`
+
+    const handleReportPayment = () => {
         setShowSuccessModal(true)
-        setTimeout(() => {
-            window.open(url, '_blank')
-        }, 1200)
+
+        // 🚀 EJECUCIÓN SÍNCRONA EN 0MS: Respeta el User Gesture en iOS Safari, Chrome Mobile y PWA
+        const newWin = window.open(whatsappReportUrl, '_blank', 'noopener,noreferrer')
+
+        // Fallback inmediato si el navegador interno o PWA bloquea pestañas nuevas
+        if (!newWin || newWin.closed || typeof newWin.closed === 'undefined') {
+            window.location.href = whatsappReportUrl
+        }
     }
 
     // 🚀 ESTADO REAL Y DINÁMICO DE LA LICENCIA
@@ -609,19 +615,21 @@ function SubscriptionContent() {
                                     </div>
                                 )}
 
-                                {/* ACCIÓN FINAL: REPORTAR A WHATSAPP */}
+                               {/* ACCIÓN FINAL: REPORTAR A WHATSAPP (ENLACE NATIVO ANTI-BLOQUEO) */}
                                 <div className="pt-6 mt-6 border-t border-neutral-100 space-y-2.5">
-                                    <button
-                                        type="button"
-                                        onClick={handleReportPayment}
-                                        className="w-full bg-neutral-950 hover:bg-neutral-900 text-white py-4 px-6 rounded-xl font-bold text-xs uppercase tracking-[0.12em] transition-all flex items-center justify-between active:scale-[0.98] shadow-xs"
+                                    <a
+                                        href={whatsappReportUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={() => setShowSuccessModal(true)}
+                                        className="w-full bg-neutral-950 hover:bg-neutral-900 text-white py-4 px-6 rounded-xl font-bold text-xs uppercase tracking-[0.12em] transition-all flex items-center justify-between active:scale-[0.98] shadow-xs cursor-pointer"
                                     >
                                         <span className="flex items-center gap-2.5">
                                             <WhatsAppOfficialIcon className="w-4 h-4 fill-white" />
                                             <span>Reportar Pago de Licencia</span>
                                         </span>
                                         <ArrowRight size={15} />
-                                    </button>
+                                    </a>
 
                                     <p className="text-[10px] text-center font-mono text-neutral-400">
                                         Activación inmediata tras verificar comprobante
@@ -635,7 +643,7 @@ function SubscriptionContent() {
 
             </div>
 
-            {/* MODAL DE TRANSFERENCIA MINIMALISTA */}
+          {/* MODAL DE TRANSFERENCIA CON RESPALDO DIRECTO Y CIERRE SEGURO */}
             <AnimatePresence>
                 {showSuccessModal && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -643,24 +651,46 @@ function SubscriptionContent() {
                             initial={{ opacity: 0 }} 
                             animate={{ opacity: 1 }} 
                             exit={{ opacity: 0 }} 
-                            className="absolute inset-0 bg-neutral-950/20 backdrop-blur-sm" 
+                            onClick={() => setShowSuccessModal(false)}
+                            className="absolute inset-0 bg-neutral-950/30 backdrop-blur-xs cursor-pointer" 
                         />
                         <motion.div 
                             initial={{ scale: 0.96, opacity: 0, y: 10 }} 
                             animate={{ scale: 1, opacity: 1, y: 0 }} 
                             exit={{ scale: 0.96, opacity: 0, y: 10 }}
-                            className="relative bg-white border border-neutral-200/80 p-8 rounded-2xl shadow-xl max-w-sm text-center z-10 space-y-4"
+                            className="relative bg-white border border-neutral-200/80 p-7 rounded-2xl shadow-xl max-w-sm w-full text-center z-10 space-y-5"
                         >
                             <div className="w-12 h-12 bg-neutral-100 text-neutral-950 rounded-full flex items-center justify-center mx-auto shadow-2xs">
                                 <ShieldCheck size={24} strokeWidth={2} />
                             </div>
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
                                 <h3 className="text-base font-bold text-neutral-950 tracking-tight">
-                                    Transfiriendo a WhatsApp
+                                    Abriendo WhatsApp Oficial
                                 </h3>
                                 <p className="text-xs text-neutral-500 font-medium leading-relaxed">
-                                    Se abrirá la conversación oficial de soporte con tu orden de pago y comprobante listos.
+                                    Si tu navegador no abrió la aplicación automáticamente, toca el botón de abajo para enviar tu reporte:
                                 </p>
+                            </div>
+
+                            <div className="space-y-2 pt-1">
+                                <a
+                                    href={whatsappReportUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => setShowSuccessModal(false)}
+                                    className="w-full bg-neutral-950 hover:bg-neutral-800 text-white py-3.5 px-5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-xs"
+                                >
+                                    <WhatsAppOfficialIcon className="w-4 h-4 fill-white" />
+                                    <span>Abrir WhatsApp Ahora</span>
+                                </a>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSuccessModal(false)}
+                                    className="w-full py-2.5 rounded-xl text-xs font-semibold text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer"
+                                >
+                                    Cerrar ventana
+                                </button>
                             </div>
                         </motion.div>
                     </div>

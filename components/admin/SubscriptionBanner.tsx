@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { 
-  Clock, ArrowRight, X, Lock, Copy, Check, ShieldCheck, 
-  Loader2, Tag, CheckCircle2, ChevronLeft 
+import {
+  Clock, ArrowRight, X, Lock, Copy, Check, ShieldCheck,
+  Loader2, Tag, CheckCircle2, ChevronLeft
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getSupabase } from '@/lib/supabase-client'
@@ -16,13 +16,13 @@ import { PREZISO_BILLING, evaluateStoreSubscription } from '@/lib/config/billing
 function WhatsAppOfficialIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={`${className} fill-current`} aria-hidden="true">
-      <path 
-        fillRule="evenodd" 
-        clipRule="evenodd" 
-        d="M12.004 2c-5.523 0-10 4.477-10 10 0 1.767.459 3.484 1.332 5.002l-1.417 5.178 5.305-1.392c1.47.801 3.125 1.222 4.78 1.222 5.522 0 10-4.477 10-10s-4.478-10-10-10zm0 18.232c-1.503 0-2.973-.397-4.26-1.149l-.305-.177-3.16.829.843-3.082-.194-.309c-.832-1.326-1.272-2.868-1.272-4.444 0-4.544 3.696-8.24 8.24-8.24 4.545 0 8.24 3.696 8.24 8.24 0 4.544-3.695 8.24-8.24 8.24z" 
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12.004 2c-5.523 0-10 4.477-10 10 0 1.767.459 3.484 1.332 5.002l-1.417 5.178 5.305-1.392c1.47.801 3.125 1.222 4.78 1.222 5.522 0 10-4.477 10-10s-4.478-10-10-10zm0 18.232c-1.503 0-2.973-.397-4.26-1.149l-.305-.177-3.16.829.843-3.082-.194-.309c-.832-1.326-1.272-2.868-1.272-4.444 0-4.544 3.696-8.24 8.24-8.24 4.545 0 8.24 3.696 8.24 8.24 0 4.544-3.695 8.24-8.24 8.24z"
       />
-      <path 
-        d="M15.423 14.416c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.072.043.419-.101.824z" 
+      <path
+        d="M15.423 14.416c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.072.043.419-.101.824z"
       />
     </svg>
   );
@@ -39,7 +39,7 @@ interface SubscriptionBannerProps {
     name: string
     subscription_status: string
     trial_ends_at?: string
-    subscription_ends_at?: string 
+    subscription_ends_at?: string
     subscription_custom_price?: number | null
     subscription_custom_reason?: string | null
   }
@@ -47,28 +47,28 @@ interface SubscriptionBannerProps {
 
 export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
   const [mounted, setMounted] = useState(false)
- const [daysLeft, setDaysLeft] = useState<number | null>(null)
+  const [daysLeft, setDaysLeft] = useState<number | null>(null)
   const [hoursLeft, setHoursLeft] = useState<number | null>(null)
   const [bannerType, setBannerType] = useState<
     'hidden' | 'trial' | 'trial_expired' | 'active_expiring' | 'grace_period' | 'active_expired'
   >('hidden')
-  
+
   // 🚀 CONTROLADOR DE FLUJO EN 2 PASOS (PROGRESSIVE DISCLOSURE)
   const [showModal, setShowModal] = useState(false)
   const [step, setStep] = useState<1 | 2>(1)
-  
+
   const [rate, setRate] = useState<number>(0)
   const [billingData, setBillingData] = useState({
-      basePrice: PREZISO_BILLING.priceUSD,
-      finalPrice: PREZISO_BILLING.priceUSD,
-      hasDiscount: false,
-      discountReason: ''
+    basePrice: PREZISO_BILLING.priceUSD,
+    finalPrice: PREZISO_BILLING.priceUSD,
+    hasDiscount: false,
+    discountReason: ''
   })
-  
+
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [activePaymentTab, setActivePaymentTab] = useState<'pago_movil' | 'wallets'>('pago_movil')
-  
+
   const supabase = getSupabase()
 
   useEffect(() => {
@@ -125,33 +125,33 @@ export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
 
       // 🚀 Evaluar Precio Personalizado vs Referido
       if (store.subscription_custom_price !== null && store.subscription_custom_price !== undefined) {
-          const customPriceNum = Number(store.subscription_custom_price)
-          setBillingData({
-              basePrice: PREZISO_BILLING.priceUSD,
-              finalPrice: customPriceNum,
-              hasDiscount: customPriceNum < PREZISO_BILLING.priceUSD,
-              discountReason: store.subscription_custom_reason || 'Tarifa Preferencial'
-          })
+        const customPriceNum = Number(store.subscription_custom_price)
+        setBillingData({
+          basePrice: PREZISO_BILLING.priceUSD,
+          finalPrice: customPriceNum,
+          hasDiscount: customPriceNum < PREZISO_BILLING.priceUSD,
+          discountReason: store.subscription_custom_reason || 'Tarifa Preferencial'
+        })
       } else {
-          const hasPaidBefore = !!store.subscription_ends_at
-          if (!hasPaidBefore) {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (user) {
-              const { data: ref } = await supabase.from('saas_referrals').select(`saas_affiliates(discount_pct)`).eq('referred_user_id', user.id).maybeSingle()
-              if (ref?.saas_affiliates) {
-                // @ts-ignore
-                const pct = Number(ref.saas_affiliates.discount_pct || 0)
-                if (pct > 0) {
-                    setBillingData({
-                        basePrice: PREZISO_BILLING.priceUSD,
-                        finalPrice: Number((PREZISO_BILLING.priceUSD * (1 - pct / 100)).toFixed(2)),
-                        hasDiscount: true,
-                        discountReason: `Partner (${pct}%)`
-                    })
-                }
+        const hasPaidBefore = !!store.subscription_ends_at
+        if (!hasPaidBefore) {
+          const { data: { user } } = await supabase.auth.getUser()
+          if (user) {
+            const { data: ref } = await supabase.from('saas_referrals').select(`saas_affiliates(discount_pct)`).eq('referred_user_id', user.id).maybeSingle()
+            if (ref?.saas_affiliates) {
+              // @ts-ignore
+              const pct = Number(ref.saas_affiliates.discount_pct || 0)
+              if (pct > 0) {
+                setBillingData({
+                  basePrice: PREZISO_BILLING.priceUSD,
+                  finalPrice: Number((PREZISO_BILLING.priceUSD * (1 - pct / 100)).toFixed(2)),
+                  hasDiscount: true,
+                  discountReason: `Partner (${pct}%)`
+                })
               }
             }
           }
+        }
       }
     }
     fetchBillingData()
@@ -159,7 +159,7 @@ export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
 
   if (bannerType === 'hidden' || daysLeft === null) return null
 
- // --- TEXTOS FORMALES SIN EMOJIS ---
+  // --- TEXTOS FORMALES SIN EMOJIS ---
   let isCritical = false
   let message = ''
 
@@ -195,13 +195,13 @@ export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
   }
 
   const bannerBg = isCritical ? 'bg-neutral-950 text-white' : 'bg-neutral-100 border-b border-neutral-200 text-neutral-900'
-  const buttonClass = isCritical 
-    ? 'bg-white text-neutral-950 hover:bg-neutral-200' 
+  const buttonClass = isCritical
+    ? 'bg-white text-neutral-950 hover:bg-neutral-200'
     : 'bg-neutral-950 text-white hover:bg-neutral-800'
 
-  const amountBs = (billingData.finalPrice * rate).toLocaleString('es-VE', { 
-    minimumFractionDigits: 2, 
-    maximumFractionDigits: 2 
+  const amountBs = (billingData.finalPrice * rate).toLocaleString('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
   })
 
   const copyToClipboard = (text: string, id: string) => {
@@ -222,24 +222,28 @@ export default function SubscriptionBanner({ store }: SubscriptionBannerProps) {
     copyToClipboard(fullData, 'master_pm')
   }
 
-  const handleReportPayment = () => {
-    const reportMessage = PREZISO_BILLING.generateReportMessage(
-      store.name || 'Tienda', 
-      store.id || 'ID-Pendiente', 
-      amountBs, 
+  const whatsappReportUrl = `https://wa.me/${PREZISO_BILLING.whatsappContact}?text=${encodeURIComponent(
+    PREZISO_BILLING.generateReportMessage(
+      store?.name || 'Tienda',
+      store?.id || 'ID-Pendiente',
+      amountBs,
       billingData.finalPrice
     )
-    const url = `https://wa.me/${PREZISO_BILLING.whatsappContact}?text=${encodeURIComponent(reportMessage)}`
-    
+  )}`
+
+  const handleReportPayment = () => {
     setShowSuccessModal(true)
-    setTimeout(() => {
-      window.open(url, '_blank')
-      setShowSuccessModal(false)
-      setShowModal(false)
-    }, 1200)
+
+    // 🚀 EJECUCIÓN SÍNCRONA EN 0MS: Respeta el User Gesture en iOS Safari, Chrome Mobile y PWA
+    const newWin = window.open(whatsappReportUrl, '_blank', 'noopener,noreferrer')
+
+    // Fallback inmediato si el navegador interno o PWA bloquea pestañas nuevas
+    if (!newWin || newWin.closed || typeof newWin.closed === 'undefined') {
+      window.location.href = whatsappReportUrl
+    }
   }
 
-const getStatusBadge = () => {
+  const getStatusBadge = () => {
     if (bannerType === 'active_expired' || bannerType === 'trial_expired') {
       return { label: 'Licencia Vencida', className: 'bg-rose-50 text-rose-700 border-rose-200/60' }
     }
@@ -256,9 +260,9 @@ const getStatusBadge = () => {
 
   return (
     <>
-     {/* BANNER SUPERIOR IN-APP (BLINDADO CON CONTENCIÓN ESTRICTA) */}
+      {/* BANNER SUPERIOR IN-APP (BLINDADO CON CONTENCIÓN ESTRICTA) */}
       <div className={`${bannerBg} w-full max-w-full overflow-hidden px-3.5 sm:px-4 py-2.5 sm:py-2 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4 text-xs font-medium transition-colors min-w-0`}>
-        
+
         {/* MENSAJE: min-w-0 + max-w-full + break-words para que fluya en móvil sin estirar la pantalla */}
         <div className="flex items-center justify-center sm:justify-start gap-2 min-w-0 max-w-full text-center sm:text-left">
           <Clock size={14} className={`${isCritical ? 'text-neutral-400' : 'text-neutral-500'} shrink-0`} />
@@ -266,9 +270,9 @@ const getStatusBadge = () => {
             {message}
           </p>
         </div>
-      
+
         {/* BOTÓN DE ACCIÓN: shrink-0 y whitespace-nowrap para que nunca se deforme ni empuje fuera de pantalla */}
-        <div 
+        <div
           role="button"
           tabIndex={0}
           onClick={() => setShowModal(true)}
@@ -285,24 +289,24 @@ const getStatusBadge = () => {
           <AnimatePresence>
             {showModal && (
               <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 font-sans selection:bg-neutral-950 selection:text-white">
-                <motion.div 
-                  initial={{ opacity: 0 }} 
-                  animate={{ opacity: 1 }} 
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   onClick={() => setShowModal(false)}
                   className="absolute inset-0 bg-neutral-950/40 backdrop-blur-sm"
                 />
-                
-        <motion.div 
-                  initial={{ opacity: 0, y: 10, scale: 0.98 }} 
-                  animate={{ opacity: 1, y: 0, scale: 1 }} 
+
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10, scale: 0.98 }}
                   className="relative w-full max-w-[440px] bg-white rounded-2xl flex flex-col shadow-[0_20px_50px_rgba(0,0,0,0.15)] z-10 border border-neutral-200/80 overflow-hidden"
                 >
                   {/* Barra de Navegación del Modal */}
                   <div className="p-4 px-6 flex justify-between items-center border-b border-neutral-100 bg-neutral-50/50 relative z-10">
                     {step === 2 ? (
-                      <button 
+                      <button
                         onClick={() => setStep(1)}
                         className="text-xs font-bold text-neutral-500 hover:text-neutral-950 transition-colors flex items-center gap-1 active:scale-95"
                       >
@@ -317,9 +321,9 @@ const getStatusBadge = () => {
                       </div>
                     )}
 
-                    <div 
+                    <div
                       role="button"
-                      onClick={() => setShowModal(false)} 
+                      onClick={() => setShowModal(false)}
                       className="p-1 text-neutral-400 hover:text-neutral-900 rounded-md transition-colors cursor-pointer"
                     >
                       <X size={15} />
@@ -329,8 +333,8 @@ const getStatusBadge = () => {
                   {/* CONTENIDO INTERACTIVO FLUIDO (120 FPS) */}
                   <div className="p-6 relative z-10">
                     <AnimatePresence mode="wait">
-                      
-                  {/* ========================================================= */}
+
+                      {/* ========================================================= */}
                       {/* PASO 1: RESUMEN CENTRADO DE INFRAESTRUCTURA (CON GLOW)    */}
                       {/* ========================================================= */}
                       {step === 1 && (
@@ -474,22 +478,20 @@ const getStatusBadge = () => {
                               <button
                                 type="button"
                                 onClick={() => setActivePaymentTab('pago_movil')}
-                                className={`px-2.5 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${
-                                  activePaymentTab === 'pago_movil' 
-                                    ? 'bg-white text-neutral-950 shadow-xs' 
+                                className={`px-2.5 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${activePaymentTab === 'pago_movil'
+                                    ? 'bg-white text-neutral-950 shadow-xs'
                                     : 'text-neutral-500 hover:text-neutral-900'
-                                }`}
+                                  }`}
                               >
                                 Nacional (Bs)
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setActivePaymentTab('wallets')}
-                                className={`px-2.5 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${
-                                  activePaymentTab === 'wallets' 
-                                    ? 'bg-white text-neutral-950 shadow-xs' 
+                                className={`px-2.5 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${activePaymentTab === 'wallets'
+                                    ? 'bg-white text-neutral-950 shadow-xs'
                                     : 'text-neutral-500 hover:text-neutral-900'
-                                }`}
+                                  }`}
                               >
                                 Digital (USD)
                               </button>
@@ -526,27 +528,27 @@ const getStatusBadge = () => {
                                 </div>
 
                                 <div className="space-y-1.5">
-                                  <BannerDataRow 
-                                    label="Banco" 
-                                    value={PREZISO_BILLING.pagoMovil.banco} 
+                                  <BannerDataRow
+                                    label="Banco"
+                                    value={PREZISO_BILLING.pagoMovil.banco}
                                     onCopy={() => copyToClipboard(PREZISO_BILLING.pagoMovil.banco, 'b_pm_banco')}
                                     isCopied={copiedId === 'b_pm_banco'}
                                   />
-                                  <BannerDataRow 
-                                    label="Teléfono" 
-                                    value={PREZISO_BILLING.pagoMovil.telefono} 
+                                  <BannerDataRow
+                                    label="Teléfono"
+                                    value={PREZISO_BILLING.pagoMovil.telefono}
                                     onCopy={() => copyToClipboard(PREZISO_BILLING.pagoMovil.telefono.replace(/\D/g, ''), 'b_pm_tlf')}
                                     isCopied={copiedId === 'b_pm_tlf'}
                                   />
-                                  <BannerDataRow 
-                                    label="Cédula/RIF" 
-                                    value={PREZISO_BILLING.pagoMovil.cedula} 
+                                  <BannerDataRow
+                                    label="Cédula/RIF"
+                                    value={PREZISO_BILLING.pagoMovil.cedula}
                                     onCopy={() => copyToClipboard(PREZISO_BILLING.pagoMovil.cedula, 'b_pm_ci')}
                                     isCopied={copiedId === 'b_pm_ci'}
                                   />
-                                  <BannerDataRow 
-                                    label="Monto Exacto" 
-                                    value={`Bs ${amountBs}`} 
+                                  <BannerDataRow
+                                    label="Monto Exacto"
+                                    value={`Bs ${amountBs}`}
                                     onCopy={() => copyToClipboard(amountBs, 'b_pm_monto')}
                                     isCopied={copiedId === 'b_pm_monto'}
                                   />
@@ -563,15 +565,15 @@ const getStatusBadge = () => {
                                   Billeteras Globales USD
                                 </h3>
                                 <div className="space-y-1.5">
-                                  <BannerDataRow 
-                                    label="Binance Pay ID" 
-                                    value={PREZISO_BILLING.wallets.binanceId} 
+                                  <BannerDataRow
+                                    label="Binance Pay ID"
+                                    value={PREZISO_BILLING.wallets.binanceId}
                                     onCopy={() => copyToClipboard(PREZISO_BILLING.wallets.binanceId, 'b_w_binance')}
                                     isCopied={copiedId === 'b_w_binance'}
                                   />
-                                  <BannerDataRow 
-                                    label="Zinli / Email" 
-                                    value={PREZISO_BILLING.wallets.zinliEmail} 
+                                  <BannerDataRow
+                                    label="Zinli / Email"
+                                    value={PREZISO_BILLING.wallets.zinliEmail}
                                     onCopy={() => copyToClipboard(PREZISO_BILLING.wallets.zinliEmail, 'b_w_zinli')}
                                     isCopied={copiedId === 'b_w_zinli'}
                                   />
@@ -580,19 +582,21 @@ const getStatusBadge = () => {
                             </div>
                           )}
 
-                          {/* ACCIÓN PRINCIPAL: WHATSAPP */}
+                       {/* ACCIÓN PRINCIPAL: WHATSAPP (ENLACE NATIVO ANTI-BLOQUEO) */}
                           <div className="pt-5 mt-5 border-t border-neutral-100 space-y-2">
-                            <button
-                              type="button"
-                              onClick={handleReportPayment}
-                              className="w-full bg-neutral-950 hover:bg-neutral-900 text-white py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-[0.12em] transition-all flex items-center justify-between active:scale-[0.98] shadow-xs"
+                            <a
+                              href={whatsappReportUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setShowSuccessModal(true)}
+                              className="w-full bg-neutral-950 hover:bg-neutral-900 text-white py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-[0.12em] transition-all flex items-center justify-between active:scale-[0.98] shadow-xs cursor-pointer"
                             >
                               <span className="flex items-center gap-2">
                                 <WhatsAppOfficialIcon className="w-3.5 h-3.5 fill-white" />
                                 <span>Reportar Pago</span>
                               </span>
                               <ArrowRight size={14} />
-                            </button>
+                            </a>
                             <p className="text-[9px] text-center font-mono text-neutral-400">
                               Activación inmediata tras verificar comprobante
                             </p>
@@ -607,22 +611,62 @@ const getStatusBadge = () => {
             )}
           </AnimatePresence>
 
-          {/* MODAL DE TRANSFERENCIA MINIMALISTA */}
+     
+       {/* MODAL DE TRANSFERENCIA CON RESPALDO DIRECTO Y CIERRE SEGURO */}
           <AnimatePresence>
             {showSuccessModal && (
               <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 font-sans">
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-neutral-950/20 backdrop-blur-sm" />
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setShowSuccessModal(false)}
+                  className="absolute inset-0 bg-neutral-950/30 backdrop-blur-xs cursor-pointer"
+                />
                 <motion.div 
                   initial={{ scale: 0.96, opacity: 0, y: 10 }} 
                   animate={{ scale: 1, opacity: 1, y: 0 }} 
                   exit={{ scale: 0.96, opacity: 0, y: 10 }}
-                  className="relative bg-white border border-neutral-200/80 p-7 rounded-2xl shadow-xl max-w-sm text-center z-10 space-y-3"
+                  className="relative bg-white border border-neutral-200/80 p-7 rounded-2xl shadow-xl max-w-sm w-full text-center z-10 space-y-4"
                 >
-                  <div className="w-10 h-10 bg-neutral-100 text-neutral-950 rounded-full flex items-center justify-center mx-auto shadow-2xs">
-                    <ShieldCheck size={20} strokeWidth={2} />
+                  <div className="w-11 h-11 bg-neutral-100 text-neutral-950 rounded-full flex items-center justify-center mx-auto shadow-2xs">
+                    <ShieldCheck size={22} strokeWidth={2} />
                   </div>
-                  <h3 className="text-sm font-bold text-neutral-950 tracking-tight leading-none">Transfiriendo a WhatsApp</h3>
-                  <p className="text-xs text-neutral-500 font-medium">Abriendo chat de soporte para verificar comprobante...</p>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-neutral-950 tracking-tight">
+                      Abriendo WhatsApp Oficial
+                    </h3>
+                    <p className="text-xs text-neutral-500 font-medium leading-relaxed">
+                      Si no se abrió automáticamente, toca el botón de abajo para enviar tu comprobante:
+                    </p>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <a
+                      href={whatsappReportUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        setShowSuccessModal(false)
+                        setShowModal(false)
+                      }}
+                      className="w-full bg-neutral-950 hover:bg-neutral-800 text-white py-3 px-4 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 active:scale-[0.98] shadow-xs"
+                    >
+                      <WhatsAppOfficialIcon className="w-3.5 h-3.5 fill-white" />
+                      <span>Abrir WhatsApp Ahora</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSuccessModal(false)
+                        setShowModal(false)
+                      }}
+                      className="w-full py-2 rounded-xl text-xs font-semibold text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer"
+                    >
+                      Cerrar ventana
+                    </button>
+                  </div>
                 </motion.div>
               </div>
             )}
@@ -634,16 +678,16 @@ const getStatusBadge = () => {
   )
 }
 
-function BannerDataRow({ 
-  label, 
-  value, 
-  onCopy, 
-  isCopied 
-}: { 
-  label: string, 
-  value: string, 
-  onCopy: () => void, 
-  isCopied: boolean 
+function BannerDataRow({
+  label,
+  value,
+  onCopy,
+  isCopied
+}: {
+  label: string,
+  value: string,
+  onCopy: () => void,
+  isCopied: boolean
 }) {
   return (
     <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-neutral-200/60 hover:border-neutral-300 transition-colors">
