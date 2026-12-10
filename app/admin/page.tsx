@@ -300,108 +300,108 @@ export default async function AdminDashboard() {
     const isRestaurant = store.store_type === 'restaurant';
     return (
         // 🚀 FIX: overflow-x-clip corta el desbordamiento fantasma SIN crear contexto de scroll y SIN romper position: sticky
-   <div className="min-h-screen w-full bg-[#F6F6F6] pb-32 font-sans text-gray-900 selection:bg-black selection:text-white relative overflow-x-clip">
-            {/* 💎 ARCTIC LIGHT, SILVER FROST & DISCREET GLACIAL BLUE (Copos Facetados con Brillo y Movimiento en GPU) */}
+  <div className="min-h-screen w-full bg-[#F6F6F6] pb-32 font-sans text-gray-900 selection:bg-black selection:text-white relative overflow-x-clip">
+            {/* 💎 ARCTIC LIGHT & SILVER FROST MOBILE-CALIBRATED ENGINE (120 FPS, Sutil y No Intrusivo) */}
             <style dangerouslySetInnerHTML={{
                 __html: `
-                @keyframes pzAdminCrystalDriftA {
-                    0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.7; filter: drop-shadow(0 0 4px rgba(255,255,255,0.9)) drop-shadow(0 0 5px rgba(56,189,248,0.2)); }
-                    50% { transform: translate3d(7px, -10px, 0) rotate(20deg); opacity: 1; filter: drop-shadow(0 0 7px rgba(255,255,255,1)) drop-shadow(0 0 10px rgba(56,189,248,0.45)); }
+                @keyframes pzAdminOrbitA {
+                    0%   { transform: translate3d(0px, 0px, 0) rotate(0deg) scale3d(1, 1, 1); opacity: 0.24; }
+                    33%  { transform: translate3d(5px, -7px, 0) rotate(120deg) scale3d(1.05, 1.05, 1); opacity: 0.46; }
+                    66%  { transform: translate3d(-4px, -10px, 0) rotate(240deg) scale3d(0.96, 0.96, 1); opacity: 0.34; }
+                    100% { transform: translate3d(0px, 0px, 0) rotate(360deg) scale3d(1, 1, 1); opacity: 0.24; }
                 }
-                @keyframes pzAdminCrystalDriftB {
-                    0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.95; filter: drop-shadow(0 0 6px rgba(255,255,255,0.95)) drop-shadow(0 0 8px rgba(56,189,248,0.32)); }
-                    50% { transform: translate3d(-8px, 9px, 0) rotate(-22deg); opacity: 0.6; filter: drop-shadow(0 0 3px rgba(255,255,255,0.7)) drop-shadow(0 0 4px rgba(56,189,248,0.15)); }
+                @keyframes pzAdminOrbitB {
+                    0%   { transform: translate3d(0px, 0px, 0) rotate(360deg) scale3d(1.03, 1.03, 1); opacity: 0.42; }
+                    50%  { transform: translate3d(-6px, 8px, 0) rotate(180deg) scale3d(0.94, 0.94, 1); opacity: 0.22; }
+                    100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale3d(1.03, 1.03, 1); opacity: 0.42; }
                 }
-                .pz-admin-crystal-a { animation: pzAdminCrystalDriftA 6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; will-change: transform, opacity; }
-                .pz-admin-crystal-b { animation: pzAdminCrystalDriftB 7.5s ease-in-out infinite; transform-origin: center; transform-box: fill-box; will-change: transform, opacity; }
+                @keyframes pzAdminOrbitC {
+                    0%   { transform: translate3d(0px, 0px, 0) rotate(0deg) scale3d(0.95, 0.95, 1); opacity: 0.26; }
+                    50%  { transform: translate3d(6px, 7px, 0) rotate(-180deg) scale3d(1.05, 1.05, 1); opacity: 0.45; }
+                    100% { transform: translate3d(0px, 0px, 0) rotate(-360deg) scale3d(0.95, 0.95, 1); opacity: 0.26; }
+                }
+                .pz-admin-orbit-a { animation: pzAdminOrbitA 12s linear infinite; will-change: transform, opacity; backface-visibility: hidden; }
+                .pz-admin-orbit-b { animation: pzAdminOrbitB 14s linear infinite; will-change: transform, opacity; backface-visibility: hidden; }
+                .pz-admin-orbit-c { animation: pzAdminOrbitC 11s linear infinite; will-change: transform, opacity; backface-visibility: hidden; }
             `}} />
+
+            {/* Definición Global del Cristal en Tono Plata-Escarcha Traslúcido (No compite con iconos de la UI) */}
+            <svg width="0" height="0" className="absolute pointer-events-none opacity-0" aria-hidden="true">
+                <defs>
+                    <radialGradient id="pz-admin-prebaked-glow" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
+                        <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.18" />
+                        <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                    </radialGradient>
+                    <linearGradient id="pz-admin-crystal-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#94A3B8" />
+                        <stop offset="55%" stopColor="#CBD5E1" />
+                        <stop offset="85%" stopColor="#38BDF8" stopOpacity="0.7" />
+                        <stop offset="100%" stopColor="#94A3B8" />
+                    </linearGradient>
+                    <symbol id="pz-mobile-crystal" viewBox="0 0 36 36">
+                        <circle cx="18" cy="18" r="16" fill="url(#pz-admin-prebaked-glow)" />
+                        <g stroke="url(#pz-admin-crystal-grad)" strokeWidth="1.25" strokeLinecap="round">
+                            <path d="M18 4V32M5.88 11L30.12 25M5.88 25L30.12 11" />
+                            <path d="M15 7.5L18 10.5L21 7.5M15 28.5L18 25.5L21 28.5" strokeWidth="1.05" />
+                            <path d="M8.2 14.8L12 14.2L10.8 10.5M27.8 21.2L24 21.8L25.2 25.5" strokeWidth="1.05" />
+                            <path d="M10.8 25.5L12 21.8L8.2 21.2M25.2 10.5L24 14.2L27.8 14.8" strokeWidth="1.05" />
+                        </g>
+                        <polygon points="18,14 22,18 18,22 14,18" fill="#E0F2FE" fillOpacity="0.55" stroke="#38BDF8" strokeWidth="0.8" strokeOpacity="0.45" />
+                        <circle cx="18" cy="18" r="1.8" fill="#FFFFFF" />
+                    </symbol>
+                </defs>
+            </svg>
 
             <div
                 aria-hidden="true"
-                className="absolute top-0 inset-x-0 h-[480px] pointer-events-none select-none overflow-hidden z-0"
+                className="absolute top-0 inset-x-0 h-[420px] pointer-events-none select-none overflow-hidden z-0"
             >
-                {/* 1. Bóveda Cenital Invernal (Platino protagonista + subtono Azul Glacial al 3.5%) */}
+                {/* 1. Bóveda Cenital Invernal Suave */}
                 <div
                     className="absolute inset-0"
                     style={{
                         background:
-                            'linear-gradient(180deg, rgba(15, 23, 42, 0.075) 0%, rgba(2, 132, 199, 0.032) 38%, rgba(246, 246, 246, 0) 100%)'
+                            'linear-gradient(180deg, rgba(15, 23, 42, 0.065) 0%, rgba(2, 132, 199, 0.025) 35%, rgba(246, 246, 246, 0) 100%)'
                     }}
                 />
 
-                {/* 2. Haces de Luz Blanca Invernal y Refracción Glacial Discreta en Diagonal */}
-                <div className="absolute -top-28 left-[10%] w-48 h-[420px] bg-gradient-to-b from-white via-white/75 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
-                <div className="absolute -top-24 left-[40%] w-64 h-[460px] bg-gradient-to-b from-sky-50/75 via-white/85 to-transparent -rotate-[32deg] blur-3xl opacity-95 transform-gpu" />
-                <div className="absolute -top-28 right-[14%] w-52 h-[420px] bg-gradient-to-b from-white via-white/70 to-transparent -rotate-[32deg] blur-2xl opacity-90 transform-gpu" />
+                {/* 2. Haces de Luz Blanca Invernal y Refracción Glacial en Diagonal */}
+                <div className="absolute -top-28 left-[8%] w-40 md:w-48 h-[380px] bg-gradient-to-b from-white via-white/75 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
+                <div className="absolute -top-24 left-[38%] w-52 md:w-64 h-[420px] bg-gradient-to-b from-sky-50/70 via-white/85 to-transparent -rotate-[32deg] blur-3xl opacity-95 transform-gpu" />
+                <div className="absolute -top-28 right-[10%] w-40 md:w-52 h-[380px] bg-gradient-to-b from-white via-white/70 to-transparent -rotate-[32deg] blur-2xl opacity-90 transform-gpu" />
 
-                {/* 3. Cristales de Nieve Facetados de Alta Precisión con Destello Especular */}
-                <svg
-                    className="w-full h-full object-cover"
-                    viewBox="0 0 1440 480"
-                    fill="none"
-                    preserveAspectRatio="xMidYMin slice"
-                >
-                    <defs>
-                        {/* Gradiente Metálico Platino con Reflejo Azul Glacial Discreto */}
-                        <linearGradient id="pz-admin-crystal-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#334155" />
-                            <stop offset="55%" stopColor="#64748B" />
-                            <stop offset="82%" stopColor="#0284C7" stopOpacity="0.8" />
-                            <stop offset="100%" stopColor="#475569" />
-                        </linearGradient>
+             {/* 3. Nodos de Cristal con Jerarquía de Profundidad Focal (Macro, Medio y Micro) */}
+                {[
+                    // Visibles en Mobile y Desktop (Escalas variadas en zonas libres de texto)
+                    { top: '11%', left: '2.5%', size: 'w-[25px] h-[25px] md:w-[34px] md:h-[34px]', anim: 'pz-admin-orbit-a', visibility: 'block' },
+                    { top: '22%', left: '25.5%', size: 'w-[11px] h-[11px] md:w-[14px] md:h-[14px]', anim: 'pz-admin-orbit-c', visibility: 'block' },
+                    { top: '13%', left: '48.5%', size: 'w-[18px] h-[18px] md:w-[24px] md:h-[24px]', anim: 'pz-admin-orbit-b', visibility: 'block' },
+                    { top: '12%', left: '73%', size: 'w-[10px] h-[10px] md:w-[13px] md:h-[13px]', anim: 'pz-admin-orbit-c', visibility: 'block' },
+                    { top: '14%', left: '91%', size: 'w-[15px] h-[15px] md:w-[21px] md:h-[21px]', anim: 'pz-admin-orbit-a', visibility: 'block' },
 
-                        {/* Símbolo Reutilizable de Cristal Dendrítico Facetado */}
-                        <g id="pz-faceted-snowflake">
-                            <g stroke="url(#pz-admin-crystal-grad)" strokeWidth="1.4" strokeLinecap="round">
-                                <path d="M0 -11V11M-9.5 -5.5L9.5 5.5M-9.5 5.5L9.5 -5.5" />
-                                <path d="M-2.5 -7.5L0 -5L2.5 -7.5M-2.5 7.5L0 5L2.5 7.5" strokeWidth="1.1" />
-                                <path d="M-7.5 -1.5L-4.5 -2.5L-5.5 -5.5M7.5 1.5L4.5 2.5L5.5 5.5" strokeWidth="1.1" />
-                                <path d="M-5.5 5.5L-4.5 2.5L-7.5 1.5M5.5 -5.5L4.5 -2.5L7.5 -1.5" strokeWidth="1.1" />
-                            </g>
-                            <polygon points="0,-3.5 3.5,0 0,3.5 -3.5,0" fill="#E0F2FE" fillOpacity="0.75" stroke="#38BDF8" strokeWidth="0.8" strokeOpacity="0.65" />
-                            <circle cx="0" cy="0" r="1.4" fill="#FFFFFF" />
-                        </g>
-                    </defs>
-
-                    {/* Copos Facetados en Flotación Asíncrona (Mucho más notorios, brillantes y nítidos) */}
-                    <g className="pz-admin-crystal-a">
-                        <use href="#pz-faceted-snowflake" transform="translate(115, 42) scale(1.15)" />
-                        <use href="#pz-faceted-snowflake" transform="translate(465, 34) scale(0.95)" />
-                        <use href="#pz-faceted-snowflake" transform="translate(825, 48) scale(1.2)" />
-                        <use href="#pz-faceted-snowflake" transform="translate(1240, 38) scale(1.1)" />
-                    </g>
-
-                    <g className="pz-admin-crystal-b">
-                        <use href="#pz-faceted-snowflake" transform="translate(285, 76) scale(0.85)" />
-                        <use href="#pz-faceted-snowflake" transform="translate(645, 68) scale(1.1)" />
-                        <use href="#pz-faceted-snowflake" transform="translate(1035, 64) scale(0.95)" />
-                        <use href="#pz-faceted-snowflake" transform="translate(1365, 82) scale(0.9)" />
-                    </g>
-
-                    {/* Micro-Destellos de Escarcha (Polvo de Luz Blanca y Plata-Hielo) */}
-                    <g className="pz-admin-crystal-a">
-                        <circle cx="195" cy="52" r="2.8" fill="#FFFFFF" />
-                        <circle cx="370" cy="44" r="2" fill="#38BDF8" fillOpacity="0.45" />
-                        <circle cx="555" cy="58" r="3" fill="#FFFFFF" />
-                        <circle cx="740" cy="36" r="2.2" fill="#64748B" fillOpacity="0.45" />
-                        <circle cx="940" cy="52" r="2.8" fill="#FFFFFF" />
-                        <circle cx="1150" cy="46" r="2" fill="#38BDF8" fillOpacity="0.45" />
-                    </g>
-
-                    <g className="pz-admin-crystal-b">
-                        <circle cx="155" cy="92" r="2.2" fill="#64748B" fillOpacity="0.4" />
-                        <circle cx="510" cy="88" r="2.5" fill="#FFFFFF" />
-                        <circle cx="885" cy="84" r="2.5" fill="#FFFFFF" />
-                        <circle cx="1295" cy="56" r="2.8" fill="#FFFFFF" />
-                    </g>
-                </svg>
+                    // Exclusivos para Desktop (Contraste entre Macro 32px, Medio 22px y Micro 12px)
+                    { top: '27%', left: '13%', size: 'w-[12px] h-[12px]', anim: 'pz-admin-orbit-b', visibility: 'hidden md:block' },
+                    { top: '10%', left: '34%', size: 'w-[32px] h-[32px]', anim: 'pz-admin-orbit-c', visibility: 'hidden md:block' },
+                    { top: '25%', left: '65%', size: 'w-[20px] h-[20px]', anim: 'pz-admin-orbit-a', visibility: 'hidden md:block' },
+                    { top: '28%', left: '83%', size: 'w-[28px] h-[28px]', anim: 'pz-admin-orbit-b', visibility: 'hidden md:block' },
+                ].map((node, i) => (
+                    <div
+                        key={i}
+                        style={{ top: node.top, left: node.left }}
+                        className={`absolute ${node.visibility} ${node.size} ${node.anim}`}
+                    >
+                        <svg className="w-full h-full overflow-visible">
+                            <use href="#pz-mobile-crystal" />
+                        </svg>
+                    </div>
+                ))}
             </div>
 
             <AdminHeader store={store} />
 
             <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-4 sm:py-6 md:py-8 space-y-4 sm:space-y-6 relative z-10">
                 <PushNotificationManager storeId={store.id} />
-
                 
 
                 {/* 🚀 BARRA DE ACCESOS DIRECTOS Y ACCIONES RÁPIDAS (Siempre visible con o sin misiones) */}

@@ -237,21 +237,20 @@ const FloatingNavbar = ({ bcvRate }: { bcvRate: number }) => {
 const NodeZeroHero = () => {
   const [isFounderModalOpen, setIsFounderModalOpen] = useState(false);
 
-  // 🚀 FÍSICA INTERACTIVA EN GPU (0 Re-renders en React, 120 FPS)
+  // 🚀 FÍSICA INTERACTIVA EN GPU (0 Re-renders en React, 120 FPS en Mobile & Desktop)
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
 
-  const springFast = { damping: 22, stiffness: 110, mass: 0.5 };
-  const springSlow = { damping: 32, stiffness: 65, mass: 0.9 };
+  const springFast = { damping: 24, stiffness: 120, mass: 0.4 };
+  const springSlow = { damping: 34, stiffness: 70, mass: 0.8 };
 
-  // Paralaje multicapa y rotación cristalina reactiva al cursor
-  const layer1X = useSpring(useTransform(mouseX, [-0.5, 0.5], [-34, 34]), springFast);
-  const layer1Y = useSpring(useTransform(mouseY, [-0.5, 0.5], [-26, 26]), springFast);
-  const layer1Rotate = useSpring(useTransform(mouseX, [-0.5, 0.5], [-28, 28]), springFast);
+  const layer1X = useSpring(useTransform(mouseX, [-0.5, 0.5], [-28, 28]), springFast);
+  const layer1Y = useSpring(useTransform(mouseY, [-0.5, 0.5], [-22, 22]), springFast);
+  const layer1Rotate = useSpring(useTransform(mouseX, [-0.5, 0.5], [-24, 24]), springFast);
 
-  const layer2X = useSpring(useTransform(mouseX, [-0.5, 0.5], [24, -24]), springSlow);
-  const layer2Y = useSpring(useTransform(mouseY, [-0.5, 0.5], [18, -18]), springSlow);
-  const layer2Rotate = useSpring(useTransform(mouseX, [-0.5, 0.5], [20, -20]), springSlow);
+  const layer2X = useSpring(useTransform(mouseX, [-0.5, 0.5], [20, -20]), springSlow);
+  const layer2Y = useSpring(useTransform(mouseY, [-0.5, 0.5], [16, -16]), springSlow);
+  const layer2Rotate = useSpring(useTransform(mouseX, [-0.5, 0.5], [18, -18]), springSlow);
 
   const handleHeroMouseMove = useCallback((e: React.MouseEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -264,44 +263,57 @@ const NodeZeroHero = () => {
     mouseY.set(0);
   }, [mouseX, mouseY]);
 
-  // Geometría de Cristal Invernal Facetado (Platino protagonista + destello Azul Glacial discreto)
+  // 🚀 CRISTAL CON HALO ÓPTICO PRE-HORNEADO (Cero costo de filter: drop-shadow en la GPU móvil)
   const renderFacetedCrystal = (size: number, idSuffix: string) => (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className="overflow-visible">
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" className="overflow-visible select-none">
       <defs>
+        {/* Halo de Brillo Pre-Horneado (Blanco Ártico + Susurro Azul Glacial) */}
+        <radialGradient id={`pz-glow-${idSuffix}`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+          <stop offset="38%" stopColor="#38BDF8" stopOpacity="0.28" />
+          <stop offset="75%" stopColor="#94A3B8" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </radialGradient>
         <linearGradient id={`pz-hero-crystal-${idSuffix}`} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#334155" />
-          <stop offset="50%" stopColor="#94A3B8" />
-          <stop offset="80%" stopColor="#0284C7" stopOpacity="0.75" />
+          <stop offset="50%" stopColor="#64748B" />
+          <stop offset="80%" stopColor="#0284C7" stopOpacity="0.85" />
           <stop offset="100%" stopColor="#475569" />
         </linearGradient>
       </defs>
+
+      {/* Halo Estático en Textura (Se mueve con el copo a 120 FPS sin recalcular filtros) */}
+      <circle cx="18" cy="18" r="17" fill={`url(#pz-glow-${idSuffix})`} />
+
       {/* Ejes Principales de Platino */}
-      <g stroke={`url(#pz-hero-crystal-${idSuffix})`} strokeWidth="1.35" strokeLinecap="round">
-        <path d="M16 2V30M3.88 9L28.12 23M3.88 23L28.12 9" />
-        {/* Nervaduras Dendríticas (Chevrons de Alta Relojería) */}
-        <path d="M13 5.5L16 8.5L19 5.5M13 26.5L16 23.5L19 26.5" strokeWidth="1.1" />
-        <path d="M6.2 12.8L10 12.2L8.8 8.5M25.8 19.2L22 19.8L23.2 23.5" strokeWidth="1.1" />
-        <path d="M8.8 23.5L10 19.8L6.2 19.2M23.2 8.5L22 12.2L25.8 12.8" strokeWidth="1.1" />
+      <g stroke={`url(#pz-hero-crystal-${idSuffix})`} strokeWidth="1.4" strokeLinecap="round">
+        <path d="M18 4V32M5.88 11L30.12 25M5.88 25L30.12 11" />
+        <path d="M15 7.5L18 10.5L21 7.5M15 28.5L18 25.5L21 28.5" strokeWidth="1.15" />
+        <path d="M8.2 14.8L12 14.2L10.8 10.5M27.8 21.2L24 21.8L25.2 25.5" strokeWidth="1.15" />
+        <path d="M10.8 25.5L12 21.8L8.2 21.2M25.2 10.5L24 14.2L27.8 14.8" strokeWidth="1.15" />
       </g>
-      {/* Faceta Central de Diamante con Toque Azul Glacial y Núcleo Blanco Brillante */}
-      <polygon points="16,11.5 20.5,16 16,20.5 11.5,16" fill="#E0F2FE" fillOpacity="0.65" stroke="#38BDF8" strokeWidth="0.9" strokeOpacity="0.6" />
-      <circle cx="16" cy="16" r="1.8" fill="#FFFFFF" />
+
+      {/* Faceta Central de Diamante con Toque Azul Glacial y Núcleo Blanco */}
+      <polygon points="18,13.5 22.5,18 18,22.5 13.5,18" fill="#E0F2FE" fillOpacity="0.75" stroke="#0284C7" strokeWidth="0.9" strokeOpacity="0.65" />
+      <circle cx="18" cy="18" r="2" fill="#FFFFFF" />
     </svg>
   );
 
+// Capa 1 (Primer Plano): Contraste entre cristales Macro (34px-36px) y Medios (22px)
   const heroCrystalsLayer1 = [
-    { id: 'c1', top: '13%', left: '8%', size: 26, anim: 'pz-hero-drift-a' },
-    { id: 'c2', top: '22%', left: '44%', size: 22, anim: 'pz-hero-drift-b' },
-    { id: 'c3', top: '14%', left: '78%', size: 28, anim: 'pz-hero-drift-a' },
-    { id: 'c4', top: '64%', left: '51%', size: 20, anim: 'pz-hero-drift-b' },
+    { id: 'hc1', top: '11%', left: '6%', size: 34, anim: 'pz-gpu-orbit-a' },
+    { id: 'hc2', top: '18%', left: '82%', size: 36, anim: 'pz-gpu-orbit-b' },
+    { id: 'hc3', top: '48%', left: '7%', size: 22, anim: 'pz-gpu-orbit-c' },
+    { id: 'hc4', top: '63%', left: '85%', size: 28, anim: 'pz-gpu-orbit-a' },
   ];
 
+  // Capa 2 (Segundo Plano y Fondo): Contraste entre cristales Micro (13px-15px) y Medios (20px)
   const heroCrystalsLayer2 = [
-    { id: 'c5', top: '9%', left: '26%', size: 18, anim: 'pz-hero-drift-b' },
-    { id: 'c6', top: '34%', left: '6%', size: 16, anim: 'pz-hero-drift-a' },
-    { id: 'c7', top: '11%', left: '61%', size: 19, anim: 'pz-hero-drift-a' },
-    { id: 'c8', top: '38%', left: '91%', size: 22, anim: 'pz-hero-drift-b' },
-    { id: 'c9', top: '76%', left: '41%', size: 16, anim: 'pz-hero-drift-a' },
+    { id: 'hc5', top: '8%', left: '46%', size: 19, anim: 'pz-gpu-orbit-b' },
+    { id: 'hc6', top: '27%', left: '16%', size: 13, anim: 'pz-gpu-orbit-c' },
+    { id: 'hc7', top: '12%', left: '66%', size: 24, anim: 'pz-gpu-orbit-a' },
+    { id: 'hc8', top: '54%', left: '48%', size: 14, anim: 'pz-gpu-orbit-b' },
+    { id: 'hc9', top: '76%', left: '18%', size: 16, anim: 'pz-gpu-orbit-c' },
   ];
 
   return (
@@ -310,19 +322,28 @@ const NodeZeroHero = () => {
       onMouseLeave={handleHeroMouseLeave}
       className="relative min-h-[90vh] md:min-h-screen w-full bg-white flex flex-col items-center justify-center overflow-hidden border-b border-neutral-200/50 pt-32 lg:pt-28 pb-12"
     >
-      {/* 🚀 MOTOR CSS DE FLOTACIÓN ORBITAL Y BRILLO ESPECULAR (GLINT) */}
+      {/* 🚀 MOTOR COMPOSITOR 120 FPS PURO (Únicamente translate3d, rotate, scale3d y opacity. Cero filtros CSS) */}
       <style dangerouslySetInnerHTML={{
         __html: `
-        @keyframes pzHeroDriftA {
-          0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.72; filter: drop-shadow(0 0 4px rgba(255,255,255,0.8)) drop-shadow(0 0 6px rgba(56,189,248,0.18)); }
-          50% { transform: translate3d(8px, -14px, 0) rotate(22deg); opacity: 1; filter: drop-shadow(0 0 8px rgba(255,255,255,1)) drop-shadow(0 0 11px rgba(56,189,248,0.42)); }
+        @keyframes pzGpuOrbitA {
+          0%   { transform: translate3d(0px, 0px, 0) rotate(0deg) scale3d(1, 1, 1); opacity: 0.78; }
+          33%  { transform: translate3d(10px, -14px, 0) rotate(120deg) scale3d(1.08, 1.08, 1); opacity: 1; }
+          66%  { transform: translate3d(-6px, -22px, 0) rotate(240deg) scale3d(0.95, 0.95, 1); opacity: 0.85; }
+          100% { transform: translate3d(0px, 0px, 0) rotate(360deg) scale3d(1, 1, 1); opacity: 0.78; }
         }
-        @keyframes pzHeroDriftB {
-          0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); opacity: 0.92; filter: drop-shadow(0 0 7px rgba(255,255,255,0.95)) drop-shadow(0 0 9px rgba(56,189,248,0.32)); }
-          50% { transform: translate3d(-10px, 12px, 0) rotate(-24deg); opacity: 0.62; filter: drop-shadow(0 0 3px rgba(255,255,255,0.6)) drop-shadow(0 0 4px rgba(56,189,248,0.12)); }
+        @keyframes pzGpuOrbitB {
+          0%   { transform: translate3d(0px, 0px, 0) rotate(360deg) scale3d(1.05, 1.05, 1); opacity: 0.95; }
+          50%  { transform: translate3d(-14px, 16px, 0) rotate(180deg) scale3d(0.92, 0.92, 1); opacity: 0.7; }
+          100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale3d(1.05, 1.05, 1); opacity: 0.95; }
         }
-        .pz-hero-drift-a { animation: pzHeroDriftA 6.5s ease-in-out infinite; will-change: transform, opacity; }
-        .pz-hero-drift-b { animation: pzHeroDriftB 8s ease-in-out infinite; will-change: transform, opacity; }
+        @keyframes pzGpuOrbitC {
+          0%   { transform: translate3d(0px, 0px, 0) rotate(0deg) scale3d(0.95, 0.95, 1); opacity: 0.72; }
+          50%  { transform: translate3d(12px, 14px, 0) rotate(-180deg) scale3d(1.1, 1.1, 1); opacity: 1; }
+          100% { transform: translate3d(0px, 0px, 0) rotate(-360deg) scale3d(0.95, 0.95, 1); opacity: 0.72; }
+        }
+        .pz-gpu-orbit-a { animation: pzGpuOrbitA 11s linear infinite; will-change: transform, opacity; backface-visibility: hidden; }
+        .pz-gpu-orbit-b { animation: pzGpuOrbitB 13s linear infinite; will-change: transform, opacity; backface-visibility: hidden; }
+        .pz-gpu-orbit-c { animation: pzGpuOrbitC 9.5s linear infinite; will-change: transform, opacity; backface-visibility: hidden; }
       `}} />
 
       {/* 💎 ARCTIC LIGHT & SILVER FROST + SUBTONO AZUL GLACIAL DISCRETO */}
@@ -330,7 +351,6 @@ const NodeZeroHero = () => {
         aria-hidden="true"
         className="absolute inset-x-0 top-0 h-full pointer-events-none select-none overflow-hidden z-0"
       >
-        {/* Bóveda Cenital Platino con un susurro de Azul Glacial (5%) */}
         <div
           className="absolute inset-x-0 top-0 h-[520px]"
           style={{
@@ -338,25 +358,21 @@ const NodeZeroHero = () => {
               'linear-gradient(180deg, rgba(15, 23, 42, 0.055) 0%, rgba(2, 132, 199, 0.025) 38%, rgba(255, 255, 255, 0) 100%)'
           }}
         />
-        {/* Haces de Luz Invernal en Diagonal (Platino Blanco + Sub-refracción Glacial) */}
-        <div className="absolute -top-24 left-[16%] w-56 h-[440px] bg-gradient-to-b from-white via-white/85 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
-        <div className="absolute -top-24 left-[48%] w-64 h-[460px] bg-gradient-to-b from-sky-50/70 via-white/80 to-transparent -rotate-[32deg] blur-3xl opacity-90 transform-gpu" />
+        <div className="absolute -top-24 left-[12%] w-44 md:w-56 h-[420px] bg-gradient-to-b from-white via-white/85 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
+        <div className="absolute -top-24 left-[48%] w-52 md:w-64 h-[440px] bg-gradient-to-b from-sky-50/70 via-white/80 to-transparent -rotate-[32deg] blur-3xl opacity-90 transform-gpu" />
 
-        {/* CAPA INTERACTIVA 1: Copos de Primer Plano (Reaccionan al cursor + Hover individual) */}
+        {/* CAPA INTERACTIVA 1: Copos de Primer Plano (Responden al Mouse en Desktop y al Toque en Mobile) */}
         <motion.div
           style={{ x: layer1X, y: layer1Y, rotate: layer1Rotate }}
-          className="absolute inset-0 pointer-events-none z-10"
+          className="absolute inset-0 pointer-events-none z-10 transform-gpu"
         >
           {heroCrystalsLayer1.map((c) => (
             <div key={c.id} style={{ top: c.top, left: c.left }} className="absolute">
               <motion.div
-                whileHover={{
-                  scale: 1.45,
-                  rotate: 60,
-                  filter: 'drop-shadow(0 0 14px rgba(56, 189, 248, 0.65))'
-                }}
-                transition={{ type: 'spring', stiffness: 300, damping: 15 }}
-                className={`pointer-events-auto cursor-pointer p-2 ${c.anim}`}
+                whileHover={{ scale: 1.45, rotate: 90 }}
+                whileTap={{ scale: 1.55, rotate: 120 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 16 }}
+                className={`pointer-events-auto cursor-pointer p-1.5 ${c.anim}`}
                 title="Cristal Ártico Preziso"
               >
                 {renderFacetedCrystal(c.size, c.id)}
@@ -365,21 +381,18 @@ const NodeZeroHero = () => {
           ))}
         </motion.div>
 
-        {/* CAPA INTERACTIVA 2: Copos de Segundo Plano (Contra-Paralaje Magnético) */}
+        {/* CAPA INTERACTIVA 2: Copos de Segundo Plano */}
         <motion.div
           style={{ x: layer2X, y: layer2Y, rotate: layer2Rotate }}
-          className="absolute inset-0 pointer-events-none z-10"
+          className="absolute inset-0 pointer-events-none z-10 transform-gpu"
         >
           {heroCrystalsLayer2.map((c) => (
             <div key={c.id} style={{ top: c.top, left: c.left }} className="absolute">
               <motion.div
-                whileHover={{
-                  scale: 1.4,
-                  rotate: -60,
-                  filter: 'drop-shadow(0 0 12px rgba(56, 189, 248, 0.55))'
-                }}
-                transition={{ type: 'spring', stiffness: 300, damping: 15 }}
-                className={`pointer-events-auto cursor-pointer p-2 ${c.anim}`}
+                whileHover={{ scale: 1.4, rotate: -90 }}
+                whileTap={{ scale: 1.5, rotate: -120 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 16 }}
+                className={`pointer-events-auto cursor-pointer p-1.5 ${c.anim}`}
               >
                 {renderFacetedCrystal(c.size, c.id)}
               </motion.div>
