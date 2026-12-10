@@ -145,14 +145,43 @@ export default function LoginPage() {
   const [recoveryStep, setRecoveryStep] = useState<'idle' | 'request' | 'verify_sent' | 'update_password'>('idle')
   const [resendCooldown, setResendCooldown] = useState(0)
 
-  // Detector de Retorno desde Enlace de Correo y Evento Nativo de Supabase
+// Detector de Retorno desde Enlace de Correo, Botón de Copiado OTP y Evento Nativo de Supabase
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search)
       const mode = params.get('mode')
       const errorParam = params.get('error')
+      const otpParam = params.get('otp')?.replace(/\D/g, '').slice(0, 6)
+      const flowParam = params.get('flow')
 
-      if (mode === 'update-password') {
+      if (otpParam && otpParam.length === 6) {
+        setOtpCode(otpParam)
+        if (flowParam === 'recovery') {
+          setRecoveryStep('verify_sent')
+        } else {
+          setWaitingOtp(true)
+        }
+
+        // Intento inmediato de copiado al portapapeles del sistema
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(otpParam).catch(() => {})
+        }
+
+        // Modal de confirmación con gesto directo (Garantiza copiado en iOS Safari / Android WebViews)
+        Swal.fire({
+          title: `Código: ${otpParam}`,
+          text: 'Hemos rellenado el código automáticamente. Toca el botón de abajo para asegurarte de tenerlo copiado en tu portapapeles.',
+          icon: 'success',
+          confirmButtonText: `Copiar código ${otpParam}`,
+          ...SWEET_ALERT_CONFIG
+        }).then(() => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(otpParam).catch(() => {})
+          }
+        })
+
+        window.history.replaceState({}, '', '/login')
+      } else if (mode === 'update-password') {
         setRecoveryStep('update_password')
         setWaitingOtp(false)
       } else if (errorParam === 'recovery-expired') {
