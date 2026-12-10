@@ -300,8 +300,11 @@ export default async function AdminDashboard() {
     const isRestaurant = store.store_type === 'restaurant';
     return (
         // 🚀 FIX: overflow-x-clip corta el desbordamiento fantasma SIN crear contexto de scroll y SIN romper position: sticky
-  <div className="min-h-screen w-full bg-[#F6F6F6] pb-32 font-sans text-gray-900 selection:bg-black selection:text-white relative overflow-x-clip">
-            {/* 💎 ARCTIC LIGHT & SILVER FROST MOBILE-CALIBRATED ENGINE (120 FPS, Sutil y No Intrusivo) */}
+ <div className="min-h-screen w-full bg-[#F6F6F6] pb-32 font-sans text-gray-900 selection:bg-black selection:text-white relative overflow-x-clip">
+            {/* 💎 HEADER Y BANNER DE SUSCRIPCIÓN SIEMPRE EN LA CIMA (Nunca invadidos por luces de fondo) */}
+            <AdminHeader store={store} />
+
+            {/* 💎 ARCTIC LIGHT & SILVER FROST MOBILE-CALIBRATED ENGINE (Anclado siempre debajo del Header) */}
             <style dangerouslySetInnerHTML={{
                 __html: `
                 @keyframes pzAdminOrbitA {
@@ -325,7 +328,6 @@ export default async function AdminDashboard() {
                 .pz-admin-orbit-c { animation: pzAdminOrbitC 11s linear infinite; will-change: transform, opacity; backface-visibility: hidden; }
             `}} />
 
-            {/* Definición Global del Cristal en Tono Plata-Escarcha Traslúcido (No compite con iconos de la UI) */}
             <svg width="0" height="0" className="absolute pointer-events-none opacity-0" aria-hidden="true">
                 <defs>
                     <radialGradient id="pz-admin-prebaked-glow" cx="50%" cy="50%" r="50%">
@@ -353,55 +355,55 @@ export default async function AdminDashboard() {
                 </defs>
             </svg>
 
-            <div
-                aria-hidden="true"
-                className="absolute top-0 inset-x-0 h-[420px] pointer-events-none select-none overflow-hidden z-0"
-            >
-                {/* 1. Bóveda Cenital Invernal Suave */}
+            {/* Contenedor Relativo del Cuerpo (Empieza exactamente debajo de AdminHeader) */}
+            <div className="relative w-full">
                 <div
-                    className="absolute inset-0"
-                    style={{
-                        background:
-                            'linear-gradient(180deg, rgba(15, 23, 42, 0.065) 0%, rgba(2, 132, 199, 0.025) 35%, rgba(246, 246, 246, 0) 100%)'
-                    }}
-                />
-
-                {/* 2. Haces de Luz Blanca Invernal y Refracción Glacial en Diagonal */}
-                <div className="absolute -top-28 left-[8%] w-40 md:w-48 h-[380px] bg-gradient-to-b from-white via-white/75 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
-                <div className="absolute -top-24 left-[38%] w-52 md:w-64 h-[420px] bg-gradient-to-b from-sky-50/70 via-white/85 to-transparent -rotate-[32deg] blur-3xl opacity-95 transform-gpu" />
-                <div className="absolute -top-28 right-[10%] w-40 md:w-52 h-[380px] bg-gradient-to-b from-white via-white/70 to-transparent -rotate-[32deg] blur-2xl opacity-90 transform-gpu" />
-
-             {/* 3. Nodos de Cristal con Jerarquía de Profundidad Focal (Macro, Medio y Micro) */}
-                {[
-                    // Visibles en Mobile y Desktop (Escalas variadas en zonas libres de texto)
-                    { top: '11%', left: '2.5%', size: 'w-[25px] h-[25px] md:w-[34px] md:h-[34px]', anim: 'pz-admin-orbit-a', visibility: 'block' },
-                    { top: '22%', left: '25.5%', size: 'w-[11px] h-[11px] md:w-[14px] md:h-[14px]', anim: 'pz-admin-orbit-c', visibility: 'block' },
-                    { top: '13%', left: '48.5%', size: 'w-[18px] h-[18px] md:w-[24px] md:h-[24px]', anim: 'pz-admin-orbit-b', visibility: 'block' },
-                    { top: '12%', left: '73%', size: 'w-[10px] h-[10px] md:w-[13px] md:h-[13px]', anim: 'pz-admin-orbit-c', visibility: 'block' },
-                    { top: '14%', left: '91%', size: 'w-[15px] h-[15px] md:w-[21px] md:h-[21px]', anim: 'pz-admin-orbit-a', visibility: 'block' },
-
-                    // Exclusivos para Desktop (Contraste entre Macro 32px, Medio 22px y Micro 12px)
-                    { top: '27%', left: '13%', size: 'w-[12px] h-[12px]', anim: 'pz-admin-orbit-b', visibility: 'hidden md:block' },
-                    { top: '10%', left: '34%', size: 'w-[32px] h-[32px]', anim: 'pz-admin-orbit-c', visibility: 'hidden md:block' },
-                    { top: '25%', left: '65%', size: 'w-[20px] h-[20px]', anim: 'pz-admin-orbit-a', visibility: 'hidden md:block' },
-                    { top: '28%', left: '83%', size: 'w-[28px] h-[28px]', anim: 'pz-admin-orbit-b', visibility: 'hidden md:block' },
-                ].map((node, i) => (
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-0 h-[380px] pointer-events-none select-none overflow-hidden z-0"
+                >
+                    {/* 1. Bóveda Cenital Invernal Suave */}
                     <div
-                        key={i}
-                        style={{ top: node.top, left: node.left }}
-                        className={`absolute ${node.visibility} ${node.size} ${node.anim}`}
-                    >
-                        <svg className="w-full h-full overflow-visible">
-                            <use href="#pz-mobile-crystal" />
-                        </svg>
-                    </div>
-                ))}
-            </div>
+                        className="absolute inset-0"
+                        style={{
+                            background:
+                                'linear-gradient(180deg, rgba(15, 23, 42, 0.065) 0%, rgba(2, 132, 199, 0.025) 35%, rgba(246, 246, 246, 0) 100%)'
+                        }}
+                    />
 
-            <AdminHeader store={store} />
+                    {/* 2. Haces de Luz Blanca Invernal y Refracción Glacial en Diagonal */}
+                    <div className="absolute -top-24 left-[8%] w-40 md:w-48 h-[360px] bg-gradient-to-b from-white via-white/75 to-transparent -rotate-[32deg] blur-2xl opacity-95 transform-gpu" />
+                    <div className="absolute -top-20 left-[38%] w-52 md:w-64 h-[380px] bg-gradient-to-b from-sky-50/70 via-white/85 to-transparent -rotate-[32deg] blur-3xl opacity-95 transform-gpu" />
+                    <div className="absolute -top-24 right-[10%] w-40 md:w-52 h-[360px] bg-gradient-to-b from-white via-white/70 to-transparent -rotate-[32deg] blur-2xl opacity-90 transform-gpu" />
 
-            <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-4 sm:py-6 md:py-8 space-y-4 sm:space-y-6 relative z-10">
-                <PushNotificationManager storeId={store.id} />
+                    {/* 3. Nodos de Cristal con Jerarquía de Profundidad Focal (Macro, Medio y Micro) */}
+                    {[
+                        // Visibles en Mobile y Desktop
+                        { top: '3%', left: '2.5%', size: 'w-[25px] h-[25px] md:w-[34px] md:h-[34px]', anim: 'pz-admin-orbit-a', visibility: 'block' },
+                        { top: '14%', left: '25.5%', size: 'w-[11px] h-[11px] md:w-[14px] md:h-[14px]', anim: 'pz-admin-orbit-c', visibility: 'block' },
+                        { top: '4%', left: '48.5%', size: 'w-[18px] h-[18px] md:w-[24px] md:h-[24px]', anim: 'pz-admin-orbit-b', visibility: 'block' },
+                        { top: '3%', left: '73%', size: 'w-[10px] h-[10px] md:w-[13px] md:h-[13px]', anim: 'pz-admin-orbit-c', visibility: 'block' },
+                        { top: '5%', left: '91%', size: 'w-[15px] h-[15px] md:w-[21px] md:h-[21px]', anim: 'pz-admin-orbit-a', visibility: 'block' },
+
+                        // Exclusivos para Desktop
+                        { top: '19%', left: '13%', size: 'w-[12px] h-[12px]', anim: 'pz-admin-orbit-b', visibility: 'hidden md:block' },
+                        { top: '3%', left: '34%', size: 'w-[32px] h-[32px]', anim: 'pz-admin-orbit-c', visibility: 'hidden md:block' },
+                        { top: '17%', left: '65%', size: 'w-[20px] h-[20px]', anim: 'pz-admin-orbit-a', visibility: 'hidden md:block' },
+                        { top: '20%', left: '83%', size: 'w-[28px] h-[28px]', anim: 'pz-admin-orbit-b', visibility: 'hidden md:block' },
+                    ].map((node, i) => (
+                        <div
+                            key={i}
+                            style={{ top: node.top, left: node.left }}
+                            className={`absolute ${node.visibility} ${node.size} ${node.anim}`}
+                        >
+                            <svg className="w-full h-full overflow-visible">
+                                <use href="#pz-mobile-crystal" />
+                            </svg>
+                        </div>
+                    ))}
+                </div>
+
+                <main className="w-full max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-4 sm:py-6 md:py-8 space-y-4 sm:space-y-6 relative z-10">
+                    <PushNotificationManager storeId={store.id} />
                 
 
                 {/* 🚀 BARRA DE ACCESOS DIRECTOS Y ACCIONES RÁPIDAS (Siempre visible con o sin misiones) */}
@@ -900,7 +902,8 @@ export default async function AdminDashboard() {
                         </FadeInBlock>
                     </BentoGridWrapper>
                 )}
-            </main>
+           </main>
+            </div>
 
             <WelcomeModal storeName={store.name} />
 
