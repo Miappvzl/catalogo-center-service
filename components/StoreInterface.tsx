@@ -489,6 +489,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
   const carouselRef = useRef<HTMLDivElement>(null)
   const isCarouselPausedRef = useRef(false)
   const featuredCarouselRef = useRef<HTMLDivElement>(null)
+  const exploreCarouselRef = useRef<HTMLDivElement>(null)
+  const [exploreScrollStatus, setExploreScrollStatus] = useState({ left: false, right: true, hasOverflow: false })
   const categoryScrollRef = useRef<HTMLDivElement>(null)
   const catalogTopRef = useRef<HTMLDivElement>(null)
 
@@ -545,6 +547,30 @@ export default function StoreInterface({ store: initialStore, products: initialP
     const scrollAmount = (container.clientWidth * 0.6) || 300;
     container.scrollBy({
       left: direction === 'left' ? -scrollAmount : scrollAmount,
+      behavior: 'smooth'
+    });
+  }, []);
+
+  const checkExploreScrollStatus = useCallback(() => {
+    if (!exploreCarouselRef.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = exploreCarouselRef.current;
+    const hasOverflow = scrollWidth > clientWidth + 8;
+    const canScrollLeft = scrollLeft > 4;
+    const canScrollRight = scrollLeft + clientWidth < scrollWidth - 4;
+    setExploreScrollStatus(prev =>
+      prev.left === canScrollLeft && prev.right === canScrollRight && prev.hasOverflow === hasOverflow
+        ? prev
+        : { left: canScrollLeft, right: canScrollRight, hasOverflow }
+    );
+  }, []);
+
+  const scrollExploreCategories = useCallback((direction: 'left' | 'right') => {
+    if (!exploreCarouselRef.current) return;
+    const container = exploreCarouselRef.current;
+    // Desplazamiento calibrado y suave (~1.5 tarjetas por toque para no abrumar al usuario)
+    const step = Math.min(Math.max(container.clientWidth * 0.6, 220), 460);
+    container.scrollBy({
+      left: direction === 'left' ? -step : step,
       behavior: 'smooth'
     });
   }, []);
@@ -806,15 +832,21 @@ export default function StoreInterface({ store: initialStore, products: initialP
     }
   }, [currentUser, favoriteIds, store?.id, supabase])
 
-  // 🚀 AHORA EL EFFECT ENCUENTRA A featuredProducts YA INICIALIZADO SIN ERRORES DE TDZ
-  useEffect(() => {
-    const timer = setTimeout(() => { checkFeaturedScrollStatus(); }, 300);
-    window.addEventListener('resize', checkFeaturedScrollStatus);
+ useEffect(() => {
+    const timer = setTimeout(() => {
+      checkFeaturedScrollStatus();
+      checkExploreScrollStatus();
+    }, 300);
+    const handleResize = () => {
+      checkFeaturedScrollStatus();
+      checkExploreScrollStatus();
+    };
+    window.addEventListener('resize', handleResize);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('resize', checkFeaturedScrollStatus);
+      window.removeEventListener('resize', handleResize);
     };
-  }, [featuredProducts]);
+  }, [featuredProducts, selectedCategory, checkFeaturedScrollStatus, checkExploreScrollStatus]);
 
   useEffect(() => {
     const handleImpact = () => {
@@ -1445,13 +1477,12 @@ export default function StoreInterface({ store: initialStore, products: initialP
               />
             </div>
           )}
-
-          {/* 🚀 ESCAPARATE DE COLECCIÓN ACTIVA (SHOWROOM LOOKBOOK) */}
+{/* 🚀 ESCAPARATE DE COLECCIÓN ACTIVA (SHOWROOM LOOKBOOK CON FALLBACK DE IDENTIDAD) */}
           {selectedCollectionData && (
             <div id="collection-view-anchor" className="mb-10 relative overflow-hidden rounded-[var(--radius-card)] bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] shadow-[var(--shadow-ui)] animate-in fade-in duration-500">
 
-              {/* Fondo sutil con imagen desenfocada si existe portada */}
-              {selectedCollectionData.image_url && (
+              {/* Fondo con portada de colección o Watermark Monumental del logo de la tienda si no hay portada */}
+              {selectedCollectionData.image_url ? (
                 <div className="absolute inset-0 z-0 opacity-10 pointer-events-none">
                   <Image
                     src={getOptimizedUrl(selectedCollectionData.image_url)}
@@ -1461,7 +1492,25 @@ export default function StoreInterface({ store: initialStore, products: initialP
                   />
                   <div className="absolute inset-0 bg-gradient-to-r from-[var(--store-surface)] via-[var(--store-surface)]/90 to-transparent" />
                 </div>
-              )}
+              ) : (activeTheme.layout?.logo_url || store?.logo_url) ? (
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none select-none absolute right-4 top-1/2 -translate-y-1/2 w-[220px] md:w-[320px] h-[100px] md:h-[135px] z-0 ${
+                    isStoreDark
+                      ? 'opacity-[0.12] grayscale contrast-125 brightness-125'
+                      : 'opacity-[0.09] grayscale contrast-125'
+                  }`}
+                >
+                  <Image
+                    src={getOptimizedUrl(activeTheme.layout?.logo_url || store?.logo_url)}
+                    alt=""
+                    fill
+                    quality={90}
+                    sizes="320px"
+                    className="object-contain object-right"
+                  />
+                </div>
+              ) : null}
 
               <div className="relative z-10 p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
                 <div className="space-y-2 max-w-2xl text-left">
@@ -1812,52 +1861,68 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           )}
 
+        {/* ========================================== */}
+          {/* 🚀 COMPONENTE: BOTTOM NAVIGATION GRID (Polimórfico, Escalado y con Flechas Minimalistas Inferiores) */}
           {/* ========================================== */}
-          {/* 🚀 COMPONENTE: BOTTOM NAVIGATION GRID (Polimórfico y 100% Agnóstico) */}
-          {/* ========================================== */}
-          {explorableCategories.length > 0 && (
+        {explorableCategories.length > 0 && (
             <div className="mt-8 md:mt-12 pt-8 border-t border-[var(--store-border)]/40 w-full animate-in fade-in duration-500">
 
               {activeTheme.layout?.card_style === 'dense_hardware' ? (
                 <>
-                  <div className="flex items-center justify-between mb-4 md:mb-5 px-1 border-b border-[var(--store-border)] pb-3">
-                    <div className="flex flex-col">
-                      <span className="text-[10px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-widest mb-1">Directorio del Catálogo</span>
-                      <h3 className="text-lg md:text-xl font-black tracking-tight text-[var(--store-text-main)] uppercase">Explorar Categorías</h3>
-                    </div>
+                  <div className="flex flex-col items-center justify-center text-center mb-5 md:mb-7 border-b border-[var(--store-border)] pb-3.5">
+                    <span className="text-[10px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-widest mb-1">
+                      Directorio del Catálogo
+                    </span>
+                    <h3 className="text-xl md:text-2xl font-black tracking-tight text-[var(--store-text-main)] uppercase">
+                      Explora más categorías
+                    </h3>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 md:gap-3">
+                  <div
+                    ref={exploreCarouselRef}
+                    onScroll={checkExploreScrollStatus}
+                    className="flex gap-3 md:gap-4 overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                  >
                     {explorableCategories.map((cat: any) => (
-                      <button key={cat.name} onClick={() => handleExploreCategory(cat.name)} className="group flex items-center gap-3 p-3 bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] hover:border-[var(--store-primary)] transition-all active:scale-[0.98] text-left shadow-[var(--shadow-ui)] rounded-[var(--radius-card)]">
+                      <button
+                        key={cat.name}
+                        onClick={() => handleExploreCategory(cat.name)}
+                        className="group relative shrink-0 w-[185px] h-[195px] md:w-[235px] md:h-[245px] bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] hover:border-[var(--store-primary)] transition-all active:scale-[0.98] text-left shadow-[var(--shadow-ui)] rounded-[var(--radius-card)] overflow-hidden snap-start flex flex-col justify-end"
+                      >
                         {cat.coverUrl && !cat.useSolidColor ? (
-                          <div className="w-12 h-12 shrink-0 relative bg-[var(--store-bg)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/50 overflow-hidden rounded-[var(--radius-btn)]">
-                            <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="48px" className="object-cover transition-all duration-300" loading="lazy" />
-                          </div>
+                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="240px" className="object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy" />
                         ) : (
-                          <div className="w-12 h-12 shrink-0 bg-[var(--store-bg)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/50 flex items-center justify-center rounded-[var(--radius-btn)]">
-                            <span className="font-mono text-[10px] font-bold text-[var(--store-surface-text)]">00</span>
-                          </div>
+                          <div className="absolute inset-0 bg-[var(--store-surface)]" />
                         )}
-                        <div className="flex flex-col min-w-0 flex-1">
-                          <span className="font-bold text-xs text-[var(--store-text-main)] uppercase tracking-wide truncate group-hover:text-[var(--store-primary)] transition-colors">{cat.name}</span>
-                          <span className="font-mono text-[10px] text-[var(--store-surface-text)] mt-0.5">{cat.count} {cat.count === 1 ? 'ARTÍCULO' : 'ARTÍCULOS'}</span>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
+                        <div className="relative z-10 p-3.5 md:p-4 w-full flex flex-col">
+                          <span className="font-mono font-bold text-xs md:text-sm text-white uppercase tracking-wide truncate">{cat.name}</span>
+                          <span className="font-mono text-[10px] text-white/75 mt-1">{cat.count} {cat.count === 1 ? 'ARTÍCULO' : 'ARTÍCULOS'}</span>
                         </div>
-                        <ChevronRight size={16} className="text-[var(--store-surface-text)] group-hover:text-[var(--store-primary)] shrink-0 transition-colors" />
                       </button>
                     ))}
                   </div>
                 </>
               ) : activeTheme.layout?.card_style === 'editorial' ? (
                 <>
-                  <div className="flex flex-col items-center text-center mb-8 md:mb-10 px-1">
-                    <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-[0.25em] mb-2">Descubrir</span>
+                  <div className="flex flex-col items-center text-center mb-8 md:mb-10">
+                    <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-[0.25em] mb-2">
+                      Descubrir
+                    </span>
                     <h3 className="text-2xl md:text-4xl font-black tracking-tight text-[var(--store-text-main)] font-heading">
-                      Explorar Categorías
+                      Explora más categorías
                     </h3>
                   </div>
-                  <div className="flex gap-4 ml-2 md:gap-6 overflow-x-auto no-scrollbar pb-8 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth">
+                  <div
+                    ref={exploreCarouselRef}
+                    onScroll={checkExploreScrollStatus}
+                    className="flex gap-4 md:gap-6 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                  >
                     {explorableCategories.map((cat: any) => (
-                      <button key={cat.name} onClick={() => handleExploreCategory(cat.name)} className="group relative shrink-0 w-[220px] md:w-[300px] aspect-[3/4] overflow-hidden snap-start flex flex-col justify-center items-center text-center active:scale-[0.98] transition-transform duration-700 rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/30 shadow-[var(--shadow-ui)]">
+                      <button
+                        key={cat.name}
+                        onClick={() => handleExploreCategory(cat.name)}
+                        className="group relative shrink-0 w-[220px] md:w-[300px] aspect-[3/4] overflow-hidden snap-start flex flex-col justify-center items-center text-center active:scale-[0.98] transition-transform duration-700 rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/30 shadow-[var(--shadow-ui)]"
+                      >
                         {cat.coverUrl && !cat.useSolidColor ? (
                           <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="300px" className="object-cover transition-transform duration-1000 ease-out group-hover:scale-110" loading="lazy" />
                         ) : (
@@ -1876,21 +1941,27 @@ export default function StoreInterface({ store: initialStore, products: initialP
                 </>
               ) : activeTheme.layout?.card_style === 'brutalist' ? (
                 <>
-                  <div className="flex items-center justify-between mb-4 md:mb-6 px-1 border-b border-[var(--store-border)]/40 pb-3">
-                    <div className="flex flex-col">
-                      <span className="text-[9px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-wider mb-0.5">// DIRECTORIO</span>
-                      <h3 className="text-base md:text-lg font-black tracking-tight text-[var(--store-text-main)] uppercase">Explorar Categorías</h3>
-                    </div>
+                  <div className="flex flex-col items-center justify-center text-center mb-5 md:mb-7 border-b border-[var(--store-border)]/40 pb-3.5">
+                    <span className="text-[9px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-wider mb-1">
+                      // DIRECTORIO
+                    </span>
+                    <h3 className="text-lg md:text-2xl font-black tracking-tight text-[var(--store-text-main)] uppercase">
+                      Explora más categorías
+                    </h3>
                   </div>
-                  <div className="flex gap-3 ml-2 md:gap-4 overflow-x-auto no-scrollbar pb-6 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth">
+                  <div
+                    ref={exploreCarouselRef}
+                    onScroll={checkExploreScrollStatus}
+                    className="flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                  >
                     {explorableCategories.map((cat: any, idx: number) => (
                       <button
                         key={cat.name}
                         onClick={() => handleExploreCategory(cat.name)}
-                        className="group relative shrink-0 w-[150px] md:w-[190px] aspect-[4/5] rounded-[var(--radius-card)] border border-[var(--store-border)]/60 overflow-hidden snap-start flex flex-col justify-between p-3.5 text-left active:scale-[0.98] transition-all duration-300 bg-[var(--store-surface)] hover:border-[var(--store-text-main)] shadow-2xs"
+                        className="group relative shrink-0 w-[185px] md:w-[240px] aspect-[4/5] rounded-[var(--radius-card)] border border-[var(--store-border)]/60 overflow-hidden snap-start flex flex-col justify-between p-4 text-left active:scale-[0.98] transition-all duration-300 bg-[var(--store-surface)] hover:border-[var(--store-text-main)] shadow-2xs"
                       >
                         {!cat.useSolidColor && cat.coverUrl ? (
-                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="200px" className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" loading="lazy" />
+                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="250px" className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" loading="lazy" />
                         ) : (
                           <div className="absolute inset-0 bg-[var(--store-surface)]" />
                         )}
@@ -1901,10 +1972,10 @@ export default function StoreInterface({ store: initialStore, products: initialP
                         </span>
 
                         <div className="relative z-10 w-full">
-                          <span className="block font-bold tracking-tight text-white text-sm md:text-base leading-tight uppercase truncate">
+                          <span className="block font-bold tracking-tight text-white text-base md:text-lg leading-tight uppercase truncate">
                             {cat.name}
                           </span>
-                          <span className="text-[9px] font-mono text-white/70 uppercase tracking-wider block mt-1">
+                          <span className="text-[10px] font-mono text-white/75 uppercase tracking-wider block mt-1">
                             {cat.count} {cat.count === 1 ? 'Artículo' : 'Artículos'}
                           </span>
                         </div>
@@ -1914,26 +1985,70 @@ export default function StoreInterface({ store: initialStore, products: initialP
                 </>
               ) : (
                 <>
-                  <div className="flex items-center justify-between mb-4 md:mb-5 px-1">
-                    <h3 className="text-sm md:text-base font-medium tracking-tight text-[var(--store-text-main)] uppercase">Explora más categorías</h3>
+                  <div className="flex flex-col items-center justify-center text-center mb-6 md:mb-8">
+                    <h3 className="text-lg md:text-2xl font-semibold tracking-tight text-[var(--store-text-main)] uppercase">
+                      Explora más categorías
+                    </h3>
                   </div>
-                  <div className="flex gap-3 md:gap-4 overflow-x-auto no-scrollbar ml-2 pb-6 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth">
+                  <div
+                    ref={exploreCarouselRef}
+                    onScroll={checkExploreScrollStatus}
+                    className="flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 ml-1.5 md:ml-0 Smx-4 px-4 md:ml-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                  >
                     {explorableCategories.map((cat: any) => (
-                      <button key={cat.name} onClick={() => handleExploreCategory(cat.name)} className="group relative shrink-0 w-[140px] h-[140px] md:w-[170px] md:h-[170px] rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] shadow-[var(--shadow-ui)] overflow-hidden snap-start flex flex-col justify-end text-left active:scale-95 transition-transform duration-300 border border-[var(--store-border)]/30" style={{ backgroundColor: cat.useSolidColor ? 'var(--store-primary)' : 'var(--store-surface)' }}>
-                        {!cat.useSolidColor && cat.coverUrl && <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="170px" className="object-cover transition-transform duration-700 ease-out group-hover:scale-110" loading="lazy" />}
-                        {!cat.useSolidColor && <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent pointer-events-none" />}
-                        <div className="relative z-10 p-3 md:p-4 w-full">
-                          <span className={`block font-medium tracking-tight leading-none line-clamp-1 ${cat.useSolidColor ? 'text-[var(--store-primary-text)] text-lg md:text-xl' : 'text-white text-base md:text-lg'}`}>{cat.name}</span>
-                          <span className={`text-[9px] md:text-[10px] font-bold uppercase tracking-widest mt-1.5 opacity-90 ${cat.useSolidColor ? 'text-[var(--store-primary-text)]/80' : 'text-gray-300'}`}>{cat.count} {cat.count === 1 ? 'Artículo' : 'Artículos'}</span>
+                      <button
+                        key={cat.name}
+                        onClick={() => handleExploreCategory(cat.name)}
+                        className="group relative shrink-0 w-[180px] h-[195px] md:w-[235px] md:h-[250px] rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] shadow-[var(--shadow-ui)] overflow-hidden snap-start flex flex-col justify-end text-left active:scale-95 transition-transform duration-300 border border-[var(--store-border)]/30"
+                        style={{ backgroundColor: cat.useSolidColor ? 'var(--store-primary)' : 'var(--store-surface)' }}
+                      >
+                        {!cat.useSolidColor && cat.coverUrl && (
+                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="240px" className="object-cover transition-transform duration-700 ease-out group-hover:scale-110" loading="lazy" />
+                        )}
+                        {!cat.useSolidColor && (
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent pointer-events-none" />
+                        )}
+                        <div className="relative z-10 p-4 md:p-5 w-full">
+                          <span className={`block font-semibold tracking-tight leading-tight line-clamp-1 ${cat.useSolidColor ? 'text-[var(--store-primary-text)] text-lg md:text-xl' : 'text-white text-base md:text-xl'}`}>
+                            {cat.name}
+                          </span>
+                          <span className={`text-[10px] md:text-[11px] font-bold uppercase tracking-widest mt-1.5 block opacity-90 ${cat.useSolidColor ? 'text-[var(--store-primary-text)]/80' : 'text-gray-300'}`}>
+                            {cat.count} {cat.count === 1 ? 'Artículo' : 'Artículos'}
+                          </span>
                         </div>
                       </button>
                     ))}
                   </div>
                 </>
               )}
+
+              {/* 💎 FLECHAS MINIMALISTAS DE DESPLAZAMIENTO CENTRADAS DEBAJO DE LAS CARTAS */}
+              {explorableCategories.length > 1 && (
+                <div className="mt-2 flex items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => scrollExploreCategories('left')}
+                    disabled={!exploreScrollStatus.left}
+                    aria-label="Desplazar categorías a la izquierda"
+                    className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                  >
+                    <ChevronLeft size={15} strokeWidth={1.75} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => scrollExploreCategories('right')}
+                    disabled={!exploreScrollStatus.right && exploreScrollStatus.left}
+                    aria-label="Desplazar categorías a la derecha"
+                    className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                  >
+                    <ChevronRight size={15} strokeWidth={1.75} />
+                  </button>
+                </div>
+              )}
+
             </div>
           )}
-
         </>
 
         {/* 🚀 MODAL CLEAN LOOK DE AFILIADO */}
@@ -2083,8 +2198,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
                       </button>
                     </div>
 
-                    {physicalAddress && (
-                      <div className="flex items-start gap-2 text-xs text-[var(--store-surface-text)] leading-relaxed max-w-md">
+                   {physicalAddress && (
+                      <div className="flex items-start gap-2 text-xs text-[var(--store-surface-text)] leading-relaxed max-w-[275px] sm:max-w-[310px]">
                         <MapPin size={14} strokeWidth={1.75} className="shrink-0 mt-0.5 text-[var(--store-text-main)] opacity-80" />
                         <span>{physicalAddress}</span>
                       </div>
@@ -2208,10 +2323,9 @@ export default function StoreInterface({ store: initialStore, products: initialP
         );
       })()}
 
-      {/* 🚀 VIRAL LOOP 2: EL NUDGE DE ÉXITO (Brutalist Structural Grid - Auto-Ticker Mobile & UTM Optimized) */}
+     {/* 🚀 VIRAL LOOP 2: EL NUDGE DE ÉXITO (Centrado Vertical Exacto y Física Diagonal sin Doble Flecha) */}
       <div className="mt-16 pb-24 pt-8 w-full flex justify-center relative z-20 border-t border-[var(--store-border)]/40">
         <motion.a
-          /* ⚡ UTM optimizado para atribución exacta en Footer Global */
           href="https://preziso.shop?utm_source=tienda_cliente&utm_medium=store_footer&utm_campaign=viral_loop"
           target="_blank"
           rel="noopener noreferrer"
@@ -2223,12 +2337,11 @@ export default function StoreInterface({ store: initialStore, products: initialP
             hover: { scale: 1 },
             tap: { scale: 0.96 }
           }}
-          className="group relative inline-grid grid-cols-[auto_auto_auto] items-stretch border border-[var(--store-border)] bg-transparent overflow-hidden max-w-[95vw] sm:max-w-none shadow-none"
+          className="group relative inline-grid grid-cols-[auto_auto_auto] items-stretch border border-[var(--store-border)] bg-transparent overflow-hidden max-w-[95vw] sm:max-w-none shadow-none h-[42px] md:h-[46px]"
         >
-          {/* Celda 1: Copy con Sistema Mecánico de Rodillo Automático (Funciona en Mobile sin Hover + Zero Layout Shift) */}
-          <div className="relative overflow-hidden flex items-center justify-center px-3 md:px-5 py-2.5 md:py-3 border-r border-[var(--store-border)] bg-[var(--store-surface)]/30">
+          {/* Celda 1: Rodillo Automático con Altura Fija (100% Centrado Verticalmente) */}
+          <div className="relative overflow-hidden flex items-center justify-center px-3 md:px-5 h-full border-r border-[var(--store-border)] bg-[var(--store-surface)]/30">
             <motion.div
-              /* ⚡ Ticker automático de baja fricción: Cambia cada 2.5s automáticamente para impactar tráfico de IG Mobile */
               animate={{ y: ["0%", "0%", "-50%", "-50%", "0%"] }}
               transition={{
                 duration: 5,
@@ -2236,31 +2349,29 @@ export default function StoreInterface({ store: initialStore, products: initialP
                 ease: [0.76, 0, 0.24, 1],
                 times: [0, 0.4, 0.5, 0.9, 1]
               }}
-              className="absolute top-0 left-0 w-full flex flex-col justify-between pointer-events-none"
+              className="absolute inset-x-0 top-0 flex flex-col pointer-events-none"
               style={{ height: "200%" }}
             >
-              {/* Texto Original - Reposo (Arriba) | Micro-copy Filtro de Ego */}
-              <span className="h-1/2 flex items-center justify-center text-[9px] md:text-[10px] font-semibold uppercase tracking-[0.15em] md:tracking-[0.2em] text-[var(--store-text-main)] whitespace-nowrap px-3 md:px-5">
+              <div className="h-1/2 flex items-center justify-center text-[9px] md:text-[10px] font-semibold uppercase tracking-[0.15em] md:tracking-[0.2em] text-[var(--store-text-main)] whitespace-nowrap px-3 md:px-5">
                 <span className="sm:hidden">¿Tienes una marca? Usa</span>
-                <span className="hidden sm:block">Crea tu catálogo web con</span>
-              </span>
+                <span className="hidden sm:inline">Crea tu catálogo web con</span>
+              </div>
 
-              {/* Texto Contraste - Beneficio (Abajo) | Micro-copy Gatillo de Dolor */}
-              <span className="h-1/2 flex items-center justify-center text-[9px] md:text-[10px] font-black uppercase tracking-[0.15em] md:tracking-[0.2em] text-[var(--store-text-main)] whitespace-nowrap px-3 md:px-5">
+              <div className="h-1/2 flex items-center justify-center text-[9px] md:text-[10px] font-black uppercase tracking-[0.15em] md:tracking-[0.2em] text-[var(--store-text-main)] whitespace-nowrap px-3 md:px-5">
                 <span className="sm:hidden">Tasa BCV y pedidos por</span>
-                <span className="hidden sm:block">Automatiza tus pedidos con</span>
-              </span>
+                <span className="hidden sm:inline">Automatiza tus pedidos con</span>
+              </div>
             </motion.div>
 
-            {/* Spacer estructural rígido (Contiene el texto más largo para evitar Layout Shifts) */}
-            <span className="text-[9px] md:text-[10px] font-bold uppercase tracking-[0.15em] md:tracking-[0.2em] opacity-0 whitespace-nowrap pointer-events-none px-3 md:px-5">
+            {/* Spacer en una sola línea (inline) para evitar duplicar la altura de la caja */}
+            <span className="text-[9px] md:text-[10px] font-bold uppercase tracking-[0.15em] md:tracking-[0.2em] opacity-0 whitespace-nowrap pointer-events-none select-none">
               <span className="sm:hidden">¿Tienes una marca? Usa</span>
-              <span className="hidden sm:block">Automatiza tus pedidos con</span>
+              <span className="hidden sm:inline">Automatiza tus pedidos con</span>
             </span>
           </div>
 
-          {/* Celda 2: Logo Reactivo (Adaptación automática de Luminancia/Tema) */}
-          <div className="relative flex items-center justify-center px-4 md:px-6 py-2.5 md:py-3 border-r border-[var(--store-border)] bg-transparent overflow-hidden">
+          {/* Celda 2: Logo Reactivo Preziso */}
+          <div className="relative flex items-center justify-center px-4 md:px-6 h-full border-r border-[var(--store-border)] bg-transparent overflow-hidden">
             <motion.div
               variants={{
                 rest: { scaleY: 0, originY: 1 },
@@ -2270,7 +2381,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
               transition={{ duration: 0.4, ease: [0.76, 0, 0.24, 1] }}
               className="absolute inset-0 bg-[var(--store-text-main)]/[0.04]"
             />
-            <div className="relative z-10 h-[25px] md:h-[30px] w-auto flex items-center justify-center shrink-0 transition-transform duration-500 ease-out group-hover:scale-[1.03] group-active:scale-[1.03]">
+            <div className="relative z-10 h-[22px] md:h-[26px] w-auto flex items-center justify-center shrink-0 transition-transform duration-500 ease-out group-hover:scale-[1.03] group-active:scale-[1.03]">
               <img
                 src={isStoreDark ? "/pezisologow.png" : "/pezisologo.png"}
                 alt="Preziso"
@@ -2280,15 +2391,15 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           </div>
 
-          {/* Celda 3: Gatillo de Escape (Física Diagonal Hardware) */}
-          <div className="relative flex items-center justify-center w-11 md:w-14 h-full bg-transparent overflow-hidden text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] group-active:text-[var(--store-text-main)] transition-colors duration-300">
+          {/* Celda 3: Gatillo Diagonal (Con desplazamiento 36px + opacidad 0 en reposo para eliminar la doble flecha) */}
+          <div className="relative flex items-center justify-center w-11 md:w-12 h-full bg-transparent overflow-hidden text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] group-active:text-[var(--store-text-main)] transition-colors duration-300">
             <motion.div
               variants={{
-                rest: { x: 0, y: 0 },
-                hover: { x: 24, y: -24 },
-                tap: { x: 24, y: -24 }
+                rest: { x: 0, y: 0, opacity: 1 },
+                hover: { x: 32, y: -32, opacity: 0 },
+                tap: { x: 32, y: -32, opacity: 0 }
               }}
-              transition={{ duration: 0.4, ease: [0.76, 0, 0.24, 1] }}
+              transition={{ duration: 0.35, ease: [0.76, 0, 0.24, 1] }}
               className="absolute"
             >
               <ArrowUpRight size={16} strokeWidth={1.5} />
@@ -2296,64 +2407,68 @@ export default function StoreInterface({ store: initialStore, products: initialP
 
             <motion.div
               variants={{
-                rest: { x: -24, y: 24 },
-                hover: { x: 0, y: 0 },
-                tap: { x: 0, y: 0 }
+                rest: { x: -32, y: 32, opacity: 0 },
+                hover: { x: 0, y: 0, opacity: 1 },
+                tap: { x: 0, y: 0, opacity: 1 }
               }}
-              transition={{ duration: 0.4, ease: [0.76, 0, 0.24, 1], delay: 0.04 }}
+              transition={{ duration: 0.35, ease: [0.76, 0, 0.24, 1], delay: 0.03 }}
               className="absolute"
             >
-              <ArrowUpRight size={16} strokeWidth={2.5} />
+              <ArrowUpRight size={16} strokeWidth={2.25} />
             </motion.div>
           </div>
         </motion.a>
       </div>
 
-      {/* 🚀 MODAL MINIMALISTA DE TASA DE CAMBIO */}
+      {/* 💎 MODAL EDITORIAL DE TASA DE CAMBIO (Con Formato es-VE Consistente y Sello de Identidad) */}
       <AnimatePresence>
         {isRateModalOpen && (
           <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-            {/* Backdrop desenfocado */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
-              className="absolute inset-0 bg-black/20 backdrop-blur-sm"
+              transition={{ duration: 0.25 }}
+              className="absolute inset-0 bg-black/30 backdrop-blur-xs"
               onClick={() => setIsRateModalOpen(false)}
             />
 
-            {/* Tarjeta Modal Estilo Apple/Brutalista */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              transition={{ type: "spring", damping: 25, stiffness: 350 }}
-              className="relative bg-[var(--store-bg)] border border-[var(--store-border)] shadow-[0_30px_60px_-15px_rgba(0,0,0,0.3)] rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] shadow-[var(--shadow-ui)] w-full max-w-[280px] p-6 flex flex-col items-center text-center overflow-hidden"
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="relative bg-[var(--store-bg)] border border-[var(--store-border)] rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.28)] w-full max-w-[310px] p-6 flex flex-col items-center text-center overflow-hidden"
             >
               <button
                 onClick={() => setIsRateModalOpen(false)}
-                className="absolute top-4 right-4 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors active:scale-90"
+                className="absolute top-4 right-4 z-10 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors active:scale-90 cursor-pointer"
               >
-                <X size={16} strokeWidth={2.5} />
+                <X size={16} strokeWidth={2} />
               </button>
 
-              {/* Icono Grande en el Modal */}
-              <div className="w-14 h-14 flex items-center justify-center rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/50 text-[var(--store-text-main)] mb-4 shadow-sm">
-                <BCVLogo className="w-7 h-auto" />
+              <div className="relative z-10 w-13 h-13 flex items-center justify-center rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/60 text-[var(--store-text-main)] mb-3.5">
+                <BCVLogo className="w-6 h-auto" />
               </div>
 
-              <h4 className="text-sm font-black text-[var(--store-text-main)] tracking-tight mb-1.5 uppercase">
-                Tasa Oficial BCV
+              <span className="relative z-10 text-[9px] font-mono font-bold uppercase tracking-[0.2em] text-[var(--store-surface-text)] mb-1">
+                {store?.name}
+              </span>
+
+              <h4 className="relative z-10 text-sm font-black text-[var(--store-text-main)] tracking-tight mb-2 uppercase">
+                Tasa Oficial BCV ({isEur ? 'EUR' : 'USD'})
               </h4>
 
-              <p className="text-xs text-[var(--store-surface-text)] leading-relaxed px-2 font-medium">
-                Esta tienda cotiza sus precios basándose en la tasa oficial <strong className="text-[var(--store-text-main)] font-black uppercase">{isEur ? 'EUR' : 'USD'}</strong> del Banco Central de Venezuela.
+              <p className="relative z-10 text-xs text-[var(--store-surface-text)] leading-relaxed px-1 font-normal">
+                Todos los precios en bolívares de este catálogo se calculan en tiempo real con la tasa vigente del <strong className="text-[var(--store-text-main)] font-semibold">Banco Central de Venezuela</strong>.
               </p>
 
-              <div className="mt-5 pt-4 border-t border-[var(--store-border)]/40 w-full flex justify-center">
-                <span className="font-mono text-xl font-black tracking-tight text-[var(--store-text-main)]">
-                  Bs. {activeRate.toFixed(2)}
+              <div className="relative z-10 mt-5 pt-4 border-t border-[var(--store-border)]/40 w-full flex flex-col items-center gap-1">
+                <span className="text-[9px] font-mono uppercase tracking-widest text-[var(--store-surface-text)]">
+                  Valor de Referencia Hoy
+                </span>
+                <span className="font-mono text-2xl font-black tracking-tight text-[var(--store-text-main)] tabular-nums">
+                  Bs. {Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(activeRate)}
                 </span>
               </div>
             </motion.div>

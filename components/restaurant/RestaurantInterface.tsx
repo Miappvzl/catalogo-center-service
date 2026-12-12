@@ -9,7 +9,8 @@ import { getSupabase } from '@/lib/supabase-client'
 import CustomerAuth from '@/components/passport/CustomerAuth'
 import { getTenantHref } from '@/utils/navigation'
 import { isValidUUID } from '@/utils/validations'
-import { Search, SlidersHorizontal, ArrowRight, Home, User, Heart, ShoppingBag, X, Utensils, RotateCcw, Package, Layers, ChevronRight, ChevronLeft } from 'lucide-react'
+import { Search, SlidersHorizontal, ArrowRight, Home, User, Heart, ShoppingBag, X, Utensils, RotateCcw, Package, Layers, ChevronRight, ChevronLeft, MapPin, MessageCircle, ArrowUpRight, Clock, Truck, Store } from 'lucide-react'
+import { Icon as IconifyIcon } from '@iconify/react'
 import { normalizeThemeConfig, generateCssVariables } from '@/utils/themeAdapter'
 import { evaluateStoreHours } from '@/utils/storeHours'
 import { getOptimizedUrl } from '@/utils/cdn'
@@ -862,8 +863,7 @@ export default function RestaurantInterface({
             {/* ========================================================================= */}
             {/* VISTA MÓVIL NATIVA CON PARALLAX Y DOCKING MAGNÉTICO                       */}
             {/* ========================================================================= */}
-            <div className="block md:hidden pb-32">
-
+           <div className="block md:hidden pb-8">
                 {/* 1. IDENTIDAD DE CABECERA (Se desplaza con velocidad natural) */}
                 <header className="px-5 pt-5 pb-2 bg-[var(--store-bg)]">
                     <div className="flex justify-between items-center gap-3">
@@ -1642,7 +1642,7 @@ export default function RestaurantInterface({
             {/* ==================================================================================== */}
             {/* 💻 EXPERIENCIA DESKTOP AWWWARDS (Editorial Split-View) - Oculto en Móvil             */}
             {/* ==================================================================================== */}
-            <div className="hidden md:flex flex-col min-h-screen bg-[var(--store-bg)]">
+            <div className="hidden md:flex flex-col bg-[var(--store-bg)]">
 
                 {/* 1. THE QUIET HEADER (Cabecera Minimalista) */}
                 <header className="sticky top-0 z-40 bg-[var(--store-bg)]/80 backdrop-blur-2xl border-b border-[var(--store-border)]/40 transition-all shadow-[0_4px_30px_rgba(0,0,0,0.02)]">
@@ -1823,7 +1823,7 @@ export default function RestaurantInterface({
                             </aside>
                         )}
                         {/* 2.2 CONTENT FEED (Bento Grid + Crave-Grid) */}
-                        <main className="flex-1 min-w-0 space-y-16 pb-32">
+                        <main className="flex-1 min-w-0 space-y-16 pb-12">
                             <div id="restaurant-desktop-content-anchor" className="w-full h-px" />
 
                             {/* 🚀 BANNER HERO POLIMÓRFICO (COMBO VS COLECCIÓN) EN DESKTOP */}
@@ -2281,6 +2281,251 @@ export default function RestaurantInterface({
                     </div>
                 </div>
             </div>
+
+            {/* ========================================================================= */}
+            {/* 💎 FOOTER ARQUITECTÓNICO GASTRONÓMICO (Watermark Monumental & Datos FoodTech) */}
+            {/* ========================================================================= */}
+            {(() => {
+                const sc = store?.shipping_config || {}
+                const sm = sc.methods || {}
+                const pc = store?.payment_config || {}
+                const isFormalTax = store?.fiscal_profile && store.fiscal_profile !== 'informal'
+
+                // Detección de luminancia para contraste adaptativo del Watermark
+                const isRestaurantDark = (() => {
+                    try {
+                        const rawBg = activeTheme.colors?.background || '#ffffff'
+                        if (rawBg.toLowerCase() === 'black' || rawBg.includes('0, 0, 0')) return true
+                        const bgHex = rawBg.replace('#', '')
+                        const r = parseInt(bgHex.length === 3 ? bgHex[0] + bgHex[0] : bgHex.substring(0, 2), 16)
+                        const g = parseInt(bgHex.length === 3 ? bgHex[1] + bgHex[1] : bgHex.substring(2, 4), 16)
+                        const b = parseInt(bgHex.length === 3 ? bgHex[2] + bgHex[2] : bgHex.substring(4, 6), 16)
+                        if (!isNaN(r) && !isNaN(g) && !isNaN(b)) {
+                            return (r * 0.299 + g * 0.587 + b * 0.114) < 128
+                        }
+                    } catch {}
+                    return false
+                })()
+
+                // 1. Métodos de Pago Activos en el Restaurante
+                const activePayments: { label: string; icon: string }[] = []
+                if (pc.pago_movil?.active || pc.skylink?.active || pc.pago_flash?.active) {
+                    activePayments.push({ label: 'Pago Móvil', icon: 'fluent:phone-checkmark-24-regular' })
+                }
+                if (pc.zelle?.active) activePayments.push({ label: 'Zelle', icon: 'simple-icons:zelle' })
+                if (pc.binance?.active) activePayments.push({ label: 'Binance', icon: 'simple-icons:binance' })
+                if (pc.cash?.active) activePayments.push({ label: 'Efectivo', icon: 'bi:cash' })
+                if (pc.transferencia?.active) activePayments.push({ label: 'Transferencia', icon: 'ph:bank-bold' })
+                if (pc.zinli?.active) activePayments.push({ label: 'Zinli', icon: 'mdi:wallet-bifold' })
+                if (pc.wally?.active) activePayments.push({ label: 'Wally', icon: 'solar:wallet-bold' })
+                if (pc.paypal?.active) activePayments.push({ label: 'PayPal', icon: 'simple-icons:paypal' })
+
+                // 2. Modalidades Gastronómicas Activas (Mesas, Pick-up, Delivery Local)
+                const hasPickup = Boolean(sm.pickup ?? sc.pickup ?? true)
+                const hasLocalDelivery = Boolean(sm.delivery ?? sc.delivery)
+                const deliveryZonesCount = Array.isArray(sc.delivery_zones) ? sc.delivery_zones.length : 0
+
+                const physicalAddress =
+                    sc.main_address?.trim() ||
+                    (Array.isArray(sc.pickup_locations) && sc.pickup_locations[0]?.trim()) ||
+                    (isFormalTax ? store?.fiscal_address?.trim() : '')
+                const cleanPhone = (store?.phone || '').replace(/\D/g, '')
+                const footerLogoUrl = activeTheme.layout?.logo_url || store?.logo_url || ''
+
+                return (
+                    <footer className="w-full border-t border-[var(--store-border)]/40 mt-6 bg-[var(--store-bg)]">
+                        <div className="max-w-[1400px] mx-auto px-5 md:px-8">
+                            <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[var(--store-border)]/35">
+
+                                {/* COLUMNA 1: IDENTIDAD GASTRONÓMICA, WATERMARK MONUMENTAL, HORARIO EN VIVO Y DIRECCIÓN */}
+                                <div className="relative overflow-hidden md:col-span-5 py-8 md:py-10 md:pr-8">
+                                    {/* 💎 WATERMARK MONUMENTAL DE IDENTIDAD (Alta Nitidez Retina) */}
+                                    {footerLogoUrl && (
+                                        <div
+                                            aria-hidden="true"
+                                            style={
+                                                !isPngLogo
+                                                    ? {
+                                                          WebkitMaskImage:
+                                                              'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)',
+                                                          maskImage:
+                                                              'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)'
+                                                      }
+                                                    : undefined
+                                            }
+                                            className={`pointer-events-none select-none absolute z-0 transition-opacity duration-500 ${
+                                                isPngLogo
+                                                    ? 'right-1 sm:right-4 md:right-6 bottom-1 md:bottom-auto md:top-1/2 md:-translate-y-1/2 w-[240px] sm:w-[300px] md:w-[350px] lg:w-[400px] h-[100px] sm:h-[120px] md:h-[145px]'
+                                                    : 'right-2 md:right-6 bottom-1 md:bottom-auto md:top-1/2 md:-translate-y-1/2 w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden'
+                                            } ${
+                                                isRestaurantDark
+                                                    ? 'opacity-[0.16] grayscale contrast-125 brightness-125'
+                                                    : 'opacity-[0.13] grayscale contrast-125'
+                                            }`}
+                                        >
+                                            <Image
+                                                src={getOptimizedUrl(footerLogoUrl)}
+                                                alt=""
+                                                fill
+                                                quality={95}
+                                                sizes="(max-width: 768px) 340px, 520px"
+                                                loading="lazy"
+                                                className={
+                                                    isPngLogo
+                                                        ? 'object-contain object-right-bottom md:object-right'
+                                                        : 'object-cover object-center'
+                                                }
+                                            />
+                                        </div>
+                                    )}
+
+                                    {/* CONTENIDO FRONTAL NÍTIDO (z-10) */}
+                                    <div className="relative z-10 space-y-4 text-left">
+                                        <div className="flex items-center flex-wrap gap-3">
+                                            <span className="text-base md:text-lg font-bold tracking-tight text-[var(--store-text-main)]">
+                                                {store?.name}
+                                            </span>
+
+                                            <span className="h-3.5 w-px bg-[var(--store-border)]/70" />
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsRateModalOpen(true)}
+                                                className="inline-flex items-baseline gap-1.5 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors cursor-pointer group"
+                                            >
+                                                <span className="text-[10px] font-bold uppercase tracking-wider">
+                                                    {isEur ? 'Tasa EUR' : 'Tasa BCV'}
+                                                </span>
+                                                <span className="font-mono font-bold text-xs text-[var(--store-text-main)] tabular-nums border-b border-[var(--store-text-main)]/35 group-hover:border-[var(--store-text-main)] pb-[1px] leading-none transition-colors">
+                                                    Bs. {Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(activeRate)}
+                                                </span>
+                                            </button>
+                                        </div>
+
+                                        {/* Estado de Cocina y Horario Operativo en Vivo */}
+                                        <div className="flex items-center gap-2 text-xs">
+                                            <span
+                                                className="w-2 h-2 rounded-full shrink-0"
+                                                style={{
+                                                    backgroundColor: scheduleStatus.isOpen ? '#10b981' : '#f43f5e'
+                                                }}
+                                            />
+                                            <span className="font-semibold text-[var(--store-text-main)]">
+                                                {scheduleStatus.isOpen ? 'Cocina en servicio' : 'Cocina cerrada'}
+                                            </span>
+                                            {scheduleStatus.detailLabel && (
+                                                <span className="text-[var(--store-surface-text)]">
+                                                    · {scheduleStatus.detailLabel}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {physicalAddress && (
+                                            <div className="flex items-start gap-2 text-xs text-[var(--store-surface-text)] leading-relaxed max-w-[275px] sm:max-w-[310px]">
+                                                <MapPin size={14} strokeWidth={1.75} className="shrink-0 mt-0.5 text-[var(--store-text-main)] opacity-80" />
+                                                <span>{physicalAddress}</span>
+                                            </div>
+                                        )}
+
+                                        {isFormalTax && (store?.legal_name || store?.legal_id) && (
+                                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-[var(--store-surface-text)]">
+                                                {store?.legal_name && (
+                                                    <span className="font-medium text-[var(--store-text-main)]">
+                                                        {store.legal_name}
+                                                    </span>
+                                                )}
+                                                {store?.legal_name && store?.legal_id && <span className="opacity-40">·</span>}
+                                                {store?.legal_id && <span className="font-mono">RIF: {store.legal_id}</span>}
+                                            </div>
+                                        )}
+
+                                        {cleanPhone && (
+                                            <div className="pt-1">
+                                                <a
+                                                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hola, vengo de su menú digital (${store?.name}) y quisiera realizar una consulta.`)}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--store-text-main)] hover:opacity-75 transition-opacity group"
+                                                >
+                                                    <MessageCircle size={14} strokeWidth={2} className="shrink-0" />
+                                                    <span className="border-b border-[var(--store-text-main)]/35 group-hover:border-[var(--store-text-main)] pb-0.5 transition-colors">
+                                                        Atención y pedidos por WhatsApp
+                                                    </span>
+                                                    <ArrowUpRight size={13} className="text-[var(--store-surface-text)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                                                </a>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* COLUMNA 2: MODALIDADES DE SERVICIO GASTRONÓMICO */}
+                                <div className="md:col-span-3 py-8 md:py-10 md:px-8 space-y-4 text-left">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[var(--store-surface-text)]">
+                                            Modalidades de Servicio
+                                        </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-x-6 gap-y-3.5">
+                                        <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--store-text-main)]">
+                                            <Utensils size={15} strokeWidth={1.75} className="text-[var(--store-text-main)] opacity-85 shrink-0" />
+                                            <span>Consumo en local / Mesas</span>
+                                        </div>
+
+                                        {hasPickup && (
+                                            <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--store-text-main)]">
+                                                <Store size={15} strokeWidth={1.75} className="text-[var(--store-text-main)] opacity-85 shrink-0" />
+                                                <span>Para llevar (Pick-up)</span>
+                                            </div>
+                                        )}
+
+                                        {hasLocalDelivery && (
+                                            <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--store-text-main)]">
+                                                <Truck size={15} strokeWidth={1.75} className="text-[var(--store-text-main)] opacity-85 shrink-0" />
+                                                <span>
+                                                    Delivery a domicilio
+                                                    {deliveryZonesCount > 0 ? ` (${deliveryZonesCount} ${deliveryZonesCount === 1 ? 'zona' : 'zonas'})` : ''}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--store-surface-text)]">
+                                            <Clock size={15} strokeWidth={1.75} className="text-[var(--store-text-main)] opacity-85 shrink-0" />
+                                            <span>{scheduleStatus.statusLabel}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* COLUMNA 3: MÉTODOS DE PAGO ACEPTADOS */}
+                                <div className="md:col-span-4 py-8 md:py-10 md:pl-8 space-y-4 text-left">
+                                    <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[var(--store-surface-text)] block">
+                                        Métodos de Pago
+                                    </span>
+
+                                    {activePayments.length > 0 ? (
+                                        <div className="flex flex-wrap items-center gap-x-6 gap-y-3.5">
+                                            {activePayments.map((pm) => (
+                                                <div
+                                                    key={pm.label}
+                                                    className="inline-flex items-center gap-2 text-xs font-medium text-[var(--store-text-main)]"
+                                                >
+                                                    <IconifyIcon icon={pm.icon} width={16} height={16} className="text-[var(--store-text-main)] opacity-85 shrink-0" />
+                                                    <span>{pm.label}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-[var(--store-surface-text)]">
+                                            Pago Móvil, Efectivo y Transferencia en caja.
+                                        </p>
+                                    )}
+                                </div>
+
+                            </div>
+                        </div>
+                    </footer>
+                )
+            })()}
 
            {/* MODALES GLOBALES */}
             <ProductFoodModal
