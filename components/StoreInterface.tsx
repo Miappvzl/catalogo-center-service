@@ -441,7 +441,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
     }, 60)
   }
 
- // 🚀 ESTADO DE MONTAJE SEGURO
+  // 🚀 ESTADO DE MONTAJE SEGURO
   const [isMounted, setIsMounted] = useState(false)
   useEffect(() => {
     setIsMounted(true);
@@ -663,7 +663,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
   }, [products, debouncedSearch, selectedCategory, selectedCollectionData, selectedPromoData, displayPromotions, sortBy]);
 
 
-// 🚀 INTERCEPTOR NATIVO: ENLACE MÁGICO (?add=ID)
+  // 🚀 INTERCEPTOR NATIVO: ENLACE MÁGICO (?add=ID)
   useEffect(() => {
     const magicProductId = searchParams?.get('add');
     if (magicProductId && products && products.length > 0 && isMounted) {
@@ -1012,7 +1012,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
     handleCategoryScroll();
   }, []);
 
- const handleOpenProduct = useCallback((product: any) => {
+  const handleOpenProduct = useCallback((product: any) => {
     if (store?.store_type === 'restaurant' || (product.product_modifier_groups && product.product_modifier_groups.length > 0)) {
       const foodProduct = {
         ...product,
@@ -1028,7 +1028,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
     }
   }, [store?.store_type]);
 
-// 🚀 MAPA O(1) DE LA MEJOR CAMPAÑA ACTIVA POR PRODUCTO (Sincroniza el Catálogo con el Modal y el Carrito)
+  // 🚀 MAPA O(1) DE LA MEJOR CAMPAÑA ACTIVA POR PRODUCTO (Sincroniza el Catálogo con el Modal y el Carrito)
   const productBestPromoMap = useMemo(() => {
     const map = new Map<string, any>();
     if (!displayPromotions || displayPromotions.length === 0) return map;
@@ -1275,8 +1275,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
                     <div
                       key={promo.id}
                       className={`shrink-0 snap-start flex flex-col transition-all ${hasMultiple
-                          ? 'w-[88%] sm:w-[90%] md:w-[92%] lg:w-[94%]'
-                          : 'w-full'
+                        ? 'w-[88%] sm:w-[90%] md:w-[92%] lg:w-[94%]'
+                        : 'w-full'
                         }`}
                     >
                       <PromotionBanner
@@ -1333,8 +1333,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
           >
             <div
               className={`p-3 sm:p-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl flex items-center justify-between gap-3 ${giftNotification.type === 'success'
-                  ? 'bg-neutral-950/95 text-white border-neutral-800'
-                  : 'bg-white/95 text-neutral-950 border-neutral-200 shadow-lg'
+                ? 'bg-neutral-950/95 text-white border-neutral-800'
+                : 'bg-white/95 text-neutral-950 border-neutral-200 shadow-lg'
                 }`}
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -1344,8 +1344,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
                   animate={{ rotate: [0, -10, 10, -5, 5, 0], scale: 1 }}
                   transition={{ duration: 0.6, ease: 'easeOut' }}
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${giftNotification.type === 'success'
-                      ? 'bg-white/10 text-emerald-400 border border-white/10 shadow-2xs'
-                      : 'bg-neutral-100 text-neutral-500 border border-neutral-200'
+                    ? 'bg-white/10 text-emerald-400 border border-white/10 shadow-2xs'
+                    : 'bg-neutral-100 text-neutral-500 border border-neutral-200'
                     }`}
                 >
                   <Gift size={16} strokeWidth={2} />
@@ -1390,7 +1390,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
         )}
       </AnimatePresence>
 
-    {/* 2. BANNER DE CAMPAÑA FLASH AISLADO */}
+      {/* 2. BANNER DE CAMPAÑA FLASH AISLADO */}
       <FlashCampaignBanner isBoutiqueMode={isBoutiqueMode} expQuery={expQuery || null} />
 
       <StoreHeader
@@ -1430,8 +1430,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
 
 
       <main className={`max-w-[1500px] mx-auto pt-6 md:pt-8 pb-24 ${activeTheme.layout?.card_style === 'modular_tech'
-          ? 'px-2 md:px-8'
-          : 'px-4 md:px-8'
+        ? 'px-2 md:px-8'
+        : 'px-4 md:px-8'
         }`}>
         <>
           {/* 🚀 ESCAPARATE DEDICADO DE CAMPAÑA (AUTÓNOMO Y DESACOPLADO) */}
@@ -1505,7 +1505,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           )}
 
-        {/* 🚀 POSICIÓN PROTAGONISTA POST-HERO: COLECCIONES ACTIVAS O BANNERS DE PROMOCIÓN */}
+          {/* 🚀 POSICIÓN PROTAGONISTA POST-HERO: COLECCIONES ACTIVAS O BANNERS DE PROMOCIÓN */}
           {collections && collections.length > 0 ? (
             !selectedCollectionData && !debouncedSearch && (
               <section className="mb-14 animate-in fade-in">
@@ -1566,11 +1566,10 @@ export default function StoreInterface({ store: initialStore, products: initialP
                     return (
                       <div
                         key={`hero-promo-${promo.id}`}
-                        className={`shrink-0 snap-start flex flex-col transition-all ${
-                          hasMultiple
+                        className={`shrink-0 snap-start flex flex-col transition-all ${hasMultiple
                             ? 'w-[88%] sm:w-[90%] md:w-[92%] lg:w-[94%]'
                             : 'w-full'
-                        }`}
+                          }`}
                       >
                         <PromotionBanner
                           promo={promo}
@@ -1707,7 +1706,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           )}
 
-         {/* 🚀 CABECERA EDITORIAL DEL CATÁLOGO + SELECTOR PERSONALIZADO POLIMÓRFICO */}
+          {/* 🚀 CABECERA EDITORIAL DEL CATÁLOGO + SELECTOR PERSONALIZADO POLIMÓRFICO */}
           {standardProducts.length > 0 && debouncedSearch.trim() === '' && (
             <CatalogToolbar
               selectedCategory={selectedCategory}
@@ -1724,7 +1723,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
             />
           )}
 
-       {/* 🚀 ENRUTADOR DE ESTADO (VACÍO VS CATÁLOGO - 100% AGNÓSTICO) */}
+          {/* 🚀 ENRUTADOR DE ESTADO (VACÍO VS CATÁLOGO - 100% AGNÓSTICO) */}
           {standardProducts.length === 0 ? (
             <div className="w-full min-h-[40vh] flex flex-col items-center justify-center py-16 px-4 animate-in fade-in zoom-in-95 duration-500">
               {activeTheme.layout?.card_style === 'brutalist' ? (
@@ -1760,12 +1759,12 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           ) : (
             <div className={`grid grid-flow-dense min-h-[40vh] ${activeTheme.layout?.card_style === 'dense_hardware'
-                ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 md:gap-3.5'
-                : activeTheme.layout?.card_style === 'editorial'
-                  ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-3.5 gap-y-8 md:gap-x-7 md:gap-y-12'
-                  : activeTheme.layout?.card_style === 'modular_tech'
-                    ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 md:gap-6 lg:gap-8'
-                    : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-6 lg:gap-8'
+              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 md:gap-3.5'
+              : activeTheme.layout?.card_style === 'editorial'
+                ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-3.5 gap-y-8 md:gap-x-7 md:gap-y-12'
+                : activeTheme.layout?.card_style === 'modular_tech'
+                  ? 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 md:gap-6 lg:gap-8'
+                  : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-6 lg:gap-8'
               }`}>
               {renderedProductGrid}
             </div>
@@ -1966,7 +1965,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
 
       </main>
 
-    {/* ========================================================================= */}
+      {/* ========================================================================= */}
       {/* 💎 FOOTER ARQUITECTÓNICO ABIERTO (Cero Cajas, Logos Reales & Hilos Finos) */}
       {/* ========================================================================= */}
       {(() => {
@@ -1990,7 +1989,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
         if (pc.wally?.active) activePayments.push({ label: 'Wally', icon: 'solar:wallet-bold' });
         if (pc.paypal?.active) activePayments.push({ label: 'PayPal', icon: 'simple-icons:paypal' });
 
-     // 2. Opciones de Entrega Activas (Lectura resiliente en .methods y raíz)
+        // 2. Opciones de Entrega Activas (Lectura resiliente en .methods y raíz)
         const hasPickup = Boolean(sm.pickup ?? sc.pickup);
         const hasLocalDelivery = Boolean(sm.delivery ?? sc.delivery);
         const hasMrw = Boolean(sm.mrw ?? sm.MRW ?? sc.mrw ?? sc.MRW);
@@ -2000,7 +1999,15 @@ export default function StoreInterface({ store: initialStore, products: initialP
 
         const physicalAddress = sc.main_address?.trim() || (Array.isArray(sc.pickup_locations) && sc.pickup_locations[0]?.trim()) || (isFormalTax ? store?.fiscal_address?.trim() : '');
         const cleanPhone = (store?.phone || '').replace(/\D/g, '');
-        const hasAnyRealFooterData = activePayments.length > 0 || hasAnyShipping || Boolean(physicalAddress) || Boolean(cleanPhone) || Boolean(isFormalTax && (store?.legal_name || store?.legal_id));
+        const footerLogoUrl = activeTheme.layout?.logo_url || store?.logo_url || '';
+        const isPngLogo = activeTheme.layout?.logo_type === 'png_transparent';
+        const hasAnyRealFooterData =
+          activePayments.length > 0 ||
+          hasAnyShipping ||
+          Boolean(physicalAddress) ||
+          Boolean(cleanPhone) ||
+          Boolean(footerLogoUrl) ||
+          Boolean(isFormalTax && (store?.legal_name || store?.legal_id));
 
         if (!hasAnyRealFooterData) return null;
 
@@ -2009,64 +2016,106 @@ export default function StoreInterface({ store: initialStore, products: initialP
             <div className="max-w-[1500px] mx-auto px-4 md:px-8">
               <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[var(--store-border)]/35">
 
-                {/* COLUMNA 1: IDENTIDAD, TASA INFORMANTE SUBRAYADA, UBICACIÓN Y CONTACTO */}
-                <div className="md:col-span-5 py-8 md:py-10 md:pr-8 space-y-4">
-                  <div className="flex items-center flex-wrap gap-3">
-                    <span className={`text-base md:text-lg font-bold tracking-tight text-[var(--store-text-main)] ${
-                      isLuxuryTheme ? 'font-heading font-normal text-xl' : isMonoTheme ? 'font-mono uppercase' : ''
-                    }`}>
-                      {store?.name}
-                    </span>
+                {/* COLUMNA 1: IDENTIDAD CON GHOST WATERMARK ASIMÉTRICO, TASA BCV, UBICACIÓN Y CONTACTO */}
+                <div className="relative overflow-hidden md:col-span-5 py-8 md:py-10 md:pr-8">
 
-                    <span className="h-3.5 w-px bg-[var(--store-border)]/70" />
-
-                    <button
-                      type="button"
-                      onClick={() => setIsRateModalOpen(true)}
-                      className="inline-flex items-baseline gap-1.5 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors cursor-pointer group"
+                {/* 💎 WATERMARK MONUMENTAL DE IDENTIDAD (Alta Nitidez Retina y Escala Editorial) */}
+                  {footerLogoUrl && (
+                    <div
+                      aria-hidden="true"
+                      style={
+                        !isPngLogo
+                          ? {
+                              WebkitMaskImage:
+                                'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)',
+                              maskImage:
+                                'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)'
+                            }
+                          : undefined
+                      }
+                      className={`pointer-events-none select-none absolute z-0 transition-opacity duration-500 ${
+                        isPngLogo
+                          ? 'right-1 sm:right-4 md:right-6 bottom-1 md:bottom-auto md:top-1/2 md:-translate-y-1/2 w-[250px] sm:w-[310px] md:w-[360px] lg:w-[420px] h-[105px] sm:h-[125px] md:h-[150px]'
+                          : 'right-2 md:right-6 bottom-1 md:bottom-auto md:top-1/2 md:-translate-y-1/2 w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden'
+                      } ${
+                        isStoreDark
+                          ? 'opacity-[0.16] grayscale contrast-125 brightness-125'
+                          : 'opacity-[0.13] grayscale contrast-125'
+                      }`}
                     >
-                      <span className="text-[10px] font-bold uppercase tracking-wider">
-                        {isEur ? 'Tasa EUR' : 'Tasa BCV'}
-                      </span>
-                      <span className="font-mono font-bold text-xs text-[var(--store-text-main)] tabular-nums border-b border-[var(--store-text-main)]/35 group-hover:border-[var(--store-text-main)] pb-[1px] leading-none transition-colors">
-                        Bs. {Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(activeRate)}
-                      </span>
-                    </button>
-                  </div>
-
-                  {physicalAddress && (
-                    <div className="flex items-start gap-2 text-xs text-[var(--store-surface-text)] leading-relaxed max-w-md">
-                      <MapPin size={14} strokeWidth={1.75} className="shrink-0 mt-0.5 text-[var(--store-text-main)] opacity-80" />
-                      <span>{physicalAddress}</span>
+                      <Image
+                        src={getOptimizedUrl(footerLogoUrl)}
+                        alt=""
+                        fill
+                        quality={95}
+                        sizes="(max-width: 768px) 340px, 520px"
+                        loading="lazy"
+                        className={
+                          isPngLogo
+                            ? 'object-contain object-right-bottom md:object-right'
+                            : 'object-cover object-center'
+                        }
+                      />
                     </div>
                   )}
 
-                  {isFormalTax && (store?.legal_name || store?.legal_id) && (
-                    <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-[var(--store-surface-text)] ${isMonoTheme ? 'font-mono' : ''}`}>
-                      {store?.legal_name && <span className="font-medium text-[var(--store-text-main)]">{store.legal_name}</span>}
-                      {store?.legal_name && store?.legal_id && <span className="opacity-40">·</span>}
-                      {store?.legal_id && <span className="font-mono">RIF: {store.legal_id}</span>}
-                    </div>
-                  )}
+                  {/* CONTENIDO FRONTAL NÍTIDO (z-10) */}
+                  <div className="relative z-10 space-y-4">
+                    <div className="flex items-center flex-wrap gap-3">
+                      <span className={`text-base md:text-lg font-bold tracking-tight text-[var(--store-text-main)] ${isLuxuryTheme ? 'font-heading font-normal text-xl' : isMonoTheme ? 'font-mono uppercase' : ''
+                        }`}>
+                        {store?.name}
+                      </span>
 
-                  {cleanPhone && (
-                    <div className="pt-1">
-                      <a
-                        href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hola, vengo de su catálogo web (${store?.name}) y quisiera realizar una consulta.`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`inline-flex items-center gap-2 text-xs font-semibold text-[var(--store-text-main)] hover:opacity-75 transition-opacity group ${
-                          isMonoTheme ? 'font-mono text-[11px] uppercase tracking-wider' : ''
-                        }`}
+                      <span className="h-3.5 w-px bg-[var(--store-border)]/70" />
+
+                      <button
+                        type="button"
+                        onClick={() => setIsRateModalOpen(true)}
+                        className="inline-flex items-baseline gap-1.5 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors cursor-pointer group"
                       >
-                        <MessageCircle size={14} strokeWidth={2} className="shrink-0" />
-                        <span className="border-b border-[var(--store-text-main)]/35 group-hover:border-[var(--store-text-main)] pb-0.5 transition-colors">
-                          Atención al cliente por WhatsApp
+                        <span className="text-[10px] font-bold uppercase tracking-wider">
+                          {isEur ? 'Tasa EUR' : 'Tasa BCV'}
                         </span>
-                        <ArrowUpRight size={13} className="text-[var(--store-surface-text)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                      </a>
+                        <span className="font-mono font-bold text-xs text-[var(--store-text-main)] tabular-nums border-b border-[var(--store-text-main)]/35 group-hover:border-[var(--store-text-main)] pb-[1px] leading-none transition-colors">
+                          Bs. {Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(activeRate)}
+                        </span>
+                      </button>
                     </div>
-                  )}
+
+                    {physicalAddress && (
+                      <div className="flex items-start gap-2 text-xs text-[var(--store-surface-text)] leading-relaxed max-w-md">
+                        <MapPin size={14} strokeWidth={1.75} className="shrink-0 mt-0.5 text-[var(--store-text-main)] opacity-80" />
+                        <span>{physicalAddress}</span>
+                      </div>
+                    )}
+
+                    {isFormalTax && (store?.legal_name || store?.legal_id) && (
+                      <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-[var(--store-surface-text)] ${isMonoTheme ? 'font-mono' : ''}`}>
+                        {store?.legal_name && <span className="font-medium text-[var(--store-text-main)]">{store.legal_name}</span>}
+                        {store?.legal_name && store?.legal_id && <span className="opacity-40">·</span>}
+                        {store?.legal_id && <span className="font-mono">RIF: {store.legal_id}</span>}
+                      </div>
+                    )}
+
+                    {cleanPhone && (
+                      <div className="pt-1">
+                        <a
+                          href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hola, vengo de su catálogo web (${store?.name}) y quisiera realizar una consulta.`)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex items-center gap-2 text-xs font-semibold text-[var(--store-text-main)] hover:opacity-75 transition-opacity group ${isMonoTheme ? 'font-mono text-[11px] uppercase tracking-wider' : ''
+                            }`}
+                        >
+                          <MessageCircle size={14} strokeWidth={2} className="shrink-0" />
+                          <span className="border-b border-[var(--store-text-main)]/35 group-hover:border-[var(--store-text-main)] pb-0.5 transition-colors">
+                            Atención al cliente por WhatsApp
+                          </span>
+                          <ArrowUpRight size={13} className="text-[var(--store-surface-text)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* COLUMNA 2: ENVÍOS Y ENTREGAS (Wordmarks SVG Forzados & Contraste Adaptativo) */}
@@ -2100,9 +2149,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
 
                       {hasMrw && (
                         <div
-                          className={`h-6 w-[68px] flex items-center justify-start shrink-0 text-[var(--store-text-main)] [&_svg]:h-full [&_svg]:w-full [&_svg]:block ${
-                            isStoreDark ? 'brightness-125 contrast-125' : ''
-                          }`}
+                          className={`h-6 w-[68px] flex items-center justify-start shrink-0 text-[var(--store-text-main)] [&_svg]:h-full [&_svg]:w-full [&_svg]:block ${isStoreDark ? 'brightness-125 contrast-125' : ''
+                            }`}
                           title="Envíos por MRW"
                         >
                           <MrwIcon className="h-full w-full object-contain" />
@@ -2111,9 +2159,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
 
                       {hasZoom && (
                         <div
-                          className={`h-6 w-[68px] flex items-center justify-start shrink-0 text-[var(--store-text-main)] [&_svg]:h-full [&_svg]:w-full [&_svg]:block ${
-                            isStoreDark ? 'brightness-125 contrast-125' : ''
-                          }`}
+                          className={`h-6 w-[68px] flex items-center justify-start shrink-0 text-[var(--store-text-main)] [&_svg]:h-full [&_svg]:w-full [&_svg]:block ${isStoreDark ? 'brightness-125 contrast-125' : ''
+                            }`}
                           title="Envíos por Zoom"
                         >
                           <ZoomIcon className="h-full w-full object-contain" />
@@ -2122,9 +2169,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
 
                       {hasTealca && (
                         <div
-                          className={`h-6 w-[68px] flex items-center justify-start shrink-0 text-[var(--store-text-main)] [&_svg]:h-full [&_svg]:w-full [&_svg]:block ${
-                            isStoreDark ? 'brightness-125 contrast-125' : ''
-                          }`}
+                          className={`h-6 w-[68px] flex items-center justify-start shrink-0 text-[var(--store-text-main)] [&_svg]:h-full [&_svg]:w-full [&_svg]:block ${isStoreDark ? 'brightness-125 contrast-125' : ''
+                            }`}
                           title="Envíos por Tealca"
                         >
                           <TealcaIcon className="h-full w-full object-contain" />
@@ -2145,9 +2191,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
                       {activePayments.map((pm) => (
                         <div
                           key={pm.label}
-                          className={`inline-flex items-center gap-2 text-xs font-medium text-[var(--store-text-main)] ${
-                            isMonoTheme ? 'font-mono text-[11px]' : ''
-                          }`}
+                          className={`inline-flex items-center gap-2 text-xs font-medium text-[var(--store-text-main)] ${isMonoTheme ? 'font-mono text-[11px]' : ''
+                            }`}
                         >
                           <Icon icon={pm.icon} width={16} height={16} className="text-[var(--store-text-main)] opacity-85 shrink-0" />
                           <span>{pm.label}</span>
@@ -2316,7 +2361,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
         )}
       </AnimatePresence>
 
-    <FloatingCheckout
+      <FloatingCheckout
         rates={normalizedRates}
         currency={isEur ? 'eur' : 'usd'}
         phone={store.phone || '584120000000'}
