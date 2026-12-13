@@ -153,15 +153,266 @@ const TrustIcon = ({ name, className }: { name: string, className?: string }) =>
     }
 };
 
-// 🚀 COMPONENTE AISLADO: BUSCADOR PREDICTIVO (Cortocircuitado cuando no hay foco)
-const LiveSearchPopover = memo(({ search, products, isFocused, setIsFocused, setSearch }: any) => {
-    const searchResults = useMemo(() => {
-        if (!isFocused || !search.trim() || !products) return [];
-        const term = search.toLowerCase().trim();
-        return products
-            .filter((p: any) => p.name.toLowerCase().includes(term) || p.category?.toLowerCase().includes(term))
-            .slice(0, 5);
-    }, [isFocused, search, products]);
+// 💎 COMPONENTE AISLADO: PLACEHOLDER EDITORIAL VIVO (Rota categorías reales de la tienda sin ruido visual)
+const LivingSearchPlaceholder = memo(({
+    storeName,
+    categories,
+    isHidden,
+    isMono = false
+}: {
+    storeName?: string;
+    categories: string[];
+    isHidden: boolean;
+    isMono?: boolean;
+}) => {
+    const [phraseIdx, setPhraseIdx] = useState(0);
+
+    const phrases = useMemo(() => {
+        const base = storeName ? `Buscar en ${storeName}...` : 'Buscar en el catálogo...';
+        const validCats = (categories || [])
+            .filter((c) => c && c !== 'Todos')
+            .slice(0, 4)
+            .map((c) => `Buscar en ${c}...`);
+        return [base, ...validCats];
+    }, [storeName, categories]);
+
+    useEffect(() => {
+        if (isHidden || phrases.length <= 1) return;
+        const interval = setInterval(() => {
+            setPhraseIdx((prev) => (prev + 1) % phrases.length);
+        }, 3200);
+        return () => clearInterval(interval);
+    }, [isHidden, phrases.length]);
+
+    if (isHidden) return null;
+
+    const currentPhrase = phrases[phraseIdx % phrases.length];
+
+    return (
+        <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-y-0 left-10 right-9 flex items-center overflow-hidden"
+        >
+            <AnimatePresence mode="wait">
+                <motion.span
+                    key={currentPhrase}
+                    initial={{ y: 9, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: -9, opacity: 0 }}
+                    transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+                    className={`truncate text-[var(--store-surface-text)] ${isMono
+                            ? 'font-mono text-[11px] uppercase tracking-[0.14em] font-medium'
+                            : 'text-xs md:text-[13px] font-normal tracking-wide'
+                        }`}
+                >
+                    {currentPhrase}
+                </motion.span>
+            </AnimatePresence>
+        </div>
+    );
+});
+LivingSearchPlaceholder.displayName = 'LivingSearchPlaceholder';
+
+// ============================================================================
+// 🧠 MOTOR DE BÚSQUEDA FONÉTICO HISPANO + TOLERANCIA A ERRORES DE TECLEO O(N)
+// ============================================================================
+const stripAccents = (str: string): string =>
+    (str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+
+const toSpanishPhonetic = (raw: string): string => {
+    let s = stripAccents(raw);
+    s = s
+        .replace(/h/g, '')               // h muda: almoada -> almohada
+        .replace(/qu/g, 'k')             // qu -> k: makillaje -> maquillaje
+        .replace(/c([ei])/g, 's$1')      // ce/ci -> se/si: seramica -> ceramica
+        .replace(/c/g, 'k')              // ca/co/cu -> ka/ko/ku
+        .replace(/z/g, 's')              // z -> s: sapatos -> zapatos
+        .replace(/v/g, 'b')              // v -> b: bestido -> vestido
+        .replace(/ll/g, 'y')             // ll -> y: cabeyo -> cabello
+        .replace(/g([ei])/g, 'j$1')      // ge/gi -> je/ji
+        .replace(/n([bp])/g, 'm$1')      // nb/np -> mb/mp: conbo -> combo
+        .replace(/([a-z])\1+/g, '$1');   // colapsar letras dobles: rr -> r, ss -> s
+
+    // Unificar plurales simples al final de cada palabra (> 3 letras)
+    return s
+        .split(/\s+/)
+        .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
+        .join(' ');
+};
+
+// Distancia Damerau-Levenshtein acotada (incluye transposición de teclas adyacentes)
+const boundedEditDistance = (a: string, b: string, maxDist: number): number => {
+    const lenA = a.length;
+    const lenB = b.length;
+    if (Math.abs(lenA - lenB) > maxDist) return maxDist + 1;
+
+    const dp: number[][] = Array.from({ length: lenA + 1 }, () =>
+        new Array(lenB + 1).fill(0)
+    );
+    for (let i = 0; i <= lenA; i++) dp[i][0] = i;
+    for (let j = 0; j <= lenB; j++) dp[0][j] = j;
+
+    for (let i = 1; i <= lenA; i++) {
+        let rowMin = maxDist + 1;
+        for (let j = 1; j <= lenB; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            let val = Math.min(
+                dp[i - 1][j] + 1,
+                dp[i][j - 1] + 1,
+                dp[i - 1][j - 1] + cost
+            );
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                val = Math.min(val, dp[i - 2][j - 2] + 1);
+            }
+            dp[i][j] = val;
+            if (val < rowMin) rowMin = val;
+        }
+        if (rowMin > maxDist) return maxDist + 1;
+    }
+    return dp[lenA][lenB];
+};
+
+export function smartSearchProducts(products: any[], rawQuery: string): any[] {
+    if (!products || !Array.isArray(products)) return [];
+    const cleanQ = stripAccents(rawQuery);
+    if (!cleanQ) return products;
+
+    const queryTokens = cleanQ.split(/\s+/).filter(Boolean);
+    const phoneticTokens = queryTokens.map(toSpanishPhonetic);
+
+    const getStock = (item: any): number => {
+        if (Array.isArray(item.product_variants) && item.product_variants.length > 0) {
+            return item.product_variants.reduce((acc: number, v: any) => acc + (Number(v.stock) || 0), 0);
+        }
+        return Number(item.stock || 0);
+    };
+
+    const scored: { product: any; score: number; hasStock: boolean }[] = [];
+
+    for (const product of products) {
+        const rawTarget = `${product.name || ''} ${product.category || ''} ${product.description || ''}`;
+        const normTarget = stripAccents(rawTarget);
+        const phonTarget = toSpanishPhonetic(rawTarget);
+
+        const normWords = normTarget.split(/[^a-z0-9]+/).filter(Boolean);
+        const phonWords = phonTarget.split(/[^a-z0-9]+/).filter(Boolean);
+
+        let totalScore = 0;
+        let allTokensMatched = true;
+
+        for (let t = 0; t < queryTokens.length; t++) {
+            const qTok = queryTokens[t];
+            const pTok = phoneticTokens[t];
+            let tokenScore = 0;
+
+            // Nivel 1: Coincidencia exacta o de subcadena directa
+            if (normTarget.includes(qTok)) {
+                tokenScore = 100;
+            }
+            // Nivel 2: Coincidencia fonética hispana ("sapatos" -> "zapatos", "conbo" -> "combo")
+            else if (pTok.length >= 2 && phonTarget.includes(pTok)) {
+                tokenScore = 88;
+            }
+            // Nivel 3: Tolerancia a errores de escritura / letras omitidas o invertidas
+            else if (qTok.length >= 3) {
+                const maxAllowedDist = qTok.length >= 7 ? 2 : 1;
+
+                for (let w = 0; w < normWords.length; w++) {
+                    const nw = normWords[w];
+                    const pw = phonWords[w] || nw;
+
+                    // Comparación sobre prefijo si el usuario aún está escribiendo la palabra
+                    const nwSlice = nw.length > qTok.length + 1 ? nw.slice(0, qTok.length + 1) : nw;
+                    const pwSlice = pw.length > pTok.length + 1 ? pw.slice(0, pTok.length + 1) : pw;
+
+                    if (
+                        boundedEditDistance(qTok, nw, maxAllowedDist) <= maxAllowedDist ||
+                        boundedEditDistance(qTok, nwSlice, maxAllowedDist) <= maxAllowedDist ||
+                        boundedEditDistance(pTok, pw, maxAllowedDist) <= maxAllowedDist ||
+                        boundedEditDistance(pTok, pwSlice, maxAllowedDist) <= maxAllowedDist
+                    ) {
+                        tokenScore = 70;
+                        break;
+                    }
+                }
+            }
+
+            if (tokenScore === 0) {
+                allTokensMatched = false;
+                break;
+            }
+            totalScore += tokenScore;
+        }
+
+        if (allTokensMatched && totalScore > 0) {
+            const hasStock = getStock(product) > 0;
+            scored.push({
+                product,
+                score: totalScore + (hasStock ? 15 : 0),
+                hasStock
+            });
+        }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map((item) => item.product);
+}
+
+// 🚀 COMPONENTE AISLADO: BUSCADOR PREDICTIVO EDITORIAL (Con Fonética, Stock y Guía de Categorías si hay 0 resultados)
+const LiveSearchPopover = memo(({
+    search,
+    products,
+    activeRate,
+    isFocused,
+    setIsFocused,
+    setSearch,
+    categories = [],
+    categoryImages = {},
+    setSelectedCategory
+}: any) => {
+    const { previewResults, totalMatches, suggestedCategories, suggestedFeatured } = useMemo(() => {
+        if (!isFocused || !search.trim() || !products) {
+            return { previewResults: [], totalMatches: 0, suggestedCategories: [], suggestedFeatured: [] };
+        }
+
+        const matched = smartSearchProducts(products, search);
+
+        // Si no hay coincidencias, preparamos categorías con foto y destacados para guiar al usuario
+        let fallbackCats: { name: string; image: string | null; count: number }[] = [];
+        let fallbackProds: any[] = [];
+
+        if (matched.length === 0) {
+            const validCats = (categories || []).filter((c: string) => c && c !== 'Todos');
+            fallbackCats = validCats
+                .map((catName: string) => {
+                    const count = products.filter(
+                        (p: any) => p.category?.trim().toLowerCase() === catName.trim().toLowerCase()
+                    ).length;
+                    return {
+                        name: catName,
+                        image: categoryImages?.[catName] || null,
+                        count
+                    };
+                })
+                .filter((c: any) => c.count > 0)
+                .slice(0, 4);
+
+            fallbackProds = products
+                .filter((p: any) => p.is_featured || Number(p.stock || 0) > 0)
+                .slice(0, 2);
+        }
+
+        return {
+            previewResults: matched.slice(0, 5),
+            totalMatches: matched.length,
+            suggestedCategories: fallbackCats,
+            suggestedFeatured: fallbackProds
+        };
+    }, [isFocused, search, products, categories, categoryImages]);
 
     const handleProductSelect = (product: any) => {
         setSearch("");
@@ -176,55 +427,230 @@ const LiveSearchPopover = memo(({ search, products, isFocused, setIsFocused, set
         }, 60);
     };
 
+    const handleCategorySelect = (catName: string) => {
+        setSearch("");
+        setIsFocused(false);
+        if (setSelectedCategory) setSelectedCategory(catName);
+
+        if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+        }
+
+        const catalogAnchor = document.getElementById('catalog-grid-start');
+        if (catalogAnchor) {
+            const y = catalogAnchor.getBoundingClientRect().top + window.scrollY - 135;
+            window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+        }
+    };
+
+    const handleViewAllResults = () => {
+        setIsFocused(false);
+        if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+        }
+        const catalogAnchor = document.getElementById('catalog-grid-start');
+        if (catalogAnchor) {
+            const y = catalogAnchor.getBoundingClientRect().top + window.scrollY - 135;
+            window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+        }
+    };
+
     return (
         <AnimatePresence>
             {isFocused && search.trim().length > 0 && (
                 <motion.div
-                    initial={{ opacity: 0, y: 10 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 10 }}
-                    transition={{ duration: 0.2 }}
-                    className="absolute top-full left-0 right-0 mt-2 bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] shadow-2xl rounded-[var(--radius-card)] overflow-hidden z-[100] flex flex-col"
+                    exit={{ opacity: 0, y: 6 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute top-full left-0 right-0 mt-2 bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] shadow-[0_14px_36px_-10px_rgba(0,0,0,0.08)] rounded-[var(--radius-card)] overflow-hidden z-[100] flex flex-col"
                 >
-                    {searchResults.length > 0 ? (
-                        <div className="flex flex-col max-h-[300px] overflow-y-auto no-scrollbar py-2">
-                            {searchResults.map((product: any) => {
-                                const cashPrice = Number(product.usd_cash_price || 0);
-                                const penalty = Number(product.usd_penalty || 0);
-                                const listPrice = cashPrice + penalty;
+                    {previewResults.length > 0 ? (
+                        <>
+                            <div className="flex flex-col max-h-[310px] overflow-y-auto no-scrollbar divide-y divide-[var(--store-border)]/30">
+                                {previewResults.map((product: any) => {
+                                    const cashPrice = Number(product.usd_cash_price || 0);
+                                    const penalty = Number(product.usd_penalty || 0);
+                                    const listPrice = cashPrice + penalty;
+                                    const priceInBs = listPrice * Number(activeRate || 0);
 
-                                return (
-                                    <div
-                                        key={product.id}
-                                        onMouseDown={(e) => {
-                                            e.preventDefault();
-                                            handleProductSelect(product);
-                                        }}
-                                        className="flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--store-bg)] cursor-pointer transition-colors border-b border-[var(--store-border)]/30 last:border-0"
-                                    >
-                                        <div className="w-10 h-10 shrink-0 bg-[var(--store-bg)] rounded-md border border-[var(--store-border)]/50 relative overflow-hidden flex items-center justify-center">
-                                            {product.image_url ? (
-                                                <Image src={getOptimizedUrl(product.image_url)} alt={product.name} fill sizes="40px" className="object-cover" />
-                                            ) : (
-                                                <ShoppingBag size={14} className="text-[var(--store-surface-text)]" />
-                                            )}
+                                    const totalStock =
+                                        Array.isArray(product.product_variants) && product.product_variants.length > 0
+                                            ? product.product_variants.reduce((acc: number, v: any) => acc + (Number(v.stock) || 0), 0)
+                                            : Number(product.stock || 0);
+                                    const isOut = totalStock <= 0;
+
+                                    return (
+                                        <div
+                                            key={product.id}
+                                            onMouseDown={(e) => {
+                                                e.preventDefault();
+                                                handleProductSelect(product);
+                                            }}
+                                            className="flex items-center gap-3.5 px-4 py-2.5 hover:bg-[var(--store-bg)] cursor-pointer transition-colors group/row"
+                                        >
+                                            <div className="w-10 h-10 shrink-0 bg-[var(--store-bg)] rounded-md border border-[var(--store-border)]/50 relative overflow-hidden flex items-center justify-center">
+                                                {product.image_url ? (
+                                                    <Image
+                                                        src={getOptimizedUrl(product.image_url)}
+                                                        alt={product.name}
+                                                        fill
+                                                        sizes="40px"
+                                                        className={`object-cover transition-transform duration-300 group-hover/row:scale-105 ${isOut ? 'opacity-50 grayscale' : ''}`}
+                                                    />
+                                                ) : (
+                                                    <ShoppingBag size={14} className="text-[var(--store-surface-text)]" />
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-col min-w-0 flex-1 text-left">
+                                                <span className="text-xs font-semibold text-[var(--store-text-main)] truncate">
+                                                    {product.name}
+                                                </span>
+                                                <div className="flex items-center gap-2 mt-0.5">
+                                                    <span className="text-[9px] font-mono font-medium text-[var(--store-surface-text)] uppercase tracking-widest truncate">
+                                                        {product.category}
+                                                    </span>
+                                                    {isOut && (
+                                                        <span className="text-[8px] font-mono uppercase tracking-wider text-[var(--store-surface-text)] opacity-75">
+                                                            · Agotado
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-col items-end shrink-0 text-right">
+                                                <span className="text-xs font-bold font-mono text-[var(--store-text-main)] tabular-nums leading-none">
+                                                    ${cashPrice.toFixed(2)}
+                                                </span>
+                                                {activeRate > 0 && (
+                                                    <span className="text-[9px] font-mono text-[var(--store-surface-text)] tabular-nums mt-1 leading-none">
+                                                        Bs. {Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(priceInBs)}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div className="flex flex-col min-w-0 flex-1">
-                                            <span className="text-[11px] font-bold text-[var(--store-text-main)] truncate">{product.name}</span>
-                                            <span className="text-[9px] font-medium text-[var(--store-surface-text)] uppercase tracking-wider truncate">{product.category}</span>
-                                        </div>
-                                        <div className="flex flex-col items-end shrink-0">
-                                            <span className="text-xs font-black text-[var(--store-text-main)]">${listPrice.toFixed(2)}</span>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            <button
+                                type="button"
+                                onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    handleViewAllResults();
+                                }}
+                                className="w-full px-4 py-2.5 bg-[var(--store-bg)]/60 hover:bg-[var(--store-bg)] border-t border-[var(--store-border)]/40 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[var(--store-text-main)] transition-colors cursor-pointer"
+                            >
+                                <span>Ver todos los resultados ({totalMatches})</span>
+                                <ArrowRight size={12} strokeWidth={1.75} />
+                            </button>
+                        </>
                     ) : (
-                        <div className="px-4 py-8 flex flex-col items-center justify-center text-center">
-                            <SearchX size={24} className="text-[var(--store-surface-text)] opacity-50 mb-2" />
-                            <span className="text-xs font-bold text-[var(--store-text-main)]">Sin resultados</span>
-                            <span className="text-[10px] text-[var(--store-surface-text)]">No hay coincidencias para &quot;{search}&quot;</span>
+                        /* 💎 ASISTENTE CONCIERGE DE RECUPERACIÓN (0 Callejones Sin Salida) */
+                        <div className="p-4 space-y-4 text-left max-h-[380px] overflow-y-auto no-scrollbar">
+                            <div className="space-y-1">
+                                <p className="text-xs font-semibold text-[var(--store-text-main)]">
+                                    No dimos con &ldquo;{search}&rdquo;, pero podemos guiarte
+                                </p>
+                                <p className="text-[11px] text-[var(--store-surface-text)] leading-relaxed">
+                                    Explora nuestras categorías principales o descubre las piezas más buscadas de la tienda:
+                                </p>
+                            </div>
+
+                            {/* Tarjetas de Categorías con Foto + Capa Oscura Semitransparente */}
+                            {suggestedCategories.length > 0 && (
+                                <div className="grid grid-cols-2 gap-2">
+                                    {suggestedCategories.map((cat) => (
+                                        <button
+                                            key={`popover-cat-${cat.name}`}
+                                            type="button"
+                                            onMouseDown={(e) => {
+                                                e.preventDefault();
+                                                handleCategorySelect(cat.name);
+                                            }}
+                                            className="group/cat relative h-16 rounded-lg overflow-hidden border border-[var(--store-border)]/40 flex flex-col justify-end p-2.5 text-left cursor-pointer active:scale-[0.98] transition-transform"
+                                            style={{ backgroundColor: 'var(--store-primary)' }}
+                                        >
+                                            {cat.image && (
+                                                <Image
+                                                    src={getOptimizedUrl(cat.image)}
+                                                    alt={cat.name}
+                                                    fill
+                                                    sizes="150px"
+                                                    className="object-cover transition-transform duration-500 group-hover/cat:scale-105"
+                                                />
+                                            )}
+                                            {/* Capa oscura semitransparente para contraste total del texto */}
+                                            <div className="absolute inset-0 bg-black/50 group-hover/cat:bg-black/40 transition-colors" />
+
+                                            <div className="relative z-10 min-w-0 w-full">
+                                                <span className="block text-xs font-bold text-white truncate leading-tight">
+                                                    {cat.name}
+                                                </span>
+                                                <span className="block text-[9px] font-mono text-white/80 uppercase tracking-wider mt-0.5">
+                                                    {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
+                                                </span>
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
+                            {/* Sugerencias rápidas de productos destacados */}
+                            {suggestedFeatured.length > 0 && (
+                                <div className="space-y-1.5 pt-1 border-t border-[var(--store-border)]/35">
+                                    <span className="text-[9px] font-mono uppercase tracking-widest text-[var(--store-surface-text)] block">
+                                        Recomendados para ti
+                                    </span>
+                                    <div className="divide-y divide-[var(--store-border)]/25">
+                                        {suggestedFeatured.map((prod: any) => {
+                                            const cashPrice = Number(prod.usd_cash_price || 0);
+                                            return (
+                                                <div
+                                                    key={`sug-${prod.id}`}
+                                                    onMouseDown={(e) => {
+                                                        e.preventDefault();
+                                                        handleProductSelect(prod);
+                                                    }}
+                                                    className="py-2 flex items-center justify-between gap-3 hover:opacity-80 cursor-pointer transition-opacity"
+                                                >
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <div className="w-8 h-8 rounded bg-[var(--store-bg)] border border-[var(--store-border)]/40 relative overflow-hidden shrink-0">
+                                                            {prod.image_url && (
+                                                                <Image
+                                                                    src={getOptimizedUrl(prod.image_url)}
+                                                                    alt={prod.name}
+                                                                    fill
+                                                                    sizes="32px"
+                                                                    className="object-cover"
+                                                                />
+                                                            )}
+                                                        </div>
+                                                        <span className="text-xs font-medium text-[var(--store-text-main)] truncate">
+                                                            {prod.name}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-xs font-mono font-bold text-[var(--store-text-main)] shrink-0">
+                                                        ${cashPrice.toFixed(2)}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            <button
+                                type="button"
+                                onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    handleCategorySelect('Todos');
+                                }}
+                                className="w-full py-2 rounded-lg bg-[var(--store-bg)] hover:opacity-85 border border-[var(--store-border)]/60 text-[11px] font-semibold text-[var(--store-text-main)] text-center transition-opacity cursor-pointer"
+                            >
+                                Explorar todo el catálogo
+                            </button>
                         </div>
                     )}
                 </motion.div>
@@ -607,26 +1033,54 @@ const LogoBlock = ({ centered = false }: { centered?: boolean }) => {
     );
 };
 
-const RateBlock = () => {
+const RateBlock = ({ onPrimaryBg = false }: { onPrimaryBg?: boolean }) => {
     const { props } = useStoreHeaderCtx();
     return (
         <div className="flex items-center gap-2">
             {props.store?.store_type === 'restaurant' && (
                 <StoreScheduleBadge storeHours={props.store.store_hours} storeType={props.store.store_type} />
             )}
-            <button onClick={() => props.setIsRateModalOpen(true)} className="group flex items-center gap-2 px-2.5 py-1.5 shrink-0 rounded-[var(--radius-btn)] active:scale-95 transition-all">
+            <button
+                type="button"
+                onClick={() => props.setIsRateModalOpen(true)}
+                className="group flex items-center gap-2 px-2.5 py-1.5 shrink-0 rounded-[var(--radius-btn)] active:scale-95 transition-all cursor-pointer [-webkit-tap-highlight-color:transparent]"
+            >
                 <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-[var(--store-primary-text)] group-hover:text-[var(--store-text-main)] transition-colors hidden sm:block">
+                    <span
+                        className={`text-[9px] font-black uppercase tracking-wider transition-colors hidden sm:block ${
+                            onPrimaryBg
+                                ? 'text-[var(--store-primary-text)]/85 group-hover:text-[var(--store-primary-text)]'
+                                : 'text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)]'
+                        }`}
+                    >
                         {props.isEur ? 'Tasa EUR' : 'Tasa BCV'}
                     </span>
-                    <span className="text-[9px] font-black uppercase tracking-wider text-[var(--store-primary-text)] group-hover:text-[var(--store-text-main)] transition-colors sm:hidden">
+                    <span
+                        className={`text-[9px] font-black uppercase tracking-wider transition-colors sm:hidden ${
+                            onPrimaryBg
+                                ? 'text-[var(--store-primary-text)]/85 group-hover:text-[var(--store-primary-text)]'
+                                : 'text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)]'
+                        }`}
+                    >
                         {props.isEur ? 'EUR' : 'BCV'}
                     </span>
                 </div>
-                <div className="h-3.5 w-[1px] bg-[var(--store-border)]/60"></div>
-                <div className="flex items-baseline pt-[1px] text-[var(--store-primary-text)] font-mono text-[13px] font-bold tracking-tight border-b border-[var(--store-text-main)]/30 group-hover:border-[var(--store-text-main)]/70 transition-colors pb-[1px] leading-none">
+                <div
+                    className={`h-3.5 w-[1px] ${
+                        onPrimaryBg ? 'bg-[var(--store-primary-text)]/35' : 'bg-[var(--store-border)]/70'
+                    }`}
+                />
+                <div
+                    className={`flex items-baseline pt-[1px] font-mono text-[13px] font-bold tracking-tight border-b transition-colors pb-[1px] leading-none ${
+                        onPrimaryBg
+                            ? 'text-[var(--store-primary-text)] border-[var(--store-primary-text)]/35 group-hover:border-[var(--store-primary-text)]/80'
+                            : 'text-[var(--store-text-main)] border-[var(--store-text-main)]/30 group-hover:border-[var(--store-text-main)]/75'
+                    }`}
+                >
                     <span className="mr-0.5 select-none font-sans text-xs opacity-80">Bs.</span>
-                    <span className="tabular-nums">{Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(props.activeRate)}</span>
+                    <span className="tabular-nums">
+                        {Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(props.activeRate)}
+                    </span>
                 </div>
             </button>
         </div>
@@ -1135,45 +1589,121 @@ function StoreHeader(props: StoreHeaderProps) {
         return map;
     }, [props.store?.category_images, props.categories, props.products]);
 
-    const renderSearchBlock = (isDense: boolean = false, customWidthClass?: string) => (
-        <div className={`relative flex-1 group min-w-0 ${customWidthClass ? customWidthClass : (isDense ? 'w-full' : 'w-full md:max-w-sm')}`}>
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] group-focus-within:text-[var(--store-primary)] transition-colors" size={16} strokeWidth={2} />
-            <input
-                type="text"
-                placeholder={agnosticSearchPlaceholder}
-                value={props.search}
-                onChange={(e) => {
-                    props.setSearch(e.target.value);
-                    if (!isSearchFocused) setIsSearchFocused(true);
-                }}
-                onFocus={() => setIsSearchFocused(true)}
-                onBlur={() => {
-                    setTimeout(() => setIsSearchFocused(false), 200);
-                }}
-                className="w-full bg-[var(--store-surface)] focus:bg-[var(--store-bg)] border-[length:var(--border-width-ui)] border-[var(--store-border)] shadow-[var(--shadow-ui)] pl-11 pr-4 py-2.5 text-sm font-medium text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)] outline-none focus:border-[var(--store-primary)] transition-all rounded-[var(--radius-search)]"
-            />
-            {props.search && (
-                <button
-                    onClick={() => {
-                        props.setSearch("");
-                        setIsSearchFocused(false);
-                    }}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] hover:text-[var(--store-primary)] transition-colors"
-                >
-                    <X size={16} />
-                </button>
-            )}
-            <LiveSearchPopover
-                search={props.search}
-                products={props.products}
-                activeRate={props.activeRate}
-                isFocused={isSearchFocused}
-                setIsFocused={setIsSearchFocused}
-                setSearch={props.setSearch}
-            />
-        </div>
-    );
+   const renderSearchBlock = (isDense: boolean = false, customWidthClass?: string) => {
+        const searchShape = liveTheme.shapes?.search_bar_shape || 'pill';
+        const isUnderlined =
+            searchShape === 'minimal_underlined' ||
+            (props.layoutStyle === 'brutalist' && searchShape !== 'pill' && searchShape !== 'rounded');
+        const isMonoSearch = props.layoutStyle === 'brutalist' || props.layoutStyle === 'dense_search';
 
+        return (
+            <div
+                className={`relative flex-1 group min-w-0 [-webkit-tap-highlight-color:transparent] ${
+                    customWidthClass ? customWidthClass : isDense ? 'w-full' : 'w-full md:max-w-sm'
+                }`}
+            >
+                <div
+                    style={
+                        isUnderlined
+                            ? {
+                                  borderBottomWidth: '1.5px',
+                                  borderBottomStyle: 'solid',
+                                  borderBottomColor: 'color-mix(in srgb, var(--store-text-main) 26%, var(--store-border))'
+                              }
+                            : {
+                                  borderRadius: 'var(--radius-search)',
+                                  borderWidth:
+                                      liveTheme.shapes?.line_weight === 'none'
+                                          ? '1px'
+                                          : 'var(--border-width-ui)',
+                                  borderStyle: 'solid',
+                                  borderColor: isSearchFocused
+                                      ? 'var(--store-text-main)'
+                                      : 'color-mix(in srgb, var(--store-text-main) 22%, var(--store-border))'
+                              }
+                    }
+                    className={`relative w-full flex items-center transition-all duration-300 [-webkit-tap-highlight-color:transparent] ${
+                        isUnderlined
+                            ? 'bg-transparent h-10 md:h-11 after:content-[""] after:absolute after:bottom-[-1.5px] after:left-0 after:right-0 after:h-[1.5px] after:bg-[var(--store-text-main)] after:scale-x-0 focus-within:after:scale-x-100 after:origin-left after:transition-transform after:duration-500 after:ease-[cubic-bezier(0.16,1,0.3,1)]'
+                            : 'bg-[var(--store-surface)] h-11 md:h-11 shadow-[var(--shadow-ui)] overflow-hidden'
+                    }`}
+                >
+                    <Search
+                        size={15}
+                        strokeWidth={1.65}
+                        className={`shrink-0 transition-all duration-300 ${
+                            isUnderlined ? 'ml-1' : 'ml-4'
+                        } ${
+                            isSearchFocused
+                                ? 'text-[var(--store-text-main)] scale-105'
+                                : 'text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)]'
+                        }`}
+                    />
+
+                    <LivingSearchPlaceholder
+                        storeName={props.store?.name}
+                        categories={props.categories}
+                        isHidden={Boolean(props.search) || isSearchFocused}
+                        isMono={isMonoSearch}
+                    />
+
+                    <input
+                        type="text"
+                        aria-label={agnosticSearchPlaceholder}
+                        placeholder={isSearchFocused ? agnosticSearchPlaceholder : ''}
+                        value={props.search}
+                        onChange={(e) => {
+                            props.setSearch(e.target.value);
+                            if (!isSearchFocused) setIsSearchFocused(true);
+                        }}
+                        onFocus={() => setIsSearchFocused(true)}
+                        onBlur={() => {
+                            setTimeout(() => setIsSearchFocused(false), 200);
+                        }}
+                        style={{
+                            borderRadius: isUnderlined ? '0px' : 'var(--radius-search)',
+                            outline: 'none',
+                            boxShadow: 'none'
+                        }}
+                        className={`w-full h-full bg-transparent border-0 outline-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0 shadow-none appearance-none [-webkit-tap-highlight-color:transparent] text-[16px] md:text-[13px] text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/55 transition-colors ${
+                            isUnderlined ? 'pl-3 pr-8' : 'pl-3 pr-9'
+                        } ${
+                            isMonoSearch
+                                ? 'font-mono font-semibold uppercase tracking-[0.12em]'
+                                : 'font-normal tracking-wide'
+                        }`}
+                    />
+
+                    {props.search && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                props.setSearch('');
+                                setIsSearchFocused(false);
+                            }}
+                            className={`absolute top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors cursor-pointer [-webkit-tap-highlight-color:transparent] ${
+                                isUnderlined ? 'right-1' : 'right-3.5'
+                            }`}
+                        >
+                            <X size={15} strokeWidth={1.75} />
+                        </button>
+                    )}
+                </div>
+
+               <LiveSearchPopover
+                    search={props.search}
+                    products={props.products}
+                    activeRate={props.activeRate}
+                    isFocused={isSearchFocused}
+                    setIsFocused={setIsSearchFocused}
+                    setSearch={props.setSearch}
+                    categories={props.categories}
+                    categoryImages={categoryImages}
+                    setSelectedCategory={props.setSelectedCategory}
+                />
+            </div>
+        );
+    };
     const headerCtxValue: StoreHeaderInternalCtx = {
         props,
         liveTheme,
@@ -1318,7 +1848,7 @@ function StoreHeader(props: StoreHeaderProps) {
                             </div>
                         </div>
 
-                        {/* Buscador Desplegable Agnóstico */}
+                        {/* Buscador Desplegable Editorial */}
                         <AnimatePresence>
                             {isMinimalSearchOpen && (
                                 <motion.div
@@ -1326,20 +1856,10 @@ function StoreHeader(props: StoreHeaderProps) {
                                     animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: "visible" } }}
                                     exit={{ height: 0, opacity: 0, overflow: "hidden" }}
                                     style={{ overflow: "hidden" }}
-                                    className="flex justify-center bg-[var(--store-bg)] border-t border-[var(--store-border)]/30"
+                                    className="flex justify-center bg-[var(--store-bg)] border-t border-[var(--store-border)]/30 px-4 md:px-8"
                                 >
-                                    <div className="w-full m-2 max-w-2xl relative my-6 px-1">
-                                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)]" size={18} strokeWidth={1} />
-                                        <input
-                                            type="text"
-                                            placeholder={agnosticSearchPlaceholder}
-                                            value={props.search}
-                                            onChange={(e) => props.setSearch(e.target.value)}
-                                            onFocus={() => setIsSearchFocused(true)}
-                                            onBlur={() => setIsSearchFocused(false)}
-                                            className="w-full bg-transparent border-0 border-b-[length:var(--border-width-ui)] border-[var(--store-border)] py-4 pl-12 pr-4 text-base font-medium text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)] outline-none focus:ring-0 focus:border-[var(--store-text-main)] transition-colors font-heading italic"
-                                        />
-                                        <LiveSearchPopover search={props.search} products={props.products} activeRate={props.activeRate} isFocused={isSearchFocused} setIsFocused={setIsSearchFocused} setSearch={props.setSearch} />
+                                    <div className="w-full max-w-2xl my-5">
+                                        {renderSearchBlock(true)}
                                     </div>
                                 </motion.div>
                             )}
@@ -1433,24 +1953,7 @@ function StoreHeader(props: StoreHeaderProps) {
                             </div>
 
                             <div className="hidden md:flex flex-1 max-w-md justify-center">
-                                <div className="relative w-full max-w-sm group">
-                                    <Search className="absolute left-0 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] group-focus-within:text-[var(--store-text-main)] transition-colors" size={14} strokeWidth={2} />
-                                    <input
-                                        type="text"
-                                        placeholder="BUSCAR EN EL CATÁLOGO..."
-                                        value={props.search}
-                                        onChange={(e) => props.setSearch(e.target.value)}
-                                        onFocus={() => setIsSearchFocused(true)}
-                                        onBlur={() => setIsSearchFocused(false)}
-                                        className="w-full bg-transparent border-b border-[var(--store-border)]/50 pl-7 pr-4 py-2 text-[11px] font-mono font-bold text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)] outline-none focus:border-[var(--store-text-main)] uppercase tracking-[0.2em] transition-colors"
-                                    />
-                                    <LiveSearchPopover search={props.search} products={props.products} activeRate={props.activeRate} isFocused={isSearchFocused} setIsFocused={setIsSearchFocused} setSearch={props.setSearch} />
-                                    {props.search && (
-                                        <button onClick={() => props.setSearch("")} className="absolute right-0 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors">
-                                            <X size={14} />
-                                        </button>
-                                    )}
-                                </div>
+                                {renderSearchBlock(false, 'w-full max-w-sm')}
                             </div>
 
                             <div className="flex items-center gap-4 shrink-0">
@@ -1460,19 +1963,7 @@ function StoreHeader(props: StoreHeaderProps) {
                         </div>
 
                         <div className="px-4 pb-4 flex flex-col gap-2 md:hidden">
-                            <div className="relative w-full group">
-                                <Search className="absolute left-0 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] group-focus-within:text-[var(--store-text-main)] transition-colors" size={14} strokeWidth={2} />
-                                <input
-                                    type="text"
-                                    placeholder="BUSCAR EN EL CATÁLOGO..."
-                                    value={props.search}
-                                    onChange={(e) => props.setSearch(e.target.value)}
-                                    onFocus={() => setIsSearchFocused(true)}
-                                    onBlur={() => setIsSearchFocused(false)}
-                                    className="w-full bg-transparent border-b border-[var(--store-border)]/50 pl-7 pr-4 py-2 text-[11px] font-mono font-bold text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)] outline-none focus:border-[var(--store-text-main)] uppercase tracking-[0.2em] transition-colors"
-                                />
-                                <LiveSearchPopover search={props.search} products={props.products} activeRate={props.activeRate} isFocused={isSearchFocused} setIsFocused={setIsSearchFocused} setSearch={props.setSearch} />
-                            </div>
+                            {renderSearchBlock(true)}
                         </div>
 
                         <div className="px-4 md:px-8 pb-3 pt-1">
@@ -1519,7 +2010,7 @@ function StoreHeader(props: StoreHeaderProps) {
                                 <StoreScheduleBadge storeHours={props.store.store_hours} storeType={props.store.store_type} />
                             ) : (
                                 <div className="flex items-center gap-1.5 min-w-0 flex-1 text-[10px] font-bold text-[var(--store-text-main)]">
-                                   
+
                                     <ClassicTrustTicker
                                         announcements={realAnnouncements}
                                         centered={false}
@@ -1529,7 +2020,7 @@ function StoreHeader(props: StoreHeaderProps) {
                                 </div>
                             )}
                         </div>
-                        <RateBlock />
+                        <RateBlock onPrimaryBg />
                     </div>
 
                     <div className={`sticky top-0 z-40 bg-[var(--store-bg)]/95 backdrop-blur-xl border-b border-[var(--store-border)]/40 transition-transform duration-300 ${props.isStickyVisible ? 'translate-y-0' : '-translate-y-full'}`}>
@@ -1538,38 +2029,14 @@ function StoreHeader(props: StoreHeaderProps) {
                                 <LogoBlock />
 
                                 <div className="hidden md:flex flex-1 max-w-lg">
-                                    <div className="relative w-full">
-                                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)]" size={16} />
-                                        <input
-                                            type="text"
-                                            placeholder={agnosticSearchPlaceholder}
-                                            value={props.search}
-                                            onChange={(e) => props.setSearch(e.target.value)}
-                                            onFocus={() => setIsSearchFocused(true)}
-                                            onBlur={() => setIsSearchFocused(false)}
-                                            className="w-full bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] rounded-full pl-11 pr-4 py-2.5 text-xs font-medium text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)] outline-none focus:ring-2 focus:ring-[var(--store-primary)]/20 shadow-xs"
-                                        />
-                                        <LiveSearchPopover search={props.search} products={props.products} activeRate={props.activeRate} isFocused={isSearchFocused} setIsFocused={setIsSearchFocused} setSearch={props.setSearch} />
-                                    </div>
+                                    {renderSearchBlock(true)}
                                 </div>
 
                                 <IconsBlock />
                             </div>
 
                             <div className="block md:hidden w-full">
-                                <div className="relative w-full">
-                                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)]" size={15} />
-                                    <input
-                                        type="text"
-                                        placeholder={agnosticSearchPlaceholder}
-                                        value={props.search}
-                                        onChange={(e) => props.setSearch(e.target.value)}
-                                        onFocus={() => setIsSearchFocused(true)}
-                                        onBlur={() => setIsSearchFocused(false)}
-                                        className="w-full bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] rounded-full pl-11 pr-4 py-2.5 text-xs font-medium text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)] outline-none focus:ring-2 focus:ring-[var(--store-primary)]/20 shadow-xs"
-                                    />
-                                    <LiveSearchPopover search={props.search} products={props.products} activeRate={props.activeRate} isFocused={isSearchFocused} setIsFocused={setIsSearchFocused} setSearch={props.setSearch} />
-                                </div>
+                                {renderSearchBlock(true)}
                             </div>
 
                             <div className="pt-1">
@@ -1641,27 +2108,8 @@ function StoreHeader(props: StoreHeaderProps) {
                             </div>
 
                             <div className="w-full md:flex-1">
-                                <div className="relative w-full group">
-                                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] group-focus-within:text-[var(--store-primary)] transition-colors" size={16} strokeWidth={2.5} />
-                                    <input
-                                        type="text"
-                                        placeholder={agnosticSearchPlaceholder}
-                                        value={props.search}
-                                        onChange={(e) => props.setSearch(e.target.value)}
-                                        onFocus={() => setIsSearchFocused(true)}
-                                        onBlur={() => setIsSearchFocused(false)}
-                                        style={{ borderRadius: 'var(--radius-search)', borderWidth: 'var(--border-width-ui)' }}
-                                        className="w-full bg-[var(--store-bg)] focus:bg-[var(--store-surface)] border-[var(--store-border)] focus:border-[var(--store-primary)] pl-11 pr-4 py-3 text-sm font-semibold text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)] outline-none transition-all shadow-[var(--shadow-ui)]"
-                                    />
-                                    {props.search && (
-                                        <button onClick={() => props.setSearch("")} className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors">
-                                            <X size={16} strokeWidth={2.5} />
-                                        </button>
-                                    )}
-                                    <LiveSearchPopover search={props.search} products={props.products} activeRate={props.activeRate} isFocused={isSearchFocused} setIsFocused={setIsSearchFocused} setSearch={props.setSearch} />
-                                </div>
+                                {renderSearchBlock(true)}
                             </div>
-
                             <div className="hidden md:flex items-center gap-4 shrink-0">
                                 <IconsBlock />
                             </div>

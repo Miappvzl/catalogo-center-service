@@ -28,7 +28,7 @@ const CustomerAuth = dynamic(() => import('@/components/passport/CustomerAuth'),
 import { getTenantHref } from '@/utils/navigation' // 🚀 IMPORTACIÓN INTEGRADA
 import BCVLogo from '@/components/icons/BCVLogo' // 🚀 Importación del logo modular
 import { useSearchParams, useRouter, usePathname } from 'next/navigation'
-import StoreHeader from './StoreHeader'
+import StoreHeader, { smartSearchProducts } from './StoreHeader'
 import PromotionBanner from './PromotionBanner'
 import CollectionCard from './CollectionCard'
 import PromotionShowroom from './PromotionShowroom'
@@ -852,12 +852,15 @@ export default function StoreInterface({ store: initialStore, products: initialP
       sourcePool = products.filter((p: any) => linkedProductIds.has(String(p.id)));
     }
 
-    const baseFiltered = sourcePool.filter((p: any) => {
-      const matchesSearch = p.name.toLowerCase().includes(debouncedSearch.toLowerCase());
+// Filtrado por categoría primero, y luego aplicación del motor fonético y difuso (ej. "sapatos" -> "zapatos")
+    const categoryFilteredPool = sourcePool.filter((p: any) => {
       const productCatClean = normalizeCategory(p.category);
-      const matchesCategory = selectedCategory === 'Todos' || productCatClean === selectedCategory;
-      return matchesSearch && matchesCategory;
+      return selectedCategory === 'Todos' || productCatClean === selectedCategory;
     });
+
+    const baseFiltered = debouncedSearch.trim()
+      ? smartSearchProducts(categoryFilteredPool, debouncedSearch)
+      : categoryFilteredPool;
 
     // C. Ordenamiento inteligente: Productos con stock siempre primero + Criterio del comprador
     const sortedStandard = [...baseFiltered].sort((a: any, b: any) => {
@@ -2049,36 +2052,127 @@ export default function StoreInterface({ store: initialStore, products: initialP
           )}
 
           {/* 🚀 ENRUTADOR DE ESTADO (VACÍO VS CATÁLOGO - 100% AGNÓSTICO) */}
-          {standardProducts.length === 0 ? (
-            <div className="w-full min-h-[40vh] flex flex-col items-center justify-center py-16 px-4 animate-in fade-in zoom-in-95 duration-500">
-              {activeTheme.layout?.card_style === 'brutalist' ? (
-                <div className="flex flex-col items-center text-center p-8 md:p-12 border-2 border-[var(--store-border)] shadow-[var(--shadow-ui)] bg-[var(--store-surface)] max-w-lg w-full mx-auto">
-                  <SearchX size={48} strokeWidth={1.5} className="mb-4 text-[var(--store-text-main)]" />
-                  <h3 className="font-mono font-black text-2xl uppercase mb-2 text-[var(--store-text-main)]">SIN RESULTADOS</h3>
-                  <p className="font-mono text-xs uppercase text-[var(--store-surface-text)] mb-8">NO ENCONTRAMOS COINCIDENCIAS PARA &quot;{debouncedSearch}&quot;</p>
-                  <button onClick={() => { setSearch(''); setDebouncedSearch(''); setSelectedCategory('Todos'); }} className="px-6 py-3 bg-[var(--store-primary)] text-[var(--store-primary-text)] font-mono font-black text-xs uppercase tracking-widest border border-[var(--store-primary)] hover:opacity-90 transition-all active:scale-95">
-                    VER TODO EL CATÁLOGO
+        {standardProducts.length === 0 ? (
+            <div className="w-full py-10 md:py-14 space-y-12 animate-in fade-in duration-500">
+              {/* 1. Cabecera Empática y Guía de Retorno */}
+              <div className="max-w-xl mx-auto text-center space-y-4 px-4">
+                <h3
+                  className={`text-xl md:text-2xl text-[var(--store-text-main)] tracking-tight ${
+                    activeTheme.layout?.card_style === 'editorial'
+                      ? 'font-heading font-normal text-2xl md:text-3xl'
+                      : activeTheme.layout?.card_style === 'brutalist' || activeTheme.layout?.card_style === 'dense_hardware'
+                        ? 'font-mono font-bold uppercase'
+                        : 'font-semibold'
+                  }`}
+                >
+                  {debouncedSearch.trim()
+                    ? `No encontramos coincidencias exactas para “${debouncedSearch}”`
+                    : 'No hay artículos disponibles en esta selección'}
+                </h3>
+
+                <p className="text-xs md:text-sm text-[var(--store-surface-text)] leading-relaxed">
+                  No te preocupes, puedes explorar nuestras colecciones principales a continuación o recorrer nuestras recomendaciones destacadas del catálogo.
+                </p>
+
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setDebouncedSearch('');
+                      setSelectedCategory('Todos');
+                      setCurrentPage(1);
+                    }}
+                    className="px-7 py-3 rounded-[var(--radius-btn)] bg-[var(--store-primary)] text-[var(--store-primary-text)] text-xs font-semibold tracking-wide hover:opacity-90 transition-all active:scale-95 cursor-pointer"
+                  >
+                    Explorar todo el catálogo
                   </button>
                 </div>
-              ) : activeTheme.layout?.card_style === 'editorial' ? (
-                <div className="flex flex-col items-center text-center p-8 max-w-lg w-full mx-auto">
-                  <SearchX size={32} strokeWidth={1} className="mb-6 text-[var(--store-surface-text)] opacity-50" />
-                  <h3 className="font-heading text-2xl md:text-3xl mb-3 text-[var(--store-text-main)]">Sin resultados</h3>
-                  <p className="font-sans text-sm text-[var(--store-surface-text)] mb-8">No encontramos artículos que coincidan con tu búsqueda actual.</p>
-                  <button onClick={() => { setSearch(''); setDebouncedSearch(''); setSelectedCategory('Todos'); }} className="border-b border-[var(--store-text-main)] pb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--store-text-main)] hover:opacity-70 transition-opacity">
-                    Ver todo el catálogo
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center text-center p-8 md:p-12 bg-[var(--store-surface)] rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/50 shadow-[var(--shadow-ui)] max-w-lg w-full mx-auto">
-                  <div className="bg-[var(--store-bg)] p-4 rounded-full mb-5 border border-[var(--store-border)]/50 shadow-2xs">
-                    <SearchX size={28} strokeWidth={1.5} className="text-[var(--store-text-main)] opacity-70" />
+              </div>
+
+              {/* 2. Categorías Sugeridas con Imagen y Capa Oscura Semitransparente */}
+              {explorableCategories.length > 0 && (
+                <div className="space-y-4">
+                  <div className="text-center">
+                    <h4 className="text-xs md:text-sm font-semibold uppercase tracking-widest text-[var(--store-surface-text)]">
+                      Explora por categoría
+                    </h4>
                   </div>
-                  <h3 className="font-black text-xl text-[var(--store-text-main)] mb-2">No encontramos lo que buscas</h3>
-                  <p className="text-sm font-medium text-[var(--store-surface-text)] mb-8">Intenta con otros términos o explora todas las categorías disponibles.</p>
-                  <button onClick={() => { setSearch(''); setDebouncedSearch(''); setSelectedCategory('Todos'); }} className="bg-[var(--store-primary)] text-[var(--store-primary-text)] px-8 py-3.5 rounded-[var(--radius-btn)] font-bold text-sm shadow-[var(--shadow-ui)] active:scale-95 transition-transform border border-[var(--store-border)]">
-                    Ver todo el catálogo
-                  </button>
+
+                  <div className="flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory justify-start md:justify-center">
+                    {explorableCategories.slice(0, 5).map((cat: any) => (
+                      <button
+                        key={`recovery-cat-${cat.name}`}
+                        type="button"
+                        onClick={() => handleExploreCategory(cat.name)}
+                        className="group relative shrink-0 w-[170px] h-[185px] md:w-[215px] md:h-[230px] rounded-[var(--radius-card)] overflow-hidden snap-start flex flex-col justify-end p-4 text-left active:scale-95 transition-transform duration-300 border border-[var(--store-border)]/40 cursor-pointer"
+                        style={{ backgroundColor: 'var(--store-primary)' }}
+                      >
+                        {!cat.useSolidColor && cat.coverUrl && (
+                          <Image
+                            src={getOptimizedUrl(cat.coverUrl)}
+                            alt={cat.name}
+                            fill
+                            sizes="220px"
+                            className="object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+                          />
+                        )}
+                        {/* Capa oscura semitransparente para máximo contraste de la categoría */}
+                        <div className="absolute inset-0 bg-black/50 group-hover:bg-black/40 transition-colors duration-300" />
+
+                        <div className="relative z-10 w-full">
+                          <span className="block font-semibold tracking-tight text-white text-base md:text-lg leading-tight truncate">
+                            {cat.name}
+                          </span>
+                          <span className="text-[10px] font-mono text-white/85 uppercase tracking-wider mt-1 block">
+                            {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Selección de Productos Destacados / Recomendados para no dejar al usuario con las manos vacías */}
+              {products.length > 0 && (
+                <div className="pt-6 border-t border-[var(--store-border)]/35 space-y-5">
+                  <div className="flex items-baseline justify-between">
+                    <h4 className="text-base md:text-xl font-semibold tracking-tight text-[var(--store-text-main)]">
+                      Sugerencias destacadas del catálogo
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 md:gap-6">
+                    {products
+                      .filter((p: any) => p.is_featured || Number(p.stock || 0) > 0)
+                      .slice(0, 4)
+                      .map((product: any, idx: number) => {
+                        const pricing = getProductPricing(product);
+                        const variantStockSum =
+                          product.product_variants && product.product_variants.length > 0
+                            ? product.product_variants.reduce((acc: number, v: any) => acc + (Number(v.stock) || 0), 0)
+                            : null;
+                        const totalStock = variantStockSum !== null ? variantStockSum : (product.stock || 0);
+
+                        return (
+                          <ProductCard
+                            key={`recovery-prod-${product.id}`}
+                            product={product}
+                            pricing={pricing}
+                            onOpen={handleOpenProduct}
+                            isOutOfStock={totalStock <= 0}
+                            index={idx}
+                            isFavorite={favoriteIds.has(String(product.id))}
+                            isCriticalStock={totalStock > 0 && totalStock <= 3}
+                            showTaxIndicator={showTaxInCatalog}
+                            taxPercentage={taxPercentage}
+                            cardStyle={activeTheme.layout?.card_style || 'standard'}
+                            mediaConfig={activeTheme.layout?.card_media}
+                          />
+                        );
+                      })}
+                  </div>
                 </div>
               )}
             </div>
