@@ -54,6 +54,56 @@ function cn(...inputs: ClassValue[]) {
 }
 
 // =========================================
+// COMPONENTE: PRELOADER NAVIDEÑO AWWWARDS (COPO DENDRÍTICO -> Z REAL -> SVG PREZISO)
+// =========================================
+
+const HolidayGeometricPreloader = () => {
+  const [stage, setStage] = useState<'active' | 'reveal' | 'unmounted'>('active')
+
+useEffect(() => {
+    const revealTimer = setTimeout(() => setStage('reveal'), 2050)
+    const unmountTimer = setTimeout(() => setStage('unmounted'), 2550)
+
+    return () => {
+      clearTimeout(revealTimer)
+      clearTimeout(unmountTimer)
+    }
+  }, [])
+  if (stage === 'unmounted') return null
+
+  const isRevealing = stage === 'reveal'
+
+  return (
+    <div
+      onClick={() => setStage('reveal')}
+      aria-hidden="true"
+      className={`fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-2xl select-none overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] transform-gpu ${
+        isRevealing
+          ? 'opacity-0 scale-[1.03] pointer-events-none'
+          : 'opacity-100 scale-100 cursor-pointer'
+      }`}
+    >
+      {/* 1. Bóveda Arctic Light & Silver Frost (95% Platino y Blanco Brillante) */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 1) 0%, rgba(241, 245, 249, 0.85) 55%, rgba(226, 232, 240, 0.6) 100%)'
+        }}
+      />
+
+      {/* Haz de Luz Blanca Invernal en Diagonal (-32deg) */}
+      <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-80 h-[560px] bg-gradient-to-b from-white via-slate-50/80 to-transparent -rotate-[32deg] blur-3xl opacity-95 pointer-events-none transform-gpu" />
+
+      {/* 2. Escenario Central: Copo Dendrítico -> "Z" Real -> SVG Oficial de Preziso */}
+      <div className="relative z-10 w-full max-w-[300px] sm:max-w-[380px] md:max-w-[460px] flex items-center justify-center text-neutral-950">
+        <HeroAnimatedLogo />
+      </div>
+    </div>
+  )
+}
+
+// =========================================
 // COMPONENTE: SMART NAVBAR (CON ATMOSPHERIC TOP SCRIM)
 // =========================================
 
@@ -403,7 +453,7 @@ const NodeZeroHero = () => {
 
       <div className="max-w-7xl mx-auto px-6 w-full grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-8 items-center relative z-10">
 
-        {/* ========================================= */}
+     {/* ========================================= */}
         {/* COLUMNA IZQUIERDA: COPY EDITORIAL & CTAs */}
         {/* ========================================= */}
         <motion.div
@@ -412,33 +462,13 @@ const NodeZeroHero = () => {
           transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
           className="flex flex-col items-center lg:items-start text-center lg:text-left"
         >
-          {/* 💎 CÁPSULA EDITORIAL: PLATINO PROTAGONISTA + ACENTO AZUL GLACIAL DISCRETO */}
-          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-gradient-to-b from-slate-100/95 to-white/90 backdrop-blur-md border border-slate-200/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,1),0_2px_10px_rgba(2,132,199,0.05)] mb-6">
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              className="text-slate-800 shrink-0"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 2V22M3.34 7L20.66 17M3.34 17L20.66 7"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <circle cx="12" cy="12" r="2.2" fill="#0284C7" />
-            </svg>
-            <span className="text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-neutral-900">
-              Edición Diciembre
-            </span>
-            <span className="w-1 h-1 rounded-full bg-sky-500/70" />
-            <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-slate-500">
-              Temporada Alta
+          {/* Firma Editorial Suiza (Desnuda sobre el lienzo, cero cajas, cero bordes) */}
+          <div className="flex items-center gap-3 mb-6 select-none">
+            <span className="w-6 h-[1px] bg-neutral-900" />
+            <span className="text-[10px] font-mono font-medium uppercase tracking-[0.32em] text-neutral-500">
+              Preziso — Edición Diciembre
             </span>
           </div>
-
           <h1 className="text-4xl sm:text-5xl lg:text-7xl font-light tracking-tighter text-neutral-900 leading-[1.1] mb-6">
             Crea tu tienda online en Venezuela y vende por WhatsApp.
           </h1>
@@ -2172,6 +2202,8 @@ export default function DeepCaptureLanding({ liveRate }: LandingProps) {
       `}</style>
 
       {/* 🚀 3. PASAMOS EL DATO A LOS NODOS QUE LO NECESITAN */}
+      {/* 🚀 PRELOADER ARQUITECTÓNICO: METAMORFOSIS CRISTAL ÁRTICO -> ISOTIPO Z */}
+      <HolidayGeometricPreloader />
       <FloatingNavbar bcvRate={liveRate} />
 
       <NodeZeroHero />

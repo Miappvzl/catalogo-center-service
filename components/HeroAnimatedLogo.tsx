@@ -1,60 +1,194 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 
 export default function HeroAnimatedLogo({ className = "" }: { className?: string }) {
-  // Nueva curva de aceleración de elite: Golpe inicial brutal, frenado extremadamente elegante.
-  const precisionEase: [number, number, number, number] = [0.0, 0.85, 0.15, 1];
+  // Controlador de fase: primero brilla el copo ('snowflake') y a los 820ms se pliega en la "Z" ('morph')
+  const [isMorphing, setIsMorphing] = useState(false);
 
-  // (Copia aquí tus variantes originales: zTopVariant, zDiagVariant, zBottomVariant, letterVariant)
-  // ...
+  useEffect(() => {
+    const timer = setTimeout(() => setIsMorphing(true), 820);
+    return () => clearTimeout(timer);
+  }, []);
 
+  const precisionEase: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
+  // ============================================================================
+  // ACTO II (0.80s): ENSAMBLAJE DE LAS 3 PIEZAS REALES DE LA "Z" DE PREZISO
+  // ============================================================================
   const zTopVariant = {
-    hidden: { opacity: 0, x: -30, y: -20 },
+    hidden: { opacity: 0, x: -40, y: -26, scale: 0.85 },
     visible: { 
-      opacity: 1, x: 0, y: 0, 
-      transition: { duration: 1, ease: precisionEase } 
+      opacity: 1, x: 0, y: 0, scale: 1,
+      transition: { duration: 0.55, delay: 0.84, ease: precisionEase } 
     }
   };
 
-  // La diagonal central hace un "scale up" sutil para conectar ambas barras
+  // La diagonal central emerge exactamente cuando el copo se contrae en (1064, 545)
   const zDiagVariant = {
-    hidden: { opacity: 0, scale: 0.85 },
+    hidden: { opacity: 0, scale: 0.65 },
     visible: { 
       opacity: 1, scale: 1, 
-      transition: { duration: 1, ease: precisionEase } 
+      transition: { duration: 0.55, delay: 0.78, ease: precisionEase } 
     }
   };
 
-  // La barra inferior entra desde abajo a la derecha
   const zBottomVariant = {
-    hidden: { opacity: 0, x: 30, y: 20 },
+    hidden: { opacity: 0, x: 40, y: 26, scale: 0.85 },
     visible: { 
-      opacity: 1, x: 0, y: 0, 
-      transition: { duration: 1, ease: precisionEase } 
+      opacity: 1, x: 0, y: 0, scale: 1,
+      transition: { duration: 0.55, delay: 0.84, ease: precisionEase } 
     }
   };
 
-  // Onda expansiva para el resto de las letras
+  // ============================================================================
+  // ACTO III (1.12s+): ONDA EXPANSIVA DEL SVG REAL DE PREZISO (E-I -> R-S -> P-O)
+  // ============================================================================
   const letterVariant = (delayTime: number) => ({
-    hidden: { opacity: 0, scale: 0.95, filter: "blur(6px)" },
+    hidden: { opacity: 0, scale: 0.94 },
     visible: { 
       opacity: 1, 
       scale: 1, 
-      filter: "blur(0px)",
-      transition: { duration: 0.9, delay: delayTime, ease: precisionEase }
+      transition: { duration: 0.55, delay: delayTime + 0.72, ease: precisionEase }
     }
   });
 
+  const dendriteAngles = [0, 60, 120, 180, 240, 300];
+  const starRayAngles = [30, 90, 150, 210, 270, 330];
+
   return (
-    <motion.svg 
-      viewBox="0 0 2000 1090" 
-      // will-change delega la animación a la GPU para no bloquear el hilo principal de la landing
-      className={`w-full max-w-5xl px-6 will-change-transform ${className}`}
-      initial="hidden"
-      animate="visible"
-    >
-     {/* GRUPO IZQUIERDO: P - R - E */}
+    <div className={`relative w-full max-w-4xl px-6 flex items-center justify-center ${className}`}>
+      {/* ====================================================================
+          ACTO I (0.0s - 0.85s): COPO DE NIEVE DENDRÍTICO ESTELAR REAL
+          Centrado en HTML exactamente sobre la coordenada de la "Z" (53.2%)
+         ==================================================================== */}
+      <div className="absolute left-[53.2%] top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.65, rotate: -35 }}
+          animate={
+            isMorphing
+              ? { opacity: 0, scale: 0.12, rotate: 60 }
+              : { opacity: 1, scale: 1, rotate: 0 }
+          }
+          transition={{
+            duration: isMorphing ? 0.42 : 0.65,
+            ease: precisionEase
+          }}
+          className="w-36 h-36 sm:w-44 sm:h-44 md:w-52 md:h-52 flex items-center justify-center will-change-transform"
+        >
+          <svg viewBox="-135 -135 270 270" className="w-full h-full overflow-visible" fill="none">
+            <defs>
+              {/* Halo de Contraste Platino y Luz Blanca Pre-Horneado */}
+              <radialGradient id="pz-snow-contrast-halo" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#CBD5E1" stopOpacity="0.42" />
+                <stop offset="55%" stopColor="#E2E8F0" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              </radialGradient>
+
+              {/* Gradiente Bisel Platino Metálico (Da contraste nítido sobre fondos claros) */}
+              <linearGradient id="pz-metallic-platinum" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#1E293B" />
+                <stop offset="35%" stopColor="#475569" />
+                <stop offset="65%" stopColor="#94A3B8" />
+                <stop offset="100%" stopColor="#334155" />
+              </linearGradient>
+
+              {/* Faceta Interior Blanco Brillante & Plata */}
+              <linearGradient id="pz-diamond-white" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="65%" stopColor="#F8FAFC" />
+                <stop offset="100%" stopColor="#CBD5E1" />
+              </linearGradient>
+            </defs>
+
+            {/* Halo Estático de Contraste */}
+            <circle cx="0" cy="0" r="128" fill="url(#pz-snow-contrast-halo)" />
+
+            {/* 6 Rayos Estelares Intermedios (30°, 90°, 150°, 210°, 270°, 330°) */}
+            {starRayAngles.map((angle) => (
+              <g key={`ray-${angle}`} transform={`rotate(${angle})`}>
+                <path d="M 0 -22 L 0 -64" stroke="#64748B" strokeWidth="3.2" strokeLinecap="round" />
+                <path d="M 0 -22 L 0 -62" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
+                <polygon
+                  points="0,-54 5.5,-65 0,-76 -5.5,-65"
+                  fill="#FFFFFF"
+                  stroke="#475569"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </g>
+            ))}
+
+            {/* 6 Brazos Dendríticos Estelares Maestros (0°, 60°, 120°, 180°, 240°, 300°) */}
+            {dendriteAngles.map((angle) => (
+              <g key={`arm-${angle}`} transform={`rotate(${angle})`}>
+                {/* Columna Maestra: Bisel Platino Oscuro + Arista Central Blanco Brillante */}
+                <path d="M 0 -16 L 0 -114" stroke="url(#pz-metallic-platinum)" strokeWidth="5.2" strokeLinecap="round" />
+                <path d="M 0 -16 L 0 -112" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+
+                {/* Nivel 1: Placa Hexagonal Interna y Ramificaciones a 60° */}
+                <polygon
+                  points="0,-32 11,-41 8.5,-51 0,-44 -8.5,-51 -11,-41"
+                  fill="url(#pz-diamond-white)"
+                  stroke="#475569"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                <path d="M 0 -42 L -25 -56 M 0 -42 L 25 -56" stroke="url(#pz-metallic-platinum)" strokeWidth="3.8" strokeLinecap="round" />
+                <path d="M 0 -42 L -24 -55.5 M 0 -42 L 24 -55.5" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
+
+                {/* Nivel 2: Plumas Dendríticas Abiertas con Sub-Espigas Cristalinas */}
+                <path d="M 0 -66 L -38 -88 M 0 -66 L 38 -88" stroke="url(#pz-metallic-platinum)" strokeWidth="4.2" strokeLinecap="round" />
+                <path d="M 0 -66 L -37 -87.5 M 0 -66 L 37 -87.5" stroke="#FFFFFF" strokeWidth="1.7" strokeLinecap="round" />
+                <path d="M -20 -77.5 L -20 -90 M -20 -77.5 L -31 -74.5" stroke="#64748B" strokeWidth="2" strokeLinecap="round" />
+                <path d="M 20 -77.5 L 20 -90 M 20 -77.5 L 31 -74.5" stroke="#64748B" strokeWidth="2" strokeLinecap="round" />
+
+                {/* Nivel 3: Corona Superior y Punta Lanceolada de Diamante Blanco */}
+                <path d="M 0 -90 L -21 -102 M 0 -90 L 21 -102" stroke="url(#pz-metallic-platinum)" strokeWidth="3.4" strokeLinecap="round" />
+                <path d="M 0 -90 L -20 -101.5 M 0 -90 L 20 -101.5" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
+                <polygon
+                  points="0,-96 9,-111 0,-128 -9,-111"
+                  fill="#FFFFFF"
+                  stroke="#334155"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+                <circle cx="0" cy="-111" r="2.2" fill="#94A3B8" />
+              </g>
+            ))}
+
+            {/* Placa Central Hexagonal Doble (Platino Pulido & Blanco Brillante) */}
+            <polygon
+              points="0,-30 26,-15 26,15 0,30 -26,15 -26,-15"
+              fill="url(#pz-diamond-white)"
+              stroke="#334155"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points="0,-16 14,-8 14,8 0,16 -14,8 -14,-8"
+              fill="#FFFFFF"
+              stroke="#64748B"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+            <path d="M 0 -16 V 16 M -14 -8 L 14 8 M -14 8 L 14 -8" stroke="#94A3B8" strokeWidth="1.2" />
+            <circle cx="0" cy="0" r="3.8" fill="#FFFFFF" stroke="#334155" strokeWidth="1.5" />
+          </svg>
+        </motion.div>
+      </div>
+
+      {/* ====================================================================
+          ACTO II & III: SVG OFICIAL REAL DE PREZISO (Z REAL + P-R-E / I-S-O)
+         ==================================================================== */}
+      <motion.svg 
+        viewBox="100 220 1800 650" 
+        className="w-full h-auto will-change-transform overflow-visible relative z-10"
+        initial="hidden"
+        animate="visible"
+      >
+        {/* GRUPO IZQUIERDO: P - R - E */}
         
         {/* Letra P (Aparece de última en la onda expansiva izquierda) */}
         <motion.g variants={letterVariant(0.6)}>
@@ -103,7 +237,8 @@ export default function HeroAnimatedLogo({ className = "" }: { className?: strin
         {/* Letra O (Cierra la explosión por la derecha) */}
         <motion.g variants={letterVariant(0.6)}>
           <path d="M0 0 C3.47980858 0.0160978 6.95845875 0.00007263 10.43823242 -0.01904297 C21.82138994 -0.02997853 32.4269564 0.17412536 43.4206543 3.39111328 C44.17838135 3.58447266 44.9361084 3.77783203 45.71679688 3.97705078 C56.31957597 6.71957101 65.83868203 11.1781099 75.4206543 16.39111328 C76.48155273 16.95830078 77.54245117 17.52548828 78.63549805 18.10986328 C109.08183906 35.07339625 128.78562362 62.97507472 138.48706055 96.02392578 C140.5002502 103.78491778 141.5751206 111.35961764 141.6237793 119.38720703 C141.62947937 120.13841324 141.63517944 120.88961945 141.64105225 121.66358948 C141.65045077 123.24942645 141.6570156 124.83528249 141.66088867 126.42114258 C141.67050197 128.79106009 141.70153509 131.16007389 141.7331543 133.52978516 C141.82959601 147.17668774 140.22022402 160.1468645 135.2331543 172.95361328 C134.93272217 173.74388916 134.63229004 174.53416504 134.32275391 175.34838867 C129.65019802 187.29123475 123.41387263 199.31515496 115.4206543 209.39111328 C114.7606543 209.39111328 114.1006543 209.39111328 113.4206543 209.39111328 C113.0803418 210.19548828 113.0803418 210.19548828 112.7331543 211.01611328 C110.9649534 214.2157149 108.88395227 216.68148551 106.4206543 219.39111328 C105.7606543 219.39111328 105.1006543 219.39111328 104.4206543 219.39111328 C104.0906543 220.38111328 103.7606543 221.37111328 103.4206543 222.39111328 C102.7606543 222.39111328 102.1006543 222.39111328 101.4206543 222.39111328 C101.4206543 223.05111328 101.4206543 223.71111328 101.4206543 224.39111328 C99.51894242 226.04490724 97.62094685 227.57021178 95.6081543 229.07861328 C95.01429932 229.5270459 94.42044434 229.97547852 93.80859375 230.4375 C71.13062394 247.38000894 45.21355307 258.61028768 16.61206055 258.76220703 C15.52465073 258.7712355 14.43724091 258.78026398 13.31687927 258.78956604 C11.0286632 258.80397292 8.74040684 258.81293122 6.45214844 258.81665039 C3.02228904 258.82847832 -0.40572727 258.87770581 -3.83520508 258.92822266 C-21.55551475 259.05942203 -38.45155795 256.9386253 -54.7043457 249.45361328 C-55.86921509 248.93939819 -55.86921509 248.93939819 -57.05761719 248.41479492 C-72.26079465 241.60614627 -88.50119989 232.15914575 -99.5793457 219.39111328 C-99.5793457 218.73111328 -99.5793457 218.07111328 -99.5793457 217.39111328 C-100.2393457 217.39111328 -100.8993457 217.39111328 -101.5793457 217.39111328 C-111.67123704 206.92947592 -120.15047024 193.83014084 -125.5793457 180.39111328 C-126.0640332 179.30958984 -126.5487207 178.22806641 -127.0480957 177.11376953 C-139.85004448 147.18745021 -138.20355325 109.27906388 -126.3293457 79.45361328 C-116.22298239 56.39272972 -100.93929463 36.20843184 -79.5793457 22.39111328 C-78.78399414 21.87419922 -77.98864258 21.35728516 -77.16918945 20.82470703 C-67.48053058 14.79095687 -57.43994927 9.81172508 -46.6418457 6.14111328 C-45.96379883 5.90714844 -45.28575195 5.67318359 -44.5871582 5.43212891 C-42.26670099 4.67808834 -39.93628316 4.02237649 -37.5793457 3.39111328 C-36.59248779 3.11895996 -35.60562988 2.84680664 -34.58886719 2.56640625 C-23.12843159 -0.1722799 -11.72499721 -0.06452761 0 0 Z M-51.5793457 76.39111328 C-52.19293945 77.02017578 -52.8065332 77.64923828 -53.4387207 78.29736328 C-57.58369185 82.82691938 -60.59636047 88.05047116 -63.5793457 93.39111328 C-63.96219727 94.06142578 -64.34504883 94.73173828 -64.73950195 95.42236328 C-73.99567062 112.59730743 -73.55269182 135.10901282 -68.7668457 153.51611328 C-65.50383874 164.17526935 -59.75788136 172.94665329 -52.5793457 181.39111328 C-51.95801758 182.13232422 -51.33668945 182.87353516 -50.6965332 183.63720703 C-41.19735322 194.05741017 -28.12271579 200.13133937 -14.5793457 203.39111328 C-13.7543457 203.61412109 -12.9293457 203.83712891 -12.0793457 204.06689453 C6.19012791 208.48402055 26.22046521 204.53370546 42.4206543 195.39111328 C46.01424417 192.96624534 49.25227062 190.34533186 52.4206543 187.39111328 C53.7200293 186.18455078 53.7200293 186.18455078 55.0456543 184.95361328 C55.8294043 184.10798828 56.6131543 183.26236328 57.4206543 182.39111328 C58.02393555 181.78138672 58.6272168 181.17166016 59.2487793 180.54345703 C74.27077641 164.74742572 78.1951757 146.06755145 78.01245117 125.00048828 C77.41644384 104.98718931 69.4208952 87.54605342 55.29956055 73.24267578 C39.73235398 58.75768143 20.49883933 52.61740108 -0.5324707 53.08642578 C-20.78621796 54.02683385 -37.64114384 61.83927989 -51.5793457 76.39111328 Z " fill="currentColor" transform="translate(1714.579345703125,415.60888671875)"/>
-        </motion.g>
-    </motion.svg>
+     </motion.g>
+      </motion.svg>
+    </div>
   );
 }

@@ -145,20 +145,7 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
             </a>
           )}
 
-          {/* 💎 CÁPSULA INVERNAL: PLATINO PROTAGONISTA + NÚCLEO AZUL GLACIAL DISCRETO */}
-          <div
-            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-slate-100/95 to-white/90 border border-slate-200/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,1),0_1px_4px_rgba(2,132,199,0.05)] shrink-0 select-none"
-            title="Edición Diciembre · Temporada Alta"
-          >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" className="text-slate-700 shrink-0" aria-hidden="true">
-              <path d="M12 2V22M3.34 7L20.66 17M3.34 17L20.66 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="12" cy="12" r="2.3" fill="#0284C7" />
-            </svg>
-            <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-slate-700">
-              <span className="sm:hidden">DIC</span>
-              <span className="hidden sm:inline">Edición Diciembre</span>
-            </span>
-          </div>
+        
         </div>
 
         {/* ACCIONES DERECHA */}
