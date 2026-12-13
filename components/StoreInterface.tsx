@@ -200,7 +200,208 @@ const FlashCampaignBanner = memo(({ isBoutiqueMode, expQuery }: { isBoutiqueMode
 FlashCampaignBanner.displayName = 'FlashCampaignBanner';
 
 
+// 💎 PASILLO EDITORIAL DE CATEGORÍA EN CARRUSEL (Aislado a 120 FPS con Tarjeta Portal Final)
+const CategoryProductAisle = memo(({
+  categoryName,
+  items,
+  totalCount,
+  onExploreCategory,
+  onOpenProduct,
+  getProductPricing,
+  favoriteIds,
+  showTaxInCatalog,
+  taxPercentage,
+  cardStyle,
+  mediaConfig
+}: {
+  categoryName: string;
+  items: any[];
+  totalCount: number;
+  onExploreCategory: (name: string) => void;
+  onOpenProduct: (product: any) => void;
+  getProductPricing: (product: any) => any;
+  favoriteIds: Set<string>;
+  showTaxInCatalog: boolean;
+  taxPercentage: number;
+  cardStyle: string;
+  mediaConfig: any;
+}) => {
+  const railRef = useRef<HTMLDivElement>(null);
+  const [scrollState, setScrollState] = useState({ left: false, right: true });
 
+  const updateScrollState = useCallback(() => {
+    if (!railRef.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = railRef.current;
+    const canLeft = scrollLeft > 4;
+    const canRight = scrollLeft + clientWidth < scrollWidth - 4;
+    setScrollState(prev =>
+      prev.left === canLeft && prev.right === canRight
+        ? prev
+        : { left: canLeft, right: canRight }
+    );
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(updateScrollState, 200);
+    window.addEventListener('resize', updateScrollState, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', updateScrollState);
+    };
+  }, [items.length, updateScrollState]);
+
+  const handleScroll = (dir: 'left' | 'right') => {
+    if (!railRef.current) return;
+    const amount = Math.min(Math.max(railRef.current.clientWidth * 0.72, 260), 680);
+    railRef.current.scrollBy({
+      left: dir === 'left' ? -amount : amount,
+      behavior: 'smooth'
+    });
+  };
+
+  const remainingCount = Math.max(0, totalCount - items.length);
+
+  // Proporciones de tarjeta y espaciado según la arquitectura de la plantilla
+  const cardWidthClass =
+    cardStyle === 'editorial'
+      ? 'w-[220px] sm:w-[240px] md:w-[270px] lg:w-[285px]'
+      : cardStyle === 'dense_hardware'
+        ? 'w-[175px] sm:w-[195px] md:w-[215px] lg:w-[225px]'
+        : 'w-[190px] sm:w-[215px] md:w-[245px] lg:w-[260px]';
+
+  const trackGapClass =
+    cardStyle === 'editorial'
+      ? 'gap-4 md:gap-6'
+      : cardStyle === 'dense_hardware'
+        ? 'gap-2.5 md:gap-3.5'
+        : 'gap-3.5 md:gap-5';
+
+  const headingTypographyClass =
+    cardStyle === 'editorial'
+      ? 'font-heading text-2xl md:text-3xl font-normal tracking-tight'
+      : cardStyle === 'dense_hardware'
+        ? 'font-mono text-lg md:text-xl font-bold uppercase tracking-tight'
+        : cardStyle === 'brutalist'
+          ? 'text-xl md:text-2xl font-black uppercase tracking-tight'
+          : 'text-xl md:text-2xl font-semibold tracking-tight';
+
+  return (
+    <section
+      style={{ contentVisibility: 'auto', containIntrinsicSize: '0 420px' }}
+      className="pt-10 md:pt-14 border-t border-[var(--store-border)]/35 first:border-t-0"
+    >
+     {/* Cabecera Universal y Sobria: Título + Separador (Línea o Diamante CSS) + Ver todo */}
+      <div className="flex items-center justify-between gap-4 mb-5 md:mb-6">
+        <div className="flex items-center gap-3 md:gap-3.5 min-w-0">
+          <h3 className={`${headingTypographyClass} text-[var(--store-text-main)] truncate`}>
+            {categoryName}
+          </h3>
+
+          {cardStyle === 'brutalist' ? (
+            <span
+              aria-hidden="true"
+              className="w-1.5 h-1.5 bg-[var(--store-text-main)]/45 rotate-45 shrink-0 inline-block"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="h-3.5 md:h-4 w-px bg-[var(--store-border)]/80 shrink-0"
+            />
+          )}
+
+          <button
+            type="button"
+            onClick={() => onExploreCategory(categoryName)}
+            className="shrink-0 text-xs font-medium text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] border-b border-[var(--store-text-main)]/35 hover:border-[var(--store-text-main)] pb-0.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Ver todo
+          </button>
+        </div>
+
+        {/* Controles de desplazamiento en Desktop */}
+        <div className="hidden md:flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleScroll('left')}
+            disabled={!scrollState.left}
+            aria-label={`Anterior en ${categoryName}`}
+            className="w-8 h-8 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+          >
+            <ChevronLeft size={15} strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleScroll('right')}
+            disabled={!scrollState.right}
+            aria-label={`Siguiente en ${categoryName}`}
+            className="w-8 h-8 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+          >
+            <ChevronRight size={15} strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
+
+      {/* Carrusel Horizontal de Productos + Tarjeta Portal al Final */}
+      <div
+        ref={railRef}
+        onScroll={updateScrollState}
+        className={`flex ${trackGapClass} overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:-mx-8 md:px-8 snap-x snap-mandatory scroll-px-4 md:scroll-px-8 scroll-smooth items-stretch`}
+      >
+        {items.map((product: any, idx: number) => {
+          const pricing = getProductPricing(product);
+          const variantStockSum =
+            product.product_variants && product.product_variants.length > 0
+              ? product.product_variants.reduce((acc: number, v: any) => acc + (Number(v.stock) || 0), 0)
+              : null;
+          const totalStock = variantStockSum !== null ? variantStockSum : (product.stock || 0);
+          const isOutOfStock = totalStock <= 0;
+          const isCritical = totalStock > 0 && totalStock <= 3;
+
+          return (
+            <div key={`aisle-${categoryName}-${product.id}`} className={`${cardWidthClass} shrink-0 snap-start flex flex-col h-auto`}>
+              <ProductCard
+                product={product}
+                pricing={pricing}
+                onOpen={onOpenProduct}
+                isOutOfStock={isOutOfStock}
+                index={idx}
+                isFavorite={favoriteIds.has(String(product.id))}
+                isCriticalStock={isCritical}
+                showTaxIndicator={showTaxInCatalog}
+                taxPercentage={taxPercentage}
+                cardStyle={cardStyle as any}
+                mediaConfig={mediaConfig}
+              />
+            </div>
+          );
+        })}
+
+        {/* 💎 TARJETA PORTAL DE CIERRE (Posición final del scroll horizontal) */}
+        <button
+          type="button"
+          onClick={() => onExploreCategory(categoryName)}
+          className={`${cardWidthClass} shrink-0 snap-start group relative rounded-[var(--radius-card)] bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/70 hover:border-[var(--store-text-main)] shadow-[var(--shadow-ui)] p-6 flex flex-col items-center justify-center text-center gap-3.5 transition-all duration-300 active:scale-[0.98] cursor-pointer min-h-[260px]`}
+        >
+          <div className="w-11 h-11 rounded-full bg-[var(--store-bg)] border border-[var(--store-border)] flex items-center justify-center text-[var(--store-text-main)] group-hover:bg-[var(--store-primary)] group-hover:text-[var(--store-primary-text)] group-hover:border-[var(--store-primary)] transition-all duration-300">
+            <ArrowRight size={18} strokeWidth={1.75} className="transition-transform duration-300 group-hover:translate-x-0.5" />
+          </div>
+
+          <div className="space-y-1">
+            <span className="block text-sm md:text-base font-semibold text-[var(--store-text-main)] tracking-tight leading-snug">
+              Ver todo en {categoryName}
+            </span>
+            <span className="block text-xs text-[var(--store-surface-text)] font-normal">
+              {remainingCount > 0
+                ? `+${remainingCount} ${remainingCount === 1 ? 'artículo más' : 'artículos más'}`
+                : `${totalCount} artículos disponibles`}
+            </span>
+          </div>
+        </button>
+      </div>
+    </section>
+  );
+});
+CategoryProductAisle.displayName = 'CategoryProductAisle';
 
 // 🚀 INYECCIÓN: BANNER DE RECUPERACIÓN DE PRESUPUESTO (CORREGIDO)
 const QuoteRecoveryBanner = ({ currentSlug }: { currentSlug: string }) => {
@@ -1166,7 +1367,16 @@ export default function StoreInterface({ store: initialStore, products: initialP
   // ==========================================
   // 🚀 MOTOR MATEMÁTICO DE PAGINACIÓN INTELIGENTE
   // ==========================================
-  const itemsPerPage = isMobile ? 12 : 24;
+ // ==========================================
+  // 🚀 MOTOR MATEMÁTICO DE PAGINACIÓN INTELIGENTE (1 Fila Menos y Cierre Exacto sin Huecos)
+  // ==========================================
+  const itemsPerPage = isMobile
+    ? 10
+    : activeTheme.layout?.card_style === 'editorial'
+      ? 16
+      : activeTheme.layout?.card_style === 'dense_hardware'
+        ? 18
+        : 20;
   const totalPages = Math.ceil(standardProducts.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
   const paginatedProducts = standardProducts.slice(startIndex, startIndex + itemsPerPage);
@@ -1194,35 +1404,101 @@ export default function StoreInterface({ store: initialStore, products: initialP
     return range;
   };
 
+// ==========================================
+  // 🚀 MOTOR DE 4 PASILLOS DE CATEGORÍAS EN CARRUSEL + DIRECTORIO SIN REDUNDANCIA (OPCIÓN A)
   // ==========================================
-  // 🚀 MOTOR DE EXPLORACIÓN DE CATEGORÍAS (CRO & Fallback Determinista)
-  // ==========================================
+  const showCategoryAisles =
+    selectedCategory === 'Todos' &&
+    debouncedSearch.trim() === '' &&
+    !selectedCollectionData &&
+    !selectedPromoData &&
+    !isBoutiqueMode;
+
+  const featuredCategoryAisles = useMemo(() => {
+    if (!showCategoryAisles) return [];
+
+    const getStock = (item: any): number => {
+      if (Array.isArray(item.product_variants) && item.product_variants.length > 0) {
+        return item.product_variants.reduce((acc: number, v: any) => acc + (Number(v.stock) || 0), 0);
+      }
+      return Number(item.stock || 0);
+    };
+
+    // IDs de los primeros 8 productos ya visibles arriba en la grilla principal para priorizar inventario fresco
+    const topGridVisibleIds = new Set(
+      paginatedProducts.slice(0, 8).map((p: any) => String(p.id))
+    );
+
+    const candidateCategories = categories.filter(c => c !== 'Todos');
+
+    const builtAisles = candidateCategories
+      .map((catName, orderIdx) => {
+        const catProducts = products.filter(p => normalizeCategory(p.category) === catName);
+        const inStockProducts = catProducts.filter(p => getStock(p) > 0);
+
+        // Umbral de calidad: mínimo 3 productos en la categoría y al menos 1 con stock disponible
+        if (catProducts.length < 3 || inStockProducts.length === 0) return null;
+
+        // Ordenamiento inteligente: 1) Con stock primero, 2) No repetidos en el tope de la grilla primero
+        const sortedForAisle = [...catProducts].sort((a: any, b: any) => {
+          const aInStock = getStock(a) > 0;
+          const bInStock = getStock(b) > 0;
+          if (aInStock !== bInStock) return aInStock ? -1 : 1;
+
+          const aInTopGrid = topGridVisibleIds.has(String(a.id));
+          const bInTopGrid = topGridVisibleIds.has(String(b.id));
+          if (aInTopGrid !== bInTopGrid) return aInTopGrid ? 1 : -1;
+
+          return (a.display_order || 0) - (b.display_order || 0);
+        });
+
+        return {
+          name: catName,
+          items: sortedForAisle.slice(0, 8),
+          totalCount: catProducts.length,
+          inStockCount: inStockProducts.length,
+          orderIdx
+        };
+      })
+      .filter(Boolean) as {
+        name: string;
+        items: any[];
+        totalCount: number;
+        inStockCount: number;
+        orderIdx: number;
+      }[];
+
+    // Si el comercio no tiene orden manual en categories_order, priorizamos las categorías con más stock
+    const hasCustomOrder = Array.isArray(store?.categories_order) && store.categories_order.length > 0;
+    if (!hasCustomOrder) {
+      builtAisles.sort((a, b) => b.inStockCount - a.inStockCount || a.orderIdx - b.orderIdx);
+    }
+
+    return builtAisles.slice(0, 4);
+  }, [showCategoryAisles, categories, products, paginatedProducts, store?.categories_order]);
+
+  // Directorio inferior ("Explora más categorías"): excluye las 4 categorías que ya tienen su propio pasillo arriba (R1: Opción A)
   const explorableCategories = useMemo(() => {
-    // 1. Tomamos todas las categorías excepto 'Todos' y la que el usuario ya está viendo
-    const availableCats = categories.filter(c => c !== 'Todos' && c !== selectedCategory);
+    const activeAisleNames = new Set(featuredCategoryAisles.map(a => a.name));
+    const availableCats = categories.filter(
+      c => c !== 'Todos' && c !== selectedCategory && !activeAisleNames.has(c)
+    );
 
     const computed = availableCats.map(catName => {
-      // 2. Buscamos todos los productos de esta categoría específica
       const catProducts = products.filter(p => normalizeCategory(p.category) === catName);
-
-      // 3. (CRO Killer) Si la categoría está vacía, no la mostramos para evitar el rebote
       if (catProducts.length === 0) return null;
 
       let coverUrl = null;
       let useSolidColor = false;
 
-      // Prioridad A: Imagen subida por el Admin (Tolerante a fallos si la columna no existe)
       if (store?.category_images && store.category_images[catName]) {
         coverUrl = store.category_images[catName];
       } else {
-        // Prioridad B: Fallback Determinista (Primer producto con foto válido)
         const sortedProducts = [...catProducts].sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
         const productWithImage = sortedProducts.find(p => p.image_url);
-
         if (productWithImage) {
           coverUrl = productWithImage.image_url;
         } else {
-          // Prioridad C: No hay fotos en toda la categoría. Usamos el color de la marca.
           useSolidColor = true;
         }
       }
@@ -1233,10 +1509,10 @@ export default function StoreInterface({ store: initialStore, products: initialP
         useSolidColor,
         count: catProducts.length
       };
-    }).filter(Boolean); // Limpiamos los nulls de categorías vacías
+    }).filter(Boolean);
 
     return computed;
-  }, [categories, selectedCategory, products, store?.category_images]);
+  }, [categories, selectedCategory, products, store?.category_images, featuredCategoryAisles]);
 
   // Manejador de transición ultra-rápida al elegir una nueva categoría (Limpia búsquedas activas)
   const handleExploreCategory = (catName: string) => {
@@ -1858,6 +2134,47 @@ export default function StoreInterface({ store: initialStore, products: initialP
                 <span className="hidden md:inline">Sig</span>
                 <ChevronRight size={16} strokeWidth={2.5} className="md:ml-1" />
               </button>
+            </div>
+          )}
+
+          {/* 💎 BOTÓN DE RETORNO AL CATÁLOGO GENERAL AL FINALIZAR UNA CATEGORÍA (Sin Íconos, Mobile & Desktop) */}
+          {selectedCategory !== 'Todos' && standardProducts.length > 0 && (
+            <div className="mt-10 md:mt-12 mb-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => handleExploreCategory('Todos')}
+                className={`w-full sm:w-auto min-w-[220px] px-8 py-3.5 rounded-[var(--radius-btn)] border-[length:var(--border-width-ui)] border-[var(--store-border)] bg-[var(--store-surface)] hover:bg-[var(--store-primary)] text-[var(--store-text-main)] hover:text-[var(--store-primary-text)] hover:border-[var(--store-primary)] shadow-[var(--shadow-ui)] transition-all duration-300 active:scale-[0.98] cursor-pointer text-center ${
+                  activeTheme.layout?.card_style === 'dense_hardware' || activeTheme.layout?.card_style === 'brutalist'
+                    ? 'font-mono text-xs font-bold uppercase tracking-widest'
+                    : activeTheme.layout?.card_style === 'editorial'
+                      ? 'text-[11px] font-semibold uppercase tracking-[0.2em]'
+                      : 'text-xs md:text-sm font-semibold tracking-wide'
+                }`}
+              >
+                Ver todo el catálogo
+              </button>
+            </div>
+          )}
+
+{/* 💎 PASILLOS EN CARRUSEL DE LAS 4 CATEGORÍAS DESTACADAS (Solo en vista general 'Todos') */}
+          {featuredCategoryAisles.length > 0 && (
+            <div className="mt-12 md:mt-16 space-y-10 md:space-y-14">
+              {featuredCategoryAisles.map((aisle) => (
+                <CategoryProductAisle
+                  key={`category-aisle-${aisle.name}`}
+                  categoryName={aisle.name}
+                  items={aisle.items}
+                  totalCount={aisle.totalCount}
+                  onExploreCategory={handleExploreCategory}
+                  onOpenProduct={handleOpenProduct}
+                  getProductPricing={getProductPricing}
+                  favoriteIds={favoriteIds}
+                  showTaxInCatalog={showTaxInCatalog}
+                  taxPercentage={taxPercentage}
+                  cardStyle={activeTheme.layout?.card_style || 'standard'}
+                  mediaConfig={activeTheme.layout?.card_media}
+                />
+              ))}
             </div>
           )}
 
