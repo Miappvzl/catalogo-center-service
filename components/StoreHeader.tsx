@@ -616,15 +616,15 @@ const RateBlock = () => {
             )}
             <button onClick={() => props.setIsRateModalOpen(true)} className="group flex items-center gap-2 px-2.5 py-1.5 shrink-0 rounded-[var(--radius-btn)] active:scale-95 transition-all">
                 <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] transition-colors hidden sm:block">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-[var(--store-primary-text)] group-hover:text-[var(--store-text-main)] transition-colors hidden sm:block">
                         {props.isEur ? 'Tasa EUR' : 'Tasa BCV'}
                     </span>
-                    <span className="text-[9px] font-black uppercase tracking-wider text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] transition-colors sm:hidden">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-[var(--store-primary-text)] group-hover:text-[var(--store-text-main)] transition-colors sm:hidden">
                         {props.isEur ? 'EUR' : 'BCV'}
                     </span>
                 </div>
                 <div className="h-3.5 w-[1px] bg-[var(--store-border)]/60"></div>
-                <div className="flex items-baseline pt-[1px] text-[var(--store-text-main)] font-mono text-[13px] font-bold tracking-tight border-b border-[var(--store-text-main)]/30 group-hover:border-[var(--store-text-main)]/70 transition-colors pb-[1px] leading-none">
+                <div className="flex items-baseline pt-[1px] text-[var(--store-primary-text)] font-mono text-[13px] font-bold tracking-tight border-b border-[var(--store-text-main)]/30 group-hover:border-[var(--store-text-main)]/70 transition-colors pb-[1px] leading-none">
                     <span className="mr-0.5 select-none font-sans text-xs opacity-80">Bs.</span>
                     <span className="tabular-nums">{Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(props.activeRate)}</span>
                 </div>
@@ -1513,18 +1513,18 @@ function StoreHeader(props: StoreHeaderProps) {
                         storeType={props.store.store_type}
                     />
 
-                    <div className="bg-[var(--store-bg)] px-4 md:px-8 py-2 flex items-center justify-between gap-3 border-b border-[var(--store-border)]/40 text-xs font-bold">
+                    <div className="bg-[var(--store-primary)] px-4 md:px-8 py-1 flex items-center justify-between gap-3 border-b border-[var(--store-border)]/40 text-xs font-bold">
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                             {props.store?.store_type === 'restaurant' ? (
                                 <StoreScheduleBadge storeHours={props.store.store_hours} storeType={props.store.store_type} />
                             ) : (
                                 <div className="flex items-center gap-1.5 min-w-0 flex-1 text-[10px] font-bold text-[var(--store-text-main)]">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--store-primary)] shrink-0" />
+                                   
                                     <ClassicTrustTicker
                                         announcements={realAnnouncements}
                                         centered={false}
                                         showIcon={false}
-                                        className="uppercase tracking-wider font-mono text-[9px] text-[var(--store-surface-text)]"
+                                        className="uppercase tracking-wider font-mono text-[9px] text-[var(--store-primary-text)]"
                                     />
                                 </div>
                             )}
