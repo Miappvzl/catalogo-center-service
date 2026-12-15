@@ -826,6 +826,18 @@ export default function StoreInterface({ store: initialStore, products: initialP
   const orderHistory = useCart(state => state.orderHistory)
   const addItem = useCart(state => state.addItem)
 
+  // 🛡️ AISLAMIENTO MULTI-INQUILINO DE LA BOLSA: Vincula el carrito estrictamente a esta tienda
+  useEffect(() => {
+    if (!initialStore?.id) return;
+    useCart.getState().setActiveStore(initialStore.id);
+    const unsubHydration = useCart.persist.onFinishHydration(() => {
+      useCart.getState().setActiveStore(initialStore.id);
+    });
+    return () => {
+      if (typeof unsubHydration === 'function') unsubHydration();
+    };
+  }, [initialStore?.id]);
+
   const [giftNotification, setGiftNotification] = useState<{
     show: boolean;
     type: 'success' | 'exhausted';
@@ -1090,20 +1102,15 @@ const checkExploreScrollStatus = useCallback(() => {
     return () => subscription.unsubscribe()
   }, [supabase])
 
-  // 🚀 OPTIMIZACIÓN: Onboarding Silencioso y Carga de Favoritos Blindado contra UUIDs nulos/"undefined"
+ // 🛡️ CARGA SEGURA DE FAVORITOS (Sin onboard_customer pasivo para evitar clientes fantasma $0.00)
   useEffect(() => {
-    // Si no hay sesión, o los UUIDs no son sintácticamente válidos, cancelamos la llamada a la BD
     if (!currentUser?.id || !store?.id || !isValidUUID(currentUser.id) || !isValidUUID(store.id)) {
       setFavoriteIds(new Set())
       return
     }
 
-    const initCustomerOnStore = async () => {
+    const loadCustomerFavorites = async () => {
       try {
-        // 1. Silent Onboarding Seguro
-        await supabase.rpc('onboard_customer', { p_store_id: store.id });
-
-        // 2. Cargar los favoritos locales del cliente de forma normal
         const { data } = await supabase
           .from('favorites')
           .select('product_id')
@@ -1114,11 +1121,11 @@ const checkExploreScrollStatus = useCallback(() => {
           setFavoriteIds(new Set(data.map((f: any) => String(f.product_id))))
         }
       } catch (err) {
-        console.error('Alerta silenciosa: Falló el onboarding de inquilino para el cliente:', err);
+        console.error('Error cargando favoritos de la tienda:', err);
       }
     }
 
-    initCustomerOnStore();
+    loadCustomerFavorites();
   }, [currentUser, store?.id, supabase])
 
   useEffect(() => {

@@ -167,7 +167,8 @@ export default function CustomersPage() {
     setLoading(true);
 
     try {
-      const [ordersRes, creditsRes, customersRes] = await Promise.all([
+      // 1. Traer estrictamente pedidos de ESTA tienda y créditos con saldo REAL (> $0.00)
+      const [ordersRes, creditsRes] = await Promise.all([
         supabase
           .from('orders')
           .select('id, order_number, customer_name, customer_phone, customer_dni, customer_id, total_usd, status, is_quote, converted_at, expires_at, created_at, source')
@@ -176,15 +177,30 @@ export default function CustomersPage() {
         supabase
           .from('store_credits')
           .select('id, customer_id, balance_usd, updated_at')
-          .eq('store_id', storeId),
-        supabase
-          .from('customers')
-          .select('id, full_name, phone, dni')
+          .eq('store_id', storeId)
+          .gt('balance_usd', 0)
       ]);
 
       const rawOrders = ordersRes.data || [];
       const rawCredits = creditsRes.data || [];
-      const rawCustomers = customersRes.data || [];
+
+      // 2. Recolectar únicamente los UUIDs de clientes que REALMENTE pertenecen a esta tienda
+      const relevantCustomerIds = Array.from(
+        new Set<string>([
+          ...rawOrders.map((o: any) => o.customer_id).filter(Boolean),
+          ...rawCredits.map((c: any) => c.customer_id).filter(Boolean)
+        ])
+      );
+
+      // 3. Consultar public.customers estrictamente acotado por .in('id', relevantCustomerIds)
+      let rawCustomers: any[] = [];
+      if (relevantCustomerIds.length > 0) {
+        const { data: scopedCustomers } = await supabase
+          .from('customers')
+          .select('id, full_name, phone, dni')
+          .in('id', relevantCustomerIds);
+        rawCustomers = scopedCustomers || [];
+      }
 
       const creditMap = new Map<string, number>();
       rawCredits.forEach((c: any) => {
@@ -271,11 +287,10 @@ export default function CustomersPage() {
       });
 
       rawCredits.forEach((cr: any) => {
-        if (!cr.customer_id) return;
+        if (!cr.customer_id || Number(cr.balance_usd || 0) <= 0) return;
         const regProfile = customerProfileMap.get(cr.customer_id);
         const cleanPhone = regProfile?.phone ? regProfile.phone.replace(/\D/g, '') : null;
         const key = cleanPhone && cleanPhone.length >= 7 ? `phone_${cleanPhone}` : `reg_${cr.customer_id}`;
-
         if (!customerMap.has(key)) {
           customerMap.set(key, {
             customer_key: key,
@@ -339,14 +354,24 @@ export default function CustomersPage() {
         `)
         .eq('store_id', storeId);
 
-      // 🚀 MOTOR DE BÚSQUEDA TRIDIMENSIONAL (Cero clientes omitidos)
-      const orConditions = [];
+      // 🛡️ MOTOR DE BÚSQUEDA DETERMINISTA (Solo por ID o teléfono; jamás mezcla homónimos con ilike)
+      const orConditions: string[] = [];
       if (regId) orConditions.push(`customer_id.eq.${regId}`);
-      if (cleanPhone && cleanPhone.length >= 7) orConditions.push(`customer_phone.ilike.%${cleanPhone.slice(-7)}%`);
-      if (customer.full_name && customer.full_name !== 'Cliente sin nombre') orConditions.push(`customer_name.ilike.%${customer.full_name}%`);
+      if (cleanPhone && cleanPhone.length >= 7) {
+        const phoneSuffix = cleanPhone.length >= 10 ? cleanPhone.slice(-10) : cleanPhone.slice(-7);
+        orConditions.push(`customer_phone.ilike.%${phoneSuffix}%`);
+      }
 
       if (orConditions.length > 0) {
         ordersQuery = ordersQuery.or(orConditions.join(','));
+      } else if (customer.full_name && customer.full_name !== 'Cliente sin nombre') {
+        // Fallback estricto por igualdad exacta solo si el cliente no tiene ID ni teléfono
+        ordersQuery = ordersQuery.eq('customer_name', customer.full_name);
+      } else {
+        setCustomerPurchases([]);
+        setCustomerQuotes([]);
+        setLoadingDetail(false);
+        return;
       }
       const [ordersRes, favsRes, creditRes] = await Promise.all([
         ordersQuery.order('created_at', { ascending: false }),

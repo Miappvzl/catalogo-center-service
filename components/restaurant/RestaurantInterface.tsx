@@ -95,7 +95,17 @@ export default function RestaurantInterface({
     const activeTheme = useMemo(() => normalizeThemeConfig(liveConfig), [liveConfig])
     const activeThemeVariables = useMemo(() => generateCssVariables(activeTheme), [activeTheme])
     const scheduleStatus = useMemo(() => evaluateStoreHours(store?.store_hours), [store?.store_hours])
-
+// 🛡️ AISLAMIENTO MULTI-INQUILINO DE LA BOLSA (FoodTech): Jamás mezcla platos de otras tiendas
+    useEffect(() => {
+        if (!store?.id) return
+        useCart.getState().setActiveStore(store.id)
+        const unsubHydration = useCart.persist.onFinishHydration(() => {
+            useCart.getState().setActiveStore(store.id)
+        })
+        return () => {
+            if (typeof unsubHydration === 'function') unsubHydration()
+        }
+    }, [store?.id])
 
 
 
@@ -328,16 +338,15 @@ export default function RestaurantInterface({
         return () => subscription.unsubscribe()
     }, [supabase])
 
-    // 2. Carga de favoritos reales desde la tabla 'favorites' de Supabase
+   // 🛡️ 2. Carga segura de favoritos (Sin onboard_customer pasivo en visitas de lectura)
     useEffect(() => {
         if (!currentUser?.id || !store?.id || !isValidUUID(currentUser.id) || !isValidUUID(store.id)) {
             setFavoriteIds(new Set())
             return
         }
 
-        const initCustomerOnStore = async () => {
+        const loadCustomerFavorites = async () => {
             try {
-                await supabase.rpc('onboard_customer', { p_store_id: store.id })
                 const { data } = await supabase
                     .from('favorites')
                     .select('product_id')
@@ -348,11 +357,11 @@ export default function RestaurantInterface({
                     setFavoriteIds(new Set(data.map((f: any) => String(f.product_id))))
                 }
             } catch (err) {
-                console.error('Alerta silenciosa: error sincronizando favoritos:', err)
+                console.error('Error sincronizando favoritos:', err)
             }
         }
 
-        initCustomerOnStore()
+        loadCustomerFavorites()
     }, [currentUser, store?.id, supabase])
 
     // 3. Candado de seguridad en favoritos: Si no hay usuario, abre el modal de registro
