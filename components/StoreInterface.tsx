@@ -200,11 +200,14 @@ const FlashCampaignBanner = memo(({ isBoutiqueMode, expQuery }: { isBoutiqueMode
 FlashCampaignBanner.displayName = 'FlashCampaignBanner';
 
 
-// 💎 PASILLO EDITORIAL DE CATEGORÍA EN CARRUSEL (Aislado a 120 FPS con Tarjeta Portal Final)
+// 💎 PASILLO EDITORIAL DE CATEGORÍA EN CARRUSEL (Enfoque A, Golden Peek, Hairline 1.5px GPU y Portal Visual)
 const CategoryProductAisle = memo(({
   categoryName,
   items,
   totalCount,
+  coverUrl,
+  portalPreviewImages,
+  showAnchorCard,
   onExploreCategory,
   onOpenProduct,
   getProductPricing,
@@ -217,6 +220,9 @@ const CategoryProductAisle = memo(({
   categoryName: string;
   items: any[];
   totalCount: number;
+  coverUrl: string | null;
+  portalPreviewImages: string[];
+  showAnchorCard: boolean;
   onExploreCategory: (name: string) => void;
   onOpenProduct: (product: any) => void;
   getProductPricing: (product: any) => any;
@@ -227,28 +233,43 @@ const CategoryProductAisle = memo(({
   mediaConfig: any;
 }) => {
   const railRef = useRef<HTMLDivElement>(null);
-  const [scrollState, setScrollState] = useState({ left: false, right: true });
+  const progressThumbRef = useRef<HTMLDivElement>(null);
+  const [scrollState, setScrollState] = useState({ left: false, right: true, hasOverflow: false });
 
-  const updateScrollState = useCallback(() => {
-    if (!railRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = railRef.current;
+  // Actualización en hilo GPU (0 re-renders durante el arrastre táctil)
+  const syncScrollMetrics = useCallback(() => {
+    const el = railRef.current;
+    if (!el) return;
+
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    const maxScroll = Math.max(0, scrollWidth - clientWidth);
+    const hasOverflow = maxScroll > 8;
     const canLeft = scrollLeft > 4;
-    const canRight = scrollLeft + clientWidth < scrollWidth - 4;
+    const canRight = scrollLeft < maxScroll - 4;
+
+    if (progressThumbRef.current && hasOverflow) {
+      const thumbPct = Math.max(22, Math.min(82, (clientWidth / scrollWidth) * 100));
+      const progress = maxScroll > 0 ? Math.min(1, Math.max(0, scrollLeft / maxScroll)) : 0;
+      const maxTranslatePct = ((100 - thumbPct) / thumbPct) * 100;
+      progressThumbRef.current.style.width = `${thumbPct.toFixed(2)}%`;
+      progressThumbRef.current.style.transform = `translate3d(${(progress * maxTranslatePct).toFixed(2)}%, 0, 0)`;
+    }
+
     setScrollState(prev =>
-      prev.left === canLeft && prev.right === canRight
+      prev.left === canLeft && prev.right === canRight && prev.hasOverflow === hasOverflow
         ? prev
-        : { left: canLeft, right: canRight }
+        : { left: canLeft, right: canRight, hasOverflow }
     );
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(updateScrollState, 200);
-    window.addEventListener('resize', updateScrollState, { passive: true });
+    const timer = setTimeout(syncScrollMetrics, 180);
+    window.addEventListener('resize', syncScrollMetrics, { passive: true });
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('resize', updateScrollState);
+      window.removeEventListener('resize', syncScrollMetrics);
     };
-  }, [items.length, updateScrollState]);
+  }, [items.length, syncScrollMetrics]);
 
   const handleScroll = (dir: 'left' | 'right') => {
     if (!railRef.current) return;
@@ -259,15 +280,21 @@ const CategoryProductAisle = memo(({
     });
   };
 
+  
   const remainingCount = Math.max(0, totalCount - items.length);
 
-  // Proporciones de tarjeta y espaciado según la arquitectura de la plantilla
+  // 🎯 REGLA DE LA LÍNEA DE HORIZONTE: Misma proporción exacta que las fotos de ProductCard
+  const mediaAspectClass =
+    mediaConfig?.ratio ||
+    (cardStyle === 'editorial' ? 'aspect-[4/5]' : 'aspect-square');
+
+  // Golden Peek Ratio en Mobile (siempre asoma 30-35% de la siguiente carta en pantallas 360px-430px)
   const cardWidthClass =
     cardStyle === 'editorial'
-      ? 'w-[220px] sm:w-[240px] md:w-[270px] lg:w-[285px]'
+      ? 'w-[58vw] max-w-[240px] sm:w-[240px] md:w-[270px] lg:w-[285px]'
       : cardStyle === 'dense_hardware'
-        ? 'w-[175px] sm:w-[195px] md:w-[215px] lg:w-[225px]'
-        : 'w-[190px] sm:w-[215px] md:w-[245px] lg:w-[260px]';
+        ? 'w-[47vw] max-w-[195px] sm:w-[195px] md:w-[215px] lg:w-[225px]'
+        : 'w-[52vw] max-w-[215px] sm:w-[220px] md:w-[245px] lg:w-[260px]';
 
   const trackGapClass =
     cardStyle === 'editorial'
@@ -287,10 +314,10 @@ const CategoryProductAisle = memo(({
 
   return (
     <section
-      style={{ contentVisibility: 'auto', containIntrinsicSize: '0 420px' }}
+      style={{ contentVisibility: 'auto', containIntrinsicSize: '0 440px' }}
       className="pt-10 md:pt-14 border-t border-[var(--store-border)]/35 first:border-t-0"
     >
-     {/* Cabecera Universal y Sobria: Título + Separador (Línea o Diamante CSS) + Ver todo */}
+      {/* Cabecera Universal y Sobria: Título + Separador (Línea o Diamante CSS) + Ver todo */}
       <div className="flex items-center justify-between gap-4 mb-5 md:mb-6">
         <div className="flex items-center gap-3 md:gap-3.5 min-w-0">
           <h3 className={`${headingTypographyClass} text-[var(--store-text-main)] truncate`}>
@@ -318,35 +345,78 @@ const CategoryProductAisle = memo(({
           </button>
         </div>
 
-        {/* Controles de desplazamiento en Desktop */}
-        <div className="hidden md:flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleScroll('left')}
-            disabled={!scrollState.left}
-            aria-label={`Anterior en ${categoryName}`}
-            className="w-8 h-8 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-          >
-            <ChevronLeft size={15} strokeWidth={1.75} />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScroll('right')}
-            disabled={!scrollState.right}
-            aria-label={`Siguiente en ${categoryName}`}
-            className="w-8 h-8 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-          >
-            <ChevronRight size={15} strokeWidth={1.75} />
-          </button>
-        </div>
+        {/* Controles de desplazamiento en Desktop (solo si existe desbordamiento horizontal) */}
+        {scrollState.hasOverflow && (
+          <div className="hidden md:flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleScroll('left')}
+              disabled={!scrollState.left}
+              aria-label={`Anterior en ${categoryName}`}
+              className="w-8 h-8 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+            >
+              <ChevronLeft size={15} strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleScroll('right')}
+              disabled={!scrollState.right}
+              aria-label={`Siguiente en ${categoryName}`}
+              className="w-8 h-8 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+            >
+              <ChevronRight size={15} strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Carrusel Horizontal de Productos + Tarjeta Portal al Final */}
+      {/* Carrusel Horizontal alineado en la parte superior (items-start) para una Línea de Horizonte exacta */}
       <div
         ref={railRef}
-        onScroll={updateScrollState}
-        className={`flex ${trackGapClass} overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:-mx-8 md:px-8 snap-x snap-mandatory scroll-px-4 md:scroll-px-8 scroll-smooth items-stretch`}
+        onScroll={syncScrollMetrics}
+        className={`flex ${trackGapClass} overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:-mx-8 md:px-8 snap-x snap-mandatory scroll-px-4 md:scroll-px-8 scroll-smooth items-start`}
       >
+        {/* 💎 ENFOQUE A (CON ESCUDO DE CALIDAD): Solo si hay portada dedicada en category_images, alineada a la Línea de Horizonte */}
+        {showAnchorCard && coverUrl && (
+          <button
+            type="button"
+            onClick={() => onExploreCategory(categoryName)}
+            className={`${cardWidthClass} shrink-0 snap-start group flex flex-col text-left active:scale-[0.985] transition-transform duration-300 cursor-pointer`}
+          >
+            {/* Banda Superior: Exactamente el mismo aspect ratio que las fotos de ProductCard */}
+            <div className={`relative w-full ${mediaAspectClass} rounded-[var(--radius-card)] overflow-hidden bg-[var(--store-surface)]`}>
+              <Image
+                src={getOptimizedUrl(coverUrl)}
+                alt={categoryName}
+                fill
+                sizes="(max-width: 768px) 240px, 300px"
+                loading="lazy"
+                className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+              />
+              <div
+                aria-hidden="true"
+                style={{
+                  background:
+                    'linear-gradient(to top, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.08) 45%, rgba(0,0,0,0) 100%)',
+                  boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.06)'
+                }}
+                className="absolute inset-0 pointer-events-none rounded-[var(--radius-card)]"
+              />
+            </div>
+
+            {/* Banda Inferior: Alineada horizontalmente con los títulos y precios de ProductCard (Sin repetir el nombre) */}
+            <div className="pt-3 md:pt-3.5 px-0.5 space-y-1">
+              <span className="block text-sm font-semibold text-[var(--store-text-main)] tracking-tight leading-snug group-hover:opacity-75 transition-opacity">
+                Explorar selección
+              </span>
+              <span className="block text-xs text-[var(--store-surface-text)] font-normal">
+                {totalCount} {totalCount === 1 ? 'artículo en esta categoría' : 'artículos en esta categoría'}
+              </span>
+            </div>
+          </button>
+        )}
+
+        {/* Productos del Pasillo */}
         {items.map((product: any, idx: number) => {
           const pricing = getProductPricing(product);
           const variantStockSum =
@@ -358,7 +428,7 @@ const CategoryProductAisle = memo(({
           const isCritical = totalStock > 0 && totalStock <= 3;
 
           return (
-            <div key={`aisle-${categoryName}-${product.id}`} className={`${cardWidthClass} shrink-0 snap-start flex flex-col h-auto`}>
+            <div key={`aisle-${categoryName}-${product.id}`} className={`${cardWidthClass} shrink-0 snap-start flex flex-col`}>
               <ProductCard
                 product={product}
                 pricing={pricing}
@@ -376,28 +446,82 @@ const CategoryProductAisle = memo(({
           );
         })}
 
-        {/* 💎 TARJETA PORTAL DE CIERRE (Posición final del scroll horizontal) */}
-        <button
-          type="button"
-          onClick={() => onExploreCategory(categoryName)}
-          className={`${cardWidthClass} shrink-0 snap-start group relative rounded-[var(--radius-card)] bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/70 hover:border-[var(--store-text-main)] shadow-[var(--shadow-ui)] p-6 flex flex-col items-center justify-center text-center gap-3.5 transition-all duration-300 active:scale-[0.98] cursor-pointer min-h-[260px]`}
-        >
-          <div className="w-11 h-11 rounded-full bg-[var(--store-bg)] border border-[var(--store-border)] flex items-center justify-center text-[var(--store-text-main)] group-hover:bg-[var(--store-primary)] group-hover:text-[var(--store-primary-text)] group-hover:border-[var(--store-primary)] transition-all duration-300">
-            <ArrowRight size={18} strokeWidth={1.75} className="transition-transform duration-300 group-hover:translate-x-0.5" />
-          </div>
+        {/* 💎 TARJETA PORTAL CONDICIONAL (Solo si remainingCount > 0 y alineada 1:1 con la Línea de Horizonte de ProductCard) */}
+        {remainingCount > 0 && (
+          <button
+            type="button"
+            onClick={() => onExploreCategory(categoryName)}
+            className={`${cardWidthClass} shrink-0 snap-start group flex flex-col text-left active:scale-[0.985] transition-transform duration-300 cursor-pointer`}
+          >
+            {/* Banda Superior: Caja visual del mismo aspect ratio exacto que las fotos de producto */}
+            <div className={`relative w-full ${mediaAspectClass} rounded-[var(--radius-card)] bg-[var(--store-surface)] border border-[var(--store-border)]/50 group-hover:border-[var(--store-text-main)]/40 overflow-hidden flex items-center justify-center transition-colors duration-300`}>
+              {portalPreviewImages.length > 0 ? (
+                <div className="relative h-24 w-40 flex items-center justify-center">
+                  {portalPreviewImages.slice(0, 3).map((imgSrc, pIdx, arr) => {
+                    const isSingle = arr.length === 1;
+                    const isTwo = arr.length === 2;
+                    const transformClass = isSingle
+                      ? 'z-20'
+                      : isTwo
+                        ? pIdx === 0
+                          ? '-translate-x-5 -rotate-6 group-hover:-translate-x-6 group-hover:-rotate-8 z-10'
+                          : 'translate-x-5 rotate-6 group-hover:translate-x-6 group-hover:rotate-8 z-20'
+                        : pIdx === 0
+                          ? '-translate-x-8 -rotate-8 scale-95 group-hover:-translate-x-10 group-hover:-rotate-12 z-10 opacity-85'
+                          : pIdx === 1
+                            ? 'z-30 group-hover:-translate-y-1'
+                            : 'translate-x-8 rotate-8 scale-95 group-hover:translate-x-10 group-hover:rotate-12 z-20 opacity-85';
 
-          <div className="space-y-1">
-            <span className="block text-sm md:text-base font-semibold text-[var(--store-text-main)] tracking-tight leading-snug">
-              Ver todo en {categoryName}
-            </span>
-            <span className="block text-xs text-[var(--store-surface-text)] font-normal">
-              {remainingCount > 0
-                ? `+${remainingCount} ${remainingCount === 1 ? 'artículo más' : 'artículos más'}`
-                : `${totalCount} artículos disponibles`}
-            </span>
-          </div>
-        </button>
+                    return (
+                      <div
+                        key={`portal-thumb-${pIdx}`}
+                        className={`absolute w-16 h-20 md:w-[72px] md:h-[88px] rounded-lg overflow-hidden bg-[var(--store-bg)] border border-[var(--store-border)]/60 shadow-xs transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${transformClass}`}
+                      >
+                        <Image
+                          src={getOptimizedUrl(imgSrc)}
+                          alt=""
+                          fill
+                          sizes="80px"
+                          loading="lazy"
+                          className="object-cover"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <ArrowRight size={20} strokeWidth={1.5} className="text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] transition-colors" />
+              )}
+            </div>
+
+            {/* Banda Inferior: Tipografía abierta sin marco exterior, alineada en la misma base que los títulos y precios */}
+            <div className="pt-3 md:pt-3.5 px-0.5 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-[var(--store-text-main)] tracking-tight leading-snug truncate">
+                  Ver todo en {categoryName}
+                </span>
+                <ArrowRight size={14} strokeWidth={1.75} className="text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] group-hover:translate-x-0.5 transition-all shrink-0" />
+              </div>
+              <span className="block text-xs text-[var(--store-surface-text)] font-normal">
+                +{remainingCount} {remainingCount === 1 ? 'artículo más' : 'artículos más'}
+              </span>
+            </div>
+          </button>
+        )}
       </div>
+
+      {/* 💎 BARRA DE PROGRESO ARQUITECTÓNICA HAIRLINE DE 1.5PX (Orientación espacial silenciosa en Mobile) */}
+      {scrollState.hasOverflow && (
+        <div className="mt-1.5 flex justify-center md:hidden" aria-hidden="true">
+          <div className="w-28 h-[1.5px] bg-[var(--store-border)]/45 rounded-full overflow-hidden relative">
+            <div
+              ref={progressThumbRef}
+              className="h-full bg-[var(--store-text-main)]/80 rounded-full will-change-transform"
+              style={{ width: '35%', transform: 'translate3d(0%, 0, 0)' }}
+            />
+          </div>
+        </div>
+      )}
     </section>
   );
 });
@@ -691,6 +815,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
   const isCarouselPausedRef = useRef(false)
   const featuredCarouselRef = useRef<HTMLDivElement>(null)
   const exploreCarouselRef = useRef<HTMLDivElement>(null)
+  const exploreProgressThumbRef = useRef<HTMLDivElement>(null)
   const [exploreScrollStatus, setExploreScrollStatus] = useState({ left: false, right: true, hasOverflow: false })
   const categoryScrollRef = useRef<HTMLDivElement>(null)
   const catalogTopRef = useRef<HTMLDivElement>(null)
@@ -752,19 +877,30 @@ export default function StoreInterface({ store: initialStore, products: initialP
     });
   }, []);
 
-  const checkExploreScrollStatus = useCallback(() => {
-    if (!exploreCarouselRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = exploreCarouselRef.current;
-    const hasOverflow = scrollWidth > clientWidth + 8;
+const checkExploreScrollStatus = useCallback(() => {
+    const el = exploreCarouselRef.current;
+    if (!el) return;
+
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    const maxScroll = Math.max(0, scrollWidth - clientWidth);
+    const hasOverflow = maxScroll > 8;
     const canScrollLeft = scrollLeft > 4;
-    const canScrollRight = scrollLeft + clientWidth < scrollWidth - 4;
+    const canScrollRight = scrollLeft < maxScroll - 4;
+
+    if (exploreProgressThumbRef.current && hasOverflow) {
+      const thumbPct = Math.max(24, Math.min(82, (clientWidth / scrollWidth) * 100));
+      const progress = maxScroll > 0 ? Math.min(1, Math.max(0, scrollLeft / maxScroll)) : 0;
+      const maxTranslatePct = ((100 - thumbPct) / thumbPct) * 100;
+      exploreProgressThumbRef.current.style.width = `${thumbPct.toFixed(2)}%`;
+      exploreProgressThumbRef.current.style.transform = `translate3d(${(progress * maxTranslatePct).toFixed(2)}%, 0, 0)`;
+    }
+
     setExploreScrollStatus(prev =>
       prev.left === canScrollLeft && prev.right === canScrollRight && prev.hasOverflow === hasOverflow
         ? prev
         : { left: canScrollLeft, right: canScrollRight, hasOverflow }
     );
   }, []);
-
   const scrollExploreCategories = useCallback((direction: 'left' | 'right') => {
     if (!exploreCarouselRef.current) return;
     const container = exploreCarouselRef.current;
@@ -1417,7 +1553,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
     !selectedPromoData &&
     !isBoutiqueMode;
 
-  const featuredCategoryAisles = useMemo(() => {
+ const featuredCategoryAisles = useMemo(() => {
     if (!showCategoryAisles) return [];
 
     const getStock = (item: any): number => {
@@ -1427,7 +1563,6 @@ export default function StoreInterface({ store: initialStore, products: initialP
       return Number(item.stock || 0);
     };
 
-    // IDs de los primeros 8 productos ya visibles arriba en la grilla principal para priorizar inventario fresco
     const topGridVisibleIds = new Set(
       paginatedProducts.slice(0, 8).map((p: any) => String(p.id))
     );
@@ -1439,10 +1574,8 @@ export default function StoreInterface({ store: initialStore, products: initialP
         const catProducts = products.filter(p => normalizeCategory(p.category) === catName);
         const inStockProducts = catProducts.filter(p => getStock(p) > 0);
 
-        // Umbral de calidad: mínimo 3 productos en la categoría y al menos 1 con stock disponible
         if (catProducts.length < 3 || inStockProducts.length === 0) return null;
 
-        // Ordenamiento inteligente: 1) Con stock primero, 2) No repetidos en el tope de la grilla primero
         const sortedForAisle = [...catProducts].sort((a: any, b: any) => {
           const aInStock = getStock(a) > 0;
           const bInStock = getStock(b) > 0;
@@ -1455,11 +1588,34 @@ export default function StoreInterface({ store: initialStore, products: initialP
           return (a.display_order || 0) - (b.display_order || 0);
         });
 
+        const visibleItems = sortedForAisle.slice(0, 8);
+
+      // Portada Editorial dedicada: solo se muestra si el comercio subió una portada en category_images
+        const coverUrl = store?.category_images?.[catName] || null;
+  
+
+        // Miniaturas para la Tarjeta Portal: prioriza productos aún NO mostrados (#9, #10, #11)
+        const unseenImages = sortedForAisle
+          .slice(8)
+          .map((p: any) => p.image_url)
+          .filter(Boolean)
+          .slice(0, 3);
+
+        const portalPreviewImages =
+          unseenImages.length > 0
+            ? unseenImages
+            : visibleItems
+                .slice(-3)
+                .map((p: any) => p.image_url)
+                .filter(Boolean);
+
         return {
           name: catName,
-          items: sortedForAisle.slice(0, 8),
+          items: visibleItems,
           totalCount: catProducts.length,
           inStockCount: inStockProducts.length,
+          coverUrl,
+          portalPreviewImages,
           orderIdx
         };
       })
@@ -1468,17 +1624,18 @@ export default function StoreInterface({ store: initialStore, products: initialP
         items: any[];
         totalCount: number;
         inStockCount: number;
+        coverUrl: string | null;
+        portalPreviewImages: string[];
         orderIdx: number;
       }[];
 
-    // Si el comercio no tiene orden manual en categories_order, priorizamos las categorías con más stock
     const hasCustomOrder = Array.isArray(store?.categories_order) && store.categories_order.length > 0;
     if (!hasCustomOrder) {
       builtAisles.sort((a, b) => b.inStockCount - a.inStockCount || a.orderIdx - b.orderIdx);
     }
 
     return builtAisles.slice(0, 4);
-  }, [showCategoryAisles, categories, products, paginatedProducts, store?.categories_order]);
+  }, [showCategoryAisles, categories, products, paginatedProducts, store?.categories_order, store?.category_images]);
 
   // Directorio inferior ("Explora más categorías"): excluye las 4 categorías que ya tienen su propio pasillo arriba (R1: Opción A)
   const explorableCategories = useMemo(() => {
@@ -2250,15 +2407,18 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           )}
 
-{/* 💎 PASILLOS EN CARRUSEL DE LAS 4 CATEGORÍAS DESTACADAS (Solo en vista general 'Todos') */}
+{/* 💎 PASILLOS EN CARRUSEL DE LAS 4 CATEGORÍAS DESTACADAS (Enfoque A: Alternancia Editorial) */}
           {featuredCategoryAisles.length > 0 && (
             <div className="mt-12 md:mt-16 space-y-10 md:space-y-14">
-              {featuredCategoryAisles.map((aisle) => (
+              {featuredCategoryAisles.map((aisle, aisleIdx) => (
                 <CategoryProductAisle
                   key={`category-aisle-${aisle.name}`}
                   categoryName={aisle.name}
                   items={aisle.items}
                   totalCount={aisle.totalCount}
+                  coverUrl={aisle.coverUrl}
+                  portalPreviewImages={aisle.portalPreviewImages}
+                  showAnchorCard={aisleIdx % 2 === 0 && Boolean(aisle.coverUrl)}
                   onExploreCategory={handleExploreCategory}
                   onOpenProduct={handleOpenProduct}
                   getProductPricing={getProductPricing}
@@ -2272,42 +2432,61 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           )}
 
-        {/* ========================================== */}
-          {/* 🚀 COMPONENTE: BOTTOM NAVIGATION GRID (Polimórfico, Escalado y con Flechas Minimalistas Inferiores) */}
+     {/* ========================================== */}
+          {/* 💎 COMPONENTE: BOTTOM NAVIGATION GRID (Centrado Dinámico, Scrim 3 Paradas, 4:5 y Controles Condicionales) */}
           {/* ========================================== */}
-        {explorableCategories.length > 0 && (
-            <div className="mt-8 md:mt-12 pt-8 border-t border-[var(--store-border)]/40 w-full animate-in fade-in duration-500">
+          {explorableCategories.length > 0 && (
+            <div className="mt-12 md:mt-16 pt-10 md:pt-12 border-t border-[var(--store-border)]/40 w-full animate-in fade-in duration-500">
 
               {activeTheme.layout?.card_style === 'dense_hardware' ? (
                 <>
-                  <div className="flex flex-col items-center justify-center text-center mb-5 md:mb-7 border-b border-[var(--store-border)] pb-3.5">
-                    <span className="text-[10px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-widest mb-1">
-                      Directorio del Catálogo
-                    </span>
-                    <h3 className="text-xl md:text-2xl font-black tracking-tight text-[var(--store-text-main)] uppercase">
+                  <div className="flex flex-col items-center justify-center text-center mb-6 md:mb-8 pb-3.5 border-b border-[var(--store-border)]/60">
+                    <h3 className="font-mono text-lg md:text-2xl font-bold tracking-tight text-[var(--store-text-main)] uppercase">
                       Explora más categorías
                     </h3>
                   </div>
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className="flex gap-3 md:gap-4 overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                    className={`flex gap-3 md:gap-4 overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
+                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                    }`}
                   >
                     {explorableCategories.map((cat: any) => (
                       <button
                         key={cat.name}
+                        type="button"
                         onClick={() => handleExploreCategory(cat.name)}
-                        className="group relative shrink-0 w-[185px] h-[195px] md:w-[235px] md:h-[245px] bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] hover:border-[var(--store-primary)] transition-all active:scale-[0.98] text-left shadow-[var(--shadow-ui)] rounded-[var(--radius-card)] overflow-hidden snap-start flex flex-col justify-end"
+                        className="group relative shrink-0 w-[48vw] max-w-[190px] sm:w-[190px] md:w-[224px] aspect-[4/5] bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] hover:border-[var(--store-text-main)] transition-all duration-300 active:scale-[0.985] text-left shadow-[var(--shadow-ui)] rounded-[var(--radius-card)] overflow-hidden snap-start flex flex-col justify-end cursor-pointer"
                       >
                         {cat.coverUrl && !cat.useSolidColor ? (
-                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="240px" className="object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy" />
+                          <Image
+                            src={getOptimizedUrl(cat.coverUrl)}
+                            alt={cat.name}
+                            fill
+                            sizes="(max-width: 768px) 200px, 240px"
+                            className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+                            loading="lazy"
+                          />
                         ) : (
                           <div className="absolute inset-0 bg-[var(--store-surface)]" />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
-                        <div className="relative z-10 p-3.5 md:p-4 w-full flex flex-col">
-                          <span className="font-mono font-bold text-xs md:text-sm text-white uppercase tracking-wide truncate">{cat.name}</span>
-                          <span className="font-mono text-[10px] text-white/75 mt-1">{cat.count} {cat.count === 1 ? 'ARTÍCULO' : 'ARTÍCULOS'}</span>
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            background:
+                              'linear-gradient(to top, rgba(0,0,0,0.74) 0%, rgba(0,0,0,0.24) 46%, rgba(0,0,0,0.03) 100%)',
+                            boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.07)'
+                          }}
+                          className="absolute inset-0 pointer-events-none"
+                        />
+                        <div className="relative z-10 p-4 w-full flex flex-col transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5">
+                          <span className="font-mono font-bold text-xs md:text-sm text-white uppercase tracking-wide truncate">
+                            {cat.name}
+                          </span>
+                          <span className="font-mono text-[10px] text-white/80 mt-1">
+                            {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
+                          </span>
                         </div>
                       </button>
                     ))}
@@ -2315,35 +2494,53 @@ export default function StoreInterface({ store: initialStore, products: initialP
                 </>
               ) : activeTheme.layout?.card_style === 'editorial' ? (
                 <>
+                  {/* MINIMAL LUXURY: Conserva su proporción 3:4 intacta con refinamiento óptico */}
                   <div className="flex flex-col items-center text-center mb-8 md:mb-10">
-                    <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-[0.25em] mb-2">
-                      Descubrir
-                    </span>
-                    <h3 className="text-2xl md:text-4xl font-black tracking-tight text-[var(--store-text-main)] font-heading">
+                    <h3 className="text-2xl md:text-4xl font-normal tracking-tight text-[var(--store-text-main)] font-heading">
                       Explora más categorías
                     </h3>
                   </div>
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className="flex gap-4 md:gap-6 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                    className={`flex gap-4 md:gap-6 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
+                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                    }`}
                   >
                     {explorableCategories.map((cat: any) => (
                       <button
                         key={cat.name}
+                        type="button"
                         onClick={() => handleExploreCategory(cat.name)}
-                        className="group relative shrink-0 w-[220px] md:w-[300px] aspect-[3/4] overflow-hidden snap-start flex flex-col justify-center items-center text-center active:scale-[0.98] transition-transform duration-700 rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/30 shadow-[var(--shadow-ui)]"
+                        className="group relative shrink-0 w-[220px] md:w-[300px] aspect-[3/4] overflow-hidden snap-start flex flex-col justify-center items-center text-center active:scale-[0.985] transition-transform duration-500 rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] border-[var(--store-border)]/30 shadow-[var(--shadow-ui)] cursor-pointer"
                       >
                         {cat.coverUrl && !cat.useSolidColor ? (
-                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="300px" className="object-cover transition-transform duration-1000 ease-out group-hover:scale-110" loading="lazy" />
+                          <Image
+                            src={getOptimizedUrl(cat.coverUrl)}
+                            alt={cat.name}
+                            fill
+                            sizes="300px"
+                            className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+                            loading="lazy"
+                          />
                         ) : (
                           <div className="absolute inset-0 bg-[var(--store-surface)]" />
                         )}
-                        <div className="absolute inset-0 bg-black/25 group-hover:bg-black/40 transition-colors duration-700" />
-                        <div className="relative z-10 p-6 w-full flex flex-col items-center">
-                          <span className="block font-heading font-black text-white text-2xl md:text-3xl tracking-wide mb-2 drop-shadow-md">{cat.name}</span>
-                          <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/90 border-b border-white/40 pb-1">
-                            Ver {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            background:
+                              'linear-gradient(to top, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0.22) 55%, rgba(0,0,0,0.12) 100%)',
+                            boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)'
+                          }}
+                          className="absolute inset-0 pointer-events-none transition-opacity duration-500 group-hover:opacity-90"
+                        />
+                        <div className="relative z-10 p-6 w-full flex flex-col items-center transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5">
+                          <span className="block font-heading font-normal text-white text-2xl md:text-3xl tracking-wide mb-2">
+                            {cat.name}
+                          </span>
+                          <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-white/90 border-b border-white/40 group-hover:border-white pb-1 transition-colors">
+                            {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
                           </span>
                         </div>
                       </button>
@@ -2352,10 +2549,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
                 </>
               ) : activeTheme.layout?.card_style === 'brutalist' ? (
                 <>
-                  <div className="flex flex-col items-center justify-center text-center mb-5 md:mb-7 border-b border-[var(--store-border)]/40 pb-3.5">
-                    <span className="text-[9px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-wider mb-1">
-                      // DIRECTORIO
-                    </span>
+                  <div className="flex flex-col items-center justify-center text-center mb-6 md:mb-8 pb-3.5 border-b border-[var(--store-border)]/45">
                     <h3 className="text-lg md:text-2xl font-black tracking-tight text-[var(--store-text-main)] uppercase">
                       Explora más categorías
                     </h3>
@@ -2363,31 +2557,45 @@ export default function StoreInterface({ store: initialStore, products: initialP
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className="flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                    className={`flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
+                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                    }`}
                   >
-                    {explorableCategories.map((cat: any, idx: number) => (
+                    {explorableCategories.map((cat: any) => (
                       <button
                         key={cat.name}
+                        type="button"
                         onClick={() => handleExploreCategory(cat.name)}
-                        className="group relative shrink-0 w-[185px] md:w-[240px] aspect-[4/5] rounded-[var(--radius-card)] border border-[var(--store-border)]/60 overflow-hidden snap-start flex flex-col justify-between p-4 text-left active:scale-[0.98] transition-all duration-300 bg-[var(--store-surface)] hover:border-[var(--store-text-main)] shadow-2xs"
+                        className="group relative shrink-0 w-[50vw] max-w-[190px] sm:w-[190px] md:w-[228px] aspect-[4/5] rounded-[var(--radius-card)] border border-[var(--store-border)]/65 hover:border-[var(--store-text-main)] overflow-hidden snap-start flex flex-col justify-end p-4 md:p-5 text-left active:scale-[0.985] transition-all duration-300 bg-[var(--store-surface)] cursor-pointer"
                       >
                         {!cat.useSolidColor && cat.coverUrl ? (
-                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="250px" className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" loading="lazy" />
+                          <Image
+                            src={getOptimizedUrl(cat.coverUrl)}
+                            alt={cat.name}
+                            fill
+                            sizes="(max-width: 768px) 200px, 240px"
+                            className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+                            loading="lazy"
+                          />
                         ) : (
                           <div className="absolute inset-0 bg-[var(--store-surface)]" />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent pointer-events-none" />
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            background:
+                              'linear-gradient(to top, rgba(0,0,0,0.74) 0%, rgba(0,0,0,0.22) 45%, rgba(0,0,0,0.03) 100%)',
+                            boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.10)'
+                          }}
+                          className="absolute inset-0 pointer-events-none"
+                        />
 
-                        <span className="relative z-10 text-[9px] font-mono font-bold text-white/70 uppercase tracking-widest">
-                          {(idx + 1).toString().padStart(2, '0')} //
-                        </span>
-
-                        <div className="relative z-10 w-full">
+                        <div className="relative z-10 w-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5">
                           <span className="block font-bold tracking-tight text-white text-base md:text-lg leading-tight uppercase truncate">
                             {cat.name}
                           </span>
-                          <span className="text-[10px] font-mono text-white/75 uppercase tracking-wider block mt-1">
-                            {cat.count} {cat.count === 1 ? 'Artículo' : 'Artículos'}
+                          <span className="text-[10px] font-mono text-white/80 uppercase tracking-wider block mt-1">
+                            {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
                           </span>
                         </div>
                       </button>
@@ -2404,27 +2612,57 @@ export default function StoreInterface({ store: initialStore, products: initialP
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className="flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 ml-1.5 md:ml-0 Smx-4 px-4 md:ml-0 md:px-0 snap-x snap-mandatory scroll-smooth"
+                    className={`flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
+                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                    }`}
                   >
                     {explorableCategories.map((cat: any) => (
                       <button
                         key={cat.name}
+                        type="button"
                         onClick={() => handleExploreCategory(cat.name)}
-                        className="group relative shrink-0 w-[180px] h-[195px] md:w-[235px] md:h-[250px] rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] shadow-[var(--shadow-ui)] overflow-hidden snap-start flex flex-col justify-end text-left active:scale-95 transition-transform duration-300 border border-[var(--store-border)]/30"
+                        className="group relative shrink-0 w-[50vw] max-w-[188px] sm:w-[188px] md:w-[224px] aspect-[4/5] rounded-[var(--radius-card)] border-[length:var(--border-width-ui)] shadow-[var(--shadow-ui)] overflow-hidden snap-start flex flex-col justify-end text-left active:scale-[0.985] transition-transform duration-300 border border-[var(--store-border)]/35 cursor-pointer"
                         style={{ backgroundColor: cat.useSolidColor ? 'var(--store-primary)' : 'var(--store-surface)' }}
                       >
                         {!cat.useSolidColor && cat.coverUrl && (
-                          <Image src={getOptimizedUrl(cat.coverUrl)} alt={cat.name} fill sizes="240px" className="object-cover transition-transform duration-700 ease-out group-hover:scale-110" loading="lazy" />
+                          <Image
+                            src={getOptimizedUrl(cat.coverUrl)}
+                            alt={cat.name}
+                            fill
+                            sizes="(max-width: 768px) 200px, 240px"
+                            className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+                            loading="lazy"
+                          />
                         )}
                         {!cat.useSolidColor && (
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent pointer-events-none" />
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              background:
+                                'linear-gradient(to top, rgba(0,0,0,0.70) 0%, rgba(0,0,0,0.22) 44%, rgba(0,0,0,0.03) 100%)',
+                              boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.06)'
+                            }}
+                            className="absolute inset-0 pointer-events-none rounded-[var(--radius-card)]"
+                          />
                         )}
-                        <div className="relative z-10 p-4 md:p-5 w-full">
-                          <span className={`block font-semibold tracking-tight leading-tight line-clamp-1 ${cat.useSolidColor ? 'text-[var(--store-primary-text)] text-lg md:text-xl' : 'text-white text-base md:text-xl'}`}>
+                        <div className="relative z-10 p-4 md:p-5 w-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5">
+                          <span
+                            className={`block font-semibold tracking-tight leading-tight line-clamp-1 ${
+                              cat.useSolidColor
+                                ? 'text-[var(--store-primary-text)] text-lg md:text-xl'
+                                : 'text-white text-base md:text-xl'
+                            }`}
+                          >
                             {cat.name}
                           </span>
-                          <span className={`text-[10px] md:text-[11px] font-bold uppercase tracking-widest mt-1.5 block opacity-90 ${cat.useSolidColor ? 'text-[var(--store-primary-text)]/80' : 'text-gray-300'}`}>
-                            {cat.count} {cat.count === 1 ? 'Artículo' : 'Artículos'}
+                          <span
+                            className={`text-[10px] md:text-[11px] font-medium uppercase tracking-widest mt-1.5 block opacity-90 ${
+                              cat.useSolidColor
+                                ? 'text-[var(--store-primary-text)]/80'
+                                : 'text-white/85'
+                            }`}
+                          >
+                            {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
                           </span>
                         </div>
                       </button>
@@ -2433,34 +2671,48 @@ export default function StoreInterface({ store: initialStore, products: initialP
                 </>
               )}
 
-              {/* 💎 FLECHAS MINIMALISTAS DE DESPLAZAMIENTO CENTRADAS DEBAJO DE LAS CARTAS */}
-              {explorableCategories.length > 1 && (
-                <div className="mt-2 flex items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => scrollExploreCategories('left')}
-                    disabled={!exploreScrollStatus.left}
-                    aria-label="Desplazar categorías a la izquierda"
-                    className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                  >
-                    <ChevronLeft size={15} strokeWidth={1.75} />
-                  </button>
+              {/* 💎 CONTROLES CONDICIONALES: Solo aparecen cuando existe desbordamiento horizontal real */}
+              {exploreScrollStatus.hasOverflow && (
+                <>
+                  {/* Desktop: Flechas Minimalistas Centradas */}
+                  <div className="mt-2 hidden md:flex items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => scrollExploreCategories('left')}
+                      disabled={!exploreScrollStatus.left}
+                      aria-label="Desplazar categorías a la izquierda"
+                      className="w-9 h-9 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                    >
+                      <ChevronLeft size={15} strokeWidth={1.75} />
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => scrollExploreCategories('right')}
-                    disabled={!exploreScrollStatus.right && exploreScrollStatus.left}
-                    aria-label="Desplazar categorías a la derecha"
-                    className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                  >
-                    <ChevronRight size={15} strokeWidth={1.75} />
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => scrollExploreCategories('right')}
+                      disabled={!exploreScrollStatus.right}
+                      aria-label="Desplazar categorías a la derecha"
+                      className="w-9 h-9 rounded-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center transition-all duration-200 hover:border-[var(--store-text-main)] active:scale-90 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                    >
+                      <ChevronRight size={15} strokeWidth={1.75} />
+                    </button>
+                  </div>
+
+                  {/* Mobile: Barra de Progreso Hairline de 1.5px sincronizada en GPU */}
+                  <div className="mt-1.5 flex justify-center md:hidden" aria-hidden="true">
+                    <div className="w-28 h-[1.5px] bg-[var(--store-border)]/45 rounded-full overflow-hidden relative">
+                      <div
+                        ref={exploreProgressThumbRef}
+                        className="h-full bg-[var(--store-text-main)]/80 rounded-full will-change-transform"
+                        style={{ width: '35%', transform: 'translate3d(0%, 0, 0)' }}
+                      />
+                    </div>
+                  </div>
+                </>
               )}
 
             </div>
           )}
-        </>
+          </>
 
         {/* 🚀 MODAL CLEAN LOOK DE AFILIADO */}
         <AnimatePresence>
