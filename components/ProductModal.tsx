@@ -1194,45 +1194,184 @@ Mi duda es la siguiente: `;
         );
     };
 
-    // 💎 5. COMPONENTE POLIMÓRFICO: PÍLDORA DE PRECIO EXACTO EN DIVISAS
-    const renderForeignCurrencyIncentive = (styleVariant: 'editorial' | 'brutalist' | 'modular_tech' | 'food_menu' | 'universal') => {
+
+    // 💎 5. COMPONENTE POLIMÓRFICO: INCENTIVO EN DIVISAS (Nivel Awwwards, Cero Barras Laterales IA)
+    const renderForeignCurrencyIncentive = (
+        styleVariant: 'editorial' | 'brutalist' | 'modular_tech' | 'food_menu' | 'dense_hardware' | 'universal'
+    ) => {
         if (!pricing.hasDiscount || pricing.exactSavings <= 0 || isCompletelyOutOfStock) return null;
 
-        const isSharp = styleVariant === 'brutalist';
-        const isMinimal = styleVariant === 'editorial';
+        const savingsPct =
+            pricing.listPrice > 0
+                ? Math.round((pricing.exactSavings / pricing.listPrice) * 100)
+                : 0;
 
-        return (
-            <div
-                className={`mt-3 inline-flex items-center flex-wrap gap-2 px-3 py-2 border transition-colors w-fit ${
-                    isSharp ? 'rounded-none font-mono' : isMinimal ? 'rounded-none' : 'rounded-[var(--radius-btn)]'
-                }`}
-                style={{
-                    backgroundColor: 'color-mix(in srgb, var(--store-incentive) 10%, var(--store-surface))',
-                    borderColor: 'color-mix(in srgb, var(--store-incentive) 30%, var(--store-border))',
-                    color: 'var(--store-incentive)'
-                }}
-            >
-                <div className="flex items-center gap-1.5">
-                    <Flame size={13} className="fill-current shrink-0" />
-                    <span className="text-[11px] font-bold tracking-wide">
-                        En divisas: <strong className="font-black tabular-nums">{formatUSD(pricing.cashPrice)}</strong>
-                    </span>
-                </div>
-                <span
-                    className={`text-[9px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 ${
-                        isSharp || isMinimal ? 'rounded-none' : 'rounded-full'
-                    }`}
+        // 1. EDITORIAL (Minimal Luxury): Desvanecido sin borde + rounded-l-sm
+        if (styleVariant === 'editorial') {
+            return (
+                <div
+                    className="mt-4 inline-flex items-center flex-wrap gap-x-3 gap-y-1 pl-3 pr-8 py-2 rounded-l-sm w-fit leading-none"
                     style={{
-                        backgroundColor: 'color-mix(in srgb, var(--store-incentive) 18%, transparent)',
+                        background:
+                            'linear-gradient(to right, color-mix(in srgb, var(--store-incentive) 18%, transparent) 0%, color-mix(in srgb, var(--store-incentive) 6%, transparent) 68%, transparent 100%)',
                         color: 'var(--store-incentive)'
                     }}
                 >
-                    Ahorras {formatUSD(pricing.exactSavings)}
-                </span>
+                    <div className="inline-flex items-center gap-1.5">
+                        <Flame size={12} className="fill-current shrink-0" />
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em]">
+                            Divisas:{' '}
+                            <strong className="text-xs font-bold tabular-nums tracking-wider">
+                                {formatUSD(pricing.cashPrice)}
+                            </strong>
+                        </span>
+                    </div>
+                    <span className="w-px h-3 bg-[var(--store-incentive)]/30 shrink-0" aria-hidden="true" />
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.16em] opacity-90 tabular-nums">
+                        Ahorras {formatUSD(pricing.exactSavings)}
+                    </span>
+                </div>
+            );
+        }
+
+        // 2. BRUTALIST (Streetwear Modern): Desvanecido puro sin borde ni barra lateral
+        if (styleVariant === 'brutalist') {
+            return (
+                <div
+                    className="mt-3.5 inline-flex items-center flex-wrap gap-x-3 gap-y-1 pl-3 pr-8 py-2 rounded-l-sm w-fit font-mono leading-none"
+                    style={{
+                        background:
+                            'linear-gradient(to right, color-mix(in srgb, var(--store-incentive) 20%, transparent) 0%, color-mix(in srgb, var(--store-incentive) 7%, transparent) 68%, transparent 100%)',
+                        color: 'var(--store-incentive)'
+                    }}
+                >
+                    <span className="text-[10px] font-medium uppercase tracking-[0.14em]">
+                        En divisas:{' '}
+                        <strong className="text-xs font-black tabular-nums">
+                            {formatUSD(pricing.cashPrice)}
+                        </strong>
+                    </span>
+                    <span className="w-px h-3 bg-[var(--store-incentive)]/35 shrink-0" aria-hidden="true" />
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] opacity-90 tabular-nums">
+                        Ahorras {formatUSD(pricing.exactSavings)}
+                    </span>
+                </div>
+            );
+        }
+
+        // 3. BEAUTY POP (food_menu): Desvanecido orgánico sin borde + rounded-l-full
+        if (styleVariant === 'food_menu') {
+            return (
+                <div
+                    className="mt-3.5 inline-flex items-center flex-wrap gap-x-2.5 gap-y-1 pl-3.5 pr-8 py-2 rounded-l-full w-fit leading-none"
+                    style={{
+                        background:
+                            'linear-gradient(to right, color-mix(in srgb, var(--store-incentive) 20%, transparent) 0%, color-mix(in srgb, var(--store-incentive) 7%, transparent) 68%, transparent 100%)',
+                        color: 'var(--store-incentive)'
+                    }}
+                >
+                    <div className="inline-flex items-center gap-1.5">
+                        <Flame size={13} className="fill-current shrink-0" />
+                        <span className="text-xs font-medium">
+                            En divisas:{' '}
+                            <strong className="font-bold tabular-nums">
+                                {formatUSD(pricing.cashPrice)}
+                            </strong>
+                        </span>
+                    </div>
+                    <span className="w-px h-3 bg-[var(--store-incentive)]/30 shrink-0" aria-hidden="true" />
+                    <span className="text-[11px] font-semibold opacity-90 tabular-nums">
+                        Ahorras {formatUSD(pricing.exactSavings)}
+                    </span>
+                </div>
+            );
+        }
+
+        // 4. MODULAR TECH (Apple / Linear): Tarjeta de Balance Financiero Limpia (Cero barras laterales)
+        if (styleVariant === 'modular_tech') {
+            return (
+                <div className="mt-4 w-full px-4 py-3 bg-[var(--store-surface)] border border-[var(--store-border)]/70 rounded-[var(--radius-card)] flex items-center justify-between gap-4">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                        <span className="text-[10px] font-medium text-[var(--store-surface-text)] tracking-wide leading-none">
+                            Precio en divisas
+                        </span>
+                        <span className="text-lg font-black font-mono text-[var(--store-text-main)] tabular-nums tracking-tight leading-none mt-1">
+                            {formatUSD(pricing.cashPrice)}
+                        </span>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-0.5 shrink-0 text-right">
+                        <span
+                            className="text-xs font-mono font-bold tabular-nums leading-none"
+                            style={{ color: 'var(--store-incentive)' }}
+                        >
+                            Ahorras {formatUSD(pricing.exactSavings)}
+                        </span>
+                        {savingsPct > 0 && (
+                            <span className="text-[10px] font-mono text-[var(--store-surface-text)] leading-none mt-1 tabular-nums">
+                                {savingsPct}% menos en efectivo / divisas
+                            </span>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        // 5. INDUSTRIAL PRO (Dieter Rams / Braun): Retícula Tabular 2-Celdas de 1px (Cero barras de acento)
+        if (styleVariant === 'dense_hardware') {
+            return (
+                <div className="mt-4 grid grid-cols-2 divide-x divide-[var(--store-border)] border border-[var(--store-border)] rounded-none bg-[var(--store-bg)] font-mono">
+                    <div className="px-3.5 py-2.5 flex flex-col justify-between gap-1">
+                        <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-[var(--store-surface-text)] leading-none">
+                            En divisas
+                        </span>
+                        <span
+                            className="text-base font-black tabular-nums tracking-tight leading-none"
+                            style={{ color: 'var(--store-incentive)' }}
+                        >
+                            {formatUSD(pricing.cashPrice)}
+                        </span>
+                    </div>
+
+                    <div className="px-3.5 py-2.5 bg-[var(--store-surface)]/50 flex flex-col justify-between gap-1">
+                        <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-[var(--store-surface-text)] leading-none">
+                            Ahorro directo
+                        </span>
+                        <div className="flex items-baseline gap-1.5 leading-none">
+                            <span className="text-base font-bold text-[var(--store-text-main)] tabular-nums tracking-tight">
+                                -{formatUSD(pricing.exactSavings)}
+                            </span>
+                          
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // 6. PREZISO UNIVERSAL (Classic): Franja Editorial Abierta con Hilos Horizontales (Cero cajas artificiales)
+        return (
+            <div className="mt-5 py-3 border-y border-[var(--store-border)]/65 flex items-center justify-between gap-4">
+                <div className="flex items-baseline gap-2 min-w-0">
+                    <span className="text-xs font-medium text-[var(--store-surface-text)] tracking-tight whitespace-nowrap">
+                        En divisas
+                    </span>
+                    <span className="text-lg font-black text-[var(--store-text-main)] tabular-nums tracking-tight leading-none">
+                        {formatUSD(pricing.cashPrice)}
+                    </span>
+                </div>
+
+                <div className="flex items-baseline gap-1.5 shrink-0 text-right">
+                    <span
+                        className="text-xs font-bold tabular-nums tracking-tight leading-none mr-4"
+                        style={{ color: 'var(--store-incentive)' }}
+                    >
+                        Ahorras {formatUSD(pricing.exactSavings)}
+                    </span>
+                   
+                </div>
             </div>
         );
     };
-
     // 💎 6. COMPONENTE POLIMÓRFICO: MÉTODOS DE PAGO CON LOGOS REALES (Sin Cajas de Botón)
     const renderRealPaymentPills = (isMono: boolean = false) => {
         if (activePaymentMethodsList.length === 0) return null;
@@ -1644,13 +1783,9 @@ Mi duda es la siguiente: `;
                                             <div>
                                                 <div className="flex items-center justify-between gap-2 mb-1.5">
                                                     <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--store-surface-text)] block">
-                                                        // {resolvedCategoryLabel}
+                                                        {resolvedCategoryLabel}
                                                     </span>
-                                                    {product?.sku && (
-                                                        <span className="text-[9px] font-mono text-[var(--store-surface-text)] uppercase tracking-widest">
-                                                            REF: {product.sku}
-                                                        </span>
-                                                    )}
+                                                  
                                                 </div>
 
                                                 <h2 className="text-xl md:text-2xl lg:text-3xl font-extrabold uppercase tracking-tight text-[var(--store-text-main)] font-sans leading-tight mb-2.5">
@@ -1792,14 +1927,14 @@ Mi duda es la siguiente: `;
                                                         {activeTheme.shapes.info_layout === 'expanded' ? (
                                                             <div>
                                                                 <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--store-text-main)] block mb-3">
-                                                                    // DESCRIPCIÓN
+                                                                    DESCRIPCIÓN
                                                                 </span>
                                                                 <p className="text-xs text-[var(--store-surface-text)] font-sans tracking-wide leading-relaxed whitespace-pre-line">{product.description}</p>
                                                             </div>
                                                         ) : (
                                                             <>
                                                                 <button onClick={() => setIsDescriptionOpen(!isDescriptionOpen)} className="w-full flex items-center justify-between text-[var(--store-text-main)] hover:opacity-70 transition-opacity py-2">
-                                                                    <span className="text-[11px] font-mono uppercase tracking-[0.2em]">// DESCRIPCIÓN</span>
+                                                                    <span className="text-[11px] font-mono uppercase tracking-[0.2em]">DESCRIPCIÓN</span>
                                                                     <span className="text-[11px] font-mono font-medium">{isDescriptionOpen ? '[ - ]' : '[ + ]'}</span>
                                                                 </button>
                                                                 <motion.div initial={false} animate={{ height: isDescriptionOpen ? "auto" : 0, opacity: isDescriptionOpen ? 1 : 0 }} className="overflow-hidden">
@@ -1815,14 +1950,14 @@ Mi duda es la siguiente: `;
                                                         {activeTheme.shapes.info_layout === 'expanded' ? (
                                                             <div>
                                                                 <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--store-text-main)] block mb-1">
-                                                                    // ENVÍO Y ENTREGA
+                                                                    ENVÍO Y ENTREGA
                                                                 </span>
                                                                 {renderUnifiedShippingContent(true)}
                                                             </div>
                                                         ) : (
                                                             <>
                                                                 <button onClick={() => setIsShippingOpen(!isShippingOpen)} className="w-full flex items-center justify-between text-[var(--store-text-main)] hover:opacity-70 transition-opacity py-2">
-                                                                    <span className="text-[11px] font-mono uppercase tracking-[0.2em]">// ENVÍO Y ENTREGA</span>
+                                                                    <span className="text-[11px] font-mono uppercase tracking-[0.2em]">ENVÍO Y ENTREGA</span>
                                                                     <span className="text-[11px] font-mono font-medium">{isShippingOpen ? '[ - ]' : '[ + ]'}</span>
                                                                 </button>
                                                                 <motion.div initial={false} animate={{ height: isShippingOpen ? "auto" : 0, opacity: isShippingOpen ? 1 : 0 }} className="overflow-hidden">
@@ -2443,7 +2578,7 @@ Mi duda es la siguiente: `;
                                                 onClick={handleInquiryWhatsApp}
                                                 className="w-full py-3 px-4 rounded-xl bg-[var(--store-surface)] border border-[var(--store-border)]/70 text-[11px] font-bold uppercase tracking-wider text-[var(--store-text-main)] hover:border-[var(--store-text-main)]/40 transition-colors flex items-center justify-center gap-2 active:scale-[0.99]"
                                             >
-                                                <MessageCircle size={15} /> Consultar disponibilidad o dudas por WhatsApp
+                                                <MessageCircle size={15} /> Consultar sobre este artículo por WhatsApp
                                             </button>
                                         </div>
                                     </div>
@@ -2589,11 +2724,7 @@ Mi duda es la siguiente: `;
                                                 <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-widest leading-none block">
                                                     {resolvedCategoryLabel}
                                                 </span>
-                                                {product?.sku && (
-                                                    <span className="text-[10px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-wider">
-                                                        REF: {product.sku}
-                                                    </span>
-                                                )}
+                                              
                                             </div>
 
                                             <h2 className="text-xl md:text-3xl font-black text-[var(--store-text-main)] leading-tight tracking-tight">
@@ -2628,8 +2759,11 @@ Mi duda es la siguiente: `;
                                                     {formatVES(pricing.priceInBs)}
                                                 </span>
                                             </div>
-
-                                            {renderForeignCurrencyIncentive('universal')}
+{renderForeignCurrencyIncentive(
+                                                activeTheme.layout?.card_style === 'dense_hardware'
+                                                    ? 'dense_hardware'
+                                                    : 'universal'
+                                            )}
 
                                             {isCompletelyOutOfStock && (
                                                 <div className="mt-3">

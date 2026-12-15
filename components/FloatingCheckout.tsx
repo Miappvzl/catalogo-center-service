@@ -1,17 +1,15 @@
 'use client'
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
-import { ShoppingCart, ShoppingBag, X, Trash2, ArrowUpRight, ArrowLeft, Check, ChevronRight, Minus, Plus, Percent, MessageCircle, BadgeDollarSign, FileText, Sparkle, AlertCircle, TriangleAlert, ChevronLeft, Receipt, Zap, ArrowRight, Package } from 'lucide-react'
+import { ShoppingCart, ShoppingBag, X, Trash2, ArrowUpRight, ArrowLeft, Check, ChevronRight, Minus, Plus, Percent, MessageCircle, BadgeDollarSign, AlertCircle, TriangleAlert, ChevronLeft, ArrowRight, Package } from 'lucide-react'
 import { normalizeThemeConfig } from '@/utils/themeAdapter'
 import { useCart } from '@/app/store/useCart'
 import { AnimatePresence, motion, Variants, useAnimation } from 'framer-motion'
 import ProductCard from './ProductCard'
 import CheckoutProcess from './CheckoutProcess'
-import confetti from 'canvas-confetti'
 import Image from 'next/image'
 import { getOptimizedUrl } from '@/utils/cdn'
 import { calculateCartEngine } from '@/utils/cartLogic'
-import NumberTicker from './NumberTicker'
 import { getSupabase } from '@/lib/supabase-client'
 import { feedback } from '@/app/store/useFeedBackStore'
 import { formatUSD, formatVES } from '@/utils/currency'
@@ -27,24 +25,29 @@ interface CheckoutProps {
     promotions?: any[]
     affiliateCode?: string | null
     favoriteIds?: Set<string>
-    campaignContext?: string | null // 👈 AÑADE ESTO
+    campaignContext?: string | null
 }
 
 export default function FloatingCheckout({ rates, currency, phone, storeName, storeId, storeConfig, products, promotions = [], affiliateCode = null, favoriteIds = new Set(), campaignContext = null }: CheckoutProps) {
     const activeTheme = useMemo(() => normalizeThemeConfig(storeConfig?.theme_config), [storeConfig?.theme_config])
     const items = useCart(state => state.items)
     const removeItem = useCart(state => state.removeItem)
+    const removeBundle = useCart(state => state.removeBundle)
+    const clearCart = useCart(state => state.clearCart)
     const updateQuantity = useCart(state => state.updateQuantity)
     const addOrderToHistory = useCart(state => state.addOrderToHistory)
-    const [isMounted, setIsMounted] = useState(false)
-   const [isOpen, setIsOpen] = useState(false)
-    const [isCrossSellReady, setIsCrossSellReady] = useState(false) // 🚀 Montaje diferido post-animación
-    const [step, setStep] = useState(1)
-    const [direction, setDirection] = useState(1)
-    const [isTransitioning, setIsTransitioning] = useState(false)
-    const [cartBump, setCartBump] = useState(false)
 
-    // 🚀 DIFERIMIENTO DE CROSS-SELLING: Espera 320ms a que el cajón deslice a 120 FPS antes de montar las 10 ProductCards
+    const [isOpen, setIsOpen] = useState(false)
+    const [isCrossSellReady, setIsCrossSellReady] = useState(false)
+    const [step, setStep] = useState(1)
+    const stepRef = useRef(1)
+    const [direction, setDirection] = useState(1)
+
+    useEffect(() => {
+        stepRef.current = step
+    }, [step])
+
+    // 🚀 DIFERIMIENTO DE CROSS-SELLING: Espera 320ms a que el cajón deslice a 120 FPS antes de montar sugerencias
     useEffect(() => {
         if (!isOpen) {
             setIsCrossSellReady(false);
@@ -58,7 +61,6 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
     const changeStep = useCallback((newStep: number) => {
         setStep((prev) => {
             if (prev === newStep) return prev;
-            setIsTransitioning(true);
             setDirection(newStep > prev ? 1 : -1);
             return newStep;
         });
@@ -70,67 +72,56 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
             changeStep(1);
             setIsOpen(true);
         };
-        
+
         window.addEventListener('toggleCartDrawer', openCartFromAnywhere);
         document.addEventListener('toggleCartDrawer', openCartFromAnywhere);
-        
+
         return () => {
             window.removeEventListener('toggleCartDrawer', openCartFromAnywhere);
             document.removeEventListener('toggleCartDrawer', openCartFromAnywhere);
         };
     }, [changeStep]);
-    // Reemplaza estas variantes:
+
     const walletVariants: Variants = {
         initial: (direction: number) => ({
             y: direction > 0 ? "100%" : "-8%",
             zIndex: direction > 0 ? 50 : 10,
-            opacity: direction > 0 ? 1 : 0.8 // Opacidad en lugar de brightness()
+            opacity: direction > 0 ? 1 : 0.85
         }),
         animate: {
             y: "0%",
             zIndex: 30,
             opacity: 1,
-            transition: { type: "tween", ease: [0.32, 0.72, 0, 1], duration: 0.4 } // Reducido a 0.4s para más reactividad
+            transition: { type: "tween", ease: [0.32, 0.72, 0, 1], duration: 0.38 }
         },
         exit: (direction: number) => ({
             y: direction < 0 ? "100%" : "-8%",
             zIndex: direction < 0 ? 50 : 10,
             opacity: direction < 0 ? 1 : 0,
-            transition: { type: "tween", ease: [0.32, 0.72, 0, 1], duration: 0.4 }
+            transition: { type: "tween", ease: [0.32, 0.72, 0, 1], duration: 0.35 }
         })
     };
 
-    // 🚀 ANTI-GHOST SCROLLBAR: Congela el scroll durante el vuelo 3D
     const scrollVariants: Variants = {
-        initial: { overflowY: "hidden" },
-        animate: {
-            // Magia: Lo reactiva SOLO cuando termina la animación
-            transitionEnd: { overflowY: "auto" }
-        },
-        exit: {
-            // Magia: Lo apaga en el milisegundo 0 del despegue
-            overflowY: "hidden",
-            transition: { duration: 0 }
-        }
+        initial: { overflowY: "auto" },
+        animate: { overflowY: "auto" },
+        exit: { overflowY: "hidden", transition: { duration: 0 } }
     };
 
-    // 🚀 CONTROLADOR IMPERATIVO DEL IMPACTO (Física Squash & Stretch)
     const cartControls = useAnimation()
 
-
-    // 🚀 INTERCEPTOR NATIVO: Evita que el cliente abandone el carrito por error
+    // 🚀 INTERCEPTOR NATIVO DE HISTORIAL (Sin stale closure en step)
     useEffect(() => {
         if (!isOpen) return;
         const modalId = `checkout-modal-${Date.now()}`;
         window.history.pushState({ modalId }, '');
 
         const handlePopState = () => {
-            // Cierra el cajón del checkout de forma segura y limpia los estados
             setIsOpen(false);
             setTimeout(() => {
                 setIsWhatsAppInterception(false);
-                if (step === 3) changeStep(1);
-            }, 300);
+                if (stepRef.current === 3) changeStep(1);
+            }, 280);
         };
 
         window.addEventListener('popstate', handlePopState);
@@ -141,23 +132,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                 window.history.go(-1);
             }
         };
-    }, [isOpen]); // Dependencia única para mantener 1 solo estado en todo el flujo
-
-    // 🚀 CONTROLADOR DEL SCROLL DE FONDO (Evita scroll fantasma debajo del cajón)
-    useEffect(() => {
-        if (isOpen) {
-            document.documentElement.style.overflow = 'hidden';
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.documentElement.style.overflow = '';
-            document.body.style.overflow = '';
-        }
-
-        return () => {
-            document.documentElement.style.overflow = '';
-            document.body.style.overflow = '';
-        };
-    }, [isOpen]);
+    }, [isOpen, changeStep]);
 
     useEffect(() => {
         const handleImpact = () => {
@@ -186,7 +161,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
     const [isWhatsAppInterception, setIsWhatsAppInterception] = useState(false) // 🚀 NUEVO: Peaje Psicológico
     const [hasClickedWhatsApp, setHasClickedWhatsApp] = useState(false) // 🚀 NUEVO: Memoria de acción
 
-// 🛡️ CENTINELA EN CALIENTE (FinOps): Audita contra Postgres SOLO 1 VEZ por apertura de bolsa (no en cada clic de + / -)
+    // 🛡️ CENTINELA EN CALIENTE (FinOps): Audita contra Postgres SOLO 1 VEZ por apertura de bolsa (no en cada clic de + / -)
     // y difiere la petición 380ms para no competir con la animación de entrada del cajón.
     const hasAuditedThisOpenRef = useRef(false)
 
@@ -315,7 +290,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
 
     const wholesale = storeConfig?.wholesale_config || { active: false, min_items: 6, discount_percentage: 15 }
 
-// --- 🚀 MOTOR DE RECOMENDACIONES (Cortocircuitado cuando la bolsa está cerrada) ---
+    // --- 🚀 MOTOR DE RECOMENDACIONES (Cortocircuitado cuando la bolsa está cerrada) ---
     const recommendedProducts = useMemo(() => {
         if (!isOpen || items.length === 0 || !products || products.length === 0) return []
         const cartCategories = Array.from(new Set(items.map(item => item.category?.toLowerCase() || '')))
@@ -491,7 +466,104 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
     const step1CashUSD = Math.max(0, (cartEngine.finalCashModeUSD - wholesaleDiscountCash - affiliateDiscountCash) + step1TaxAmountUSD);
     const step1FxSavings = Math.max(0, step1GrandTotalUSD - step1CashUSD);
 
-    const stepVariants = { hidden: { opacity: 0, x: 20 }, enter: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -20 } }
+    // 💎 RESOLUTOR POLIMÓRFICO DEL INTERIOR DE LA BOLSA POR PLANTILLA
+    const cardStyle = activeTheme.layout?.card_style || 'standard';
+    const bagTheme = useMemo(() => {
+        const isEditorial = cardStyle === 'editorial';
+        const isHardware = cardStyle === 'dense_hardware';
+        const isBrutalist = cardStyle === 'brutalist';
+        const isBeauty = cardStyle === 'food_menu';
+        const isModular = cardStyle === 'modular_tech';
+        const isSharp = isHardware || isBrutalist || activeTheme.shapes?.button_shape === 'sharp';
+
+        return {
+            isEditorial,
+            isHardware,
+            isBrutalist,
+            isBeauty,
+            isModular,
+            isSharp,
+            headerTitleClass: isEditorial
+                ? 'font-heading text-2xl font-normal tracking-wide'
+                : isHardware
+                    ? 'font-mono text-lg font-bold uppercase tracking-wider'
+                    : isBrutalist
+                        ? 'font-heading text-xl font-black uppercase tracking-wider'
+                        : isBeauty
+                            ? 'font-heading text-2xl font-bold tracking-tight'
+                            : 'text-xl font-black tracking-tight',
+            dividerClass: isEditorial
+                ? 'border-[var(--store-border)]/30'
+                : isHardware || isBrutalist
+                    ? 'border-[var(--store-border)]/70'
+                    : 'border-[var(--store-border)]/35',
+            thumbClass: isEditorial
+                ? 'w-[72px] h-[90px] rounded-[var(--radius-card)]'
+                : isSharp
+                    ? 'w-20 h-20 rounded-none'
+                    : isBeauty
+                        ? 'w-20 h-20 rounded-2xl'
+                        : 'w-20 h-20 rounded-xl',
+            stepperWrapClass: isEditorial
+                ? 'rounded-full border border-[var(--store-border)]/60 bg-transparent'
+                : isSharp
+                    ? 'rounded-none border border-[var(--store-border)] bg-[var(--store-bg)]'
+                    : isBeauty
+                        ? 'rounded-full border border-[var(--store-border)]/60 bg-[var(--store-bg)]'
+                        : 'rounded-[var(--radius-btn)] border border-[var(--store-border)]/60 bg-[var(--store-bg)]',
+            ctaLabel: isEditorial
+                ? 'Proceder al Pago'
+                : isHardware
+                    ? 'Confirmar Orden'
+                    : isRestaurant
+                        ? 'Continuar Pedido'
+                        : 'Ir al Checkout',
+            showSku: isHardware || isModular
+        };
+    }, [cardStyle, activeTheme.shapes?.button_shape, isRestaurant]);
+
+    // 💎 DETECTOR REAL DE MÉTODOS EN DIVISAS (Cero promesas falsas si la tienda no usa Zelle)
+    const activeFxPaymentSummary = useMemo(() => {
+        const pc = storeConfig?.payment_config || {};
+        const methods: string[] = [];
+        if (pc.cash?.active) methods.push('Efectivo');
+        if (pc.zelle?.active) methods.push('Zelle');
+        if (pc.binance?.active) methods.push('Binance');
+        if (pc.paypal?.active) methods.push('PayPal');
+        if (pc.zinli?.active) methods.push('Zinli');
+        if (pc.wally?.active) methods.push('Wally');
+
+        if (methods.length === 0) return 'Paga en Divisas';
+        if (methods.length === 1) return `Paga con ${methods[0]}`;
+        if (methods.length === 2) return `Paga con ${methods[0]} o ${methods[1]}`;
+        return `Paga con ${methods.slice(0, 2).join(', ')} o ${methods[2]}`;
+    }, [storeConfig?.payment_config]);
+
+    // 💎 MAPA O(1) DE PROMOCIONES ACTIVAS PARA CROSS-SELLING (Paridad 1:1 con el catálogo principal)
+    const crossSellPromoMap = useMemo(() => {
+        const map = new Map<string, any>();
+        if (!isOpen || !promotions || promotions.length === 0) return map;
+
+        const getEff = (p: any) =>
+            p.promo_type === 'percentage'
+                ? Number(p.discount_percentage || 0)
+                : p.promo_type === 'bogo' && Number(p.bogo_buy) > 0
+                    ? ((Number(p.bogo_buy) - Number(p.bogo_pay)) / Number(p.bogo_buy)) * 100
+                    : 0;
+
+        promotions.forEach((promo: any) => {
+            if (!promo.is_active || !Array.isArray(promo.linked_products)) return;
+            const eff = getEff(promo);
+            promo.linked_products.forEach((rawId: any) => {
+                const pid = String(rawId);
+                const prev = map.get(pid);
+                if (!prev || eff > getEff(prev)) map.set(pid, promo);
+            });
+        });
+
+        return map;
+    }, [isOpen, promotions]);
+
     const modalVariants: Variants = {
         hidden: {
             opacity: 0,
@@ -502,7 +574,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
             opacity: 1,
             y: 0,
             x: 0,
-            transition: { duration: 0.35, ease: [0.32, 0.72, 0, 1] }
+            transition: { duration: 0.34, ease: [0.32, 0.72, 0, 1] }
         },
         exit: {
             opacity: 0,
@@ -513,42 +585,42 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
     }
 
 
-
     return (
         <>
 
-            {/* 🚀 GATILLO MOBILE DINÁMICO (Polimorfismo Estructural Awwwards) */}
+            {/* 🚀 GATILLO MOBILE DINÁMICO (6 Plantillas Homologadas con data-cart-target & formatUSD/VES) */}
             <AnimatePresence mode="wait">
                 {!isOpen && (items.length > 0 || (generatedOrderNumber && !hasClickedWhatsApp)) && (
                     <motion.div
-                        id="floating-checkout-trigger" // 👈 AÑADE ESTO AQUÍ
+                        id="floating-checkout-trigger"
                         initial={{ y: "120%", opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: "120%", opacity: 0 }}
                         transition={{ type: "spring", damping: 26, stiffness: 220 }}
                         layout
                         className={`fixed z-50 ${isRestaurant
-                            ? 'bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-[var(--store-bg)] via-[var(--store-bg)]/90 to-transparent pointer-events-none pb-[calc(1rem+env(safe-area-inset-bottom))]'
-                            : activeTheme.layout?.card_style === 'editorial' ? 'bottom-6 left-4 right-4 md:hidden' : 'bottom-0 left-0 right-0 md:hidden'
+                                ? 'bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-[var(--store-bg)] via-[var(--store-bg)]/90 to-transparent pointer-events-none pb-[calc(1rem+env(safe-area-inset-bottom))]'
+                                : cardStyle === 'editorial'
+                                    ? 'bottom-5 left-4 right-4 md:hidden'
+                                    : 'bottom-0 left-0 right-0 md:hidden'
                             }`}
                     >
                         {isRestaurant ? (
-                            /* PÍLDORA FLOTANTE DE ALTA DENSIDAD EN ESCRITORIO (ANCLADA A LA DERECHA) */
+                            /* PÍLDORA FLOTANTE FOODTECH EN ESCRITORIO */
                             <div className="hidden md:block fixed bottom-6 right-8 z-50 pointer-events-auto">
                                 {items.length > 0 ? (
                                     <motion.button
-                                        data-cart-target="true" // 🚀 UX FIX: Este atributo atrae la parábola hacia este botón.
+                                        data-cart-target="true"
                                         whileHover={{ scale: 1.03 }}
                                         whileTap={{ scale: 0.96 }}
                                         onClick={() => setIsOpen(true)}
-                                        className="h-14 px-6 rounded-full bg-[var(--store-text-main)] text-[var(--store-bg)] flex items-center gap-4 shadow-[0_16px_36px_-6px_rgba(0,0,0,0.35)] border border-white/10 active:opacity-95 transition-all cursor-pointer"
+                                        className="h-14 px-6 rounded-full bg-[var(--store-text-main)] text-[var(--store-bg)] flex items-center gap-4 shadow-[0_14px_34px_-8px_rgba(0,0,0,0.32)] border border-white/10 active:opacity-95 transition-all cursor-pointer"
                                     >
-                                        {/* 🚀 UX FIX: Añadimos animate={cartControls} para que reaccione al impacto y haga el rebote físico. */}
                                         <motion.div animate={cartControls} className="relative flex items-center justify-center shrink-0">
-                                            <ShoppingBag size={22} strokeWidth={2.2} />
+                                            <ShoppingBag size={20} strokeWidth={2} />
                                             {totalItemsCount > 0 && (
                                                 <span
-                                                    className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[9px] font-black flex items-center justify-center border-2 leading-none shadow-xs"
+                                                    className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[9px] font-black flex items-center justify-center border-2 leading-none"
                                                     style={{
                                                         backgroundColor: 'var(--store-bg)',
                                                         color: 'var(--store-text-main)',
@@ -562,14 +634,14 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
 
                                         <span className="font-bold text-xs uppercase tracking-wider">Ver Pedido</span>
 
-                                        <div className="w-[1px] h-5 bg-white/20 shrink-0" />
+                                        <div className="w-px h-5 bg-white/20 shrink-0" />
 
                                         <div className="flex flex-col items-end leading-none text-right">
-                                            <span className="font-mono font-black text-sm tracking-tight">
-                                                {currencySymbol}{step1GrandTotalUSD.toFixed(2)}
+                                            <span className="font-mono font-black text-sm tracking-tight tabular-nums">
+                                                {formatUSD(step1GrandTotalUSD)}
                                             </span>
                                             <span className="font-mono text-[9px] font-medium opacity-75 tabular-nums mt-0.5">
-                                                Bs. {step1GrandTotalBs.toLocaleString('es-VE', { maximumFractionDigits: 2 })}
+                                                {formatVES(step1GrandTotalBs)}
                                             </span>
                                         </div>
                                     </motion.button>
@@ -578,7 +650,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                         whileHover={{ scale: 1.03 }}
                                         whileTap={{ scale: 0.96 }}
                                         onClick={() => setIsOpen(true)}
-                                        className="h-12 px-5 rounded-full bg-[var(--store-surface)] text-[var(--store-text-main)] flex items-center gap-2.5 shadow-xl border border-[var(--store-border)] cursor-pointer"
+                                        className="h-12 px-5 rounded-full bg-[var(--store-surface)] text-[var(--store-text-main)] flex items-center gap-2.5 shadow-lg border border-[var(--store-border)] cursor-pointer"
                                     >
                                         <span className="text-[10px] font-mono font-bold uppercase tracking-wider">
                                             Pedido #{generatedOrderNumber}
@@ -589,47 +661,44 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                     </motion.button>
                                 )}
                             </div>
-                        ) : activeTheme.layout?.card_style === 'brutalist' ? (
-                            /* 🏴‍☠️ VARIANTE STREETWEAR MODERNA: Dock Táctico de Alta Conversión */
-                            <div className="w-full bg-[var(--store-surface)] border-t border-[var(--store-border)]/50 shadow-[0_-10px_30px_rgba(0,0,0,0.15)] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+                        ) : cardStyle === 'brutalist' ? (
+                            /* 🏴‍☠️ STREETWEAR MODERN: Dock Táctico Sin Clichés */
+                            <div className="w-full bg-[var(--store-surface)] border-t border-[var(--store-border)]/70 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
                                 {items.length > 0 ? (
                                     <div className="flex items-center justify-between gap-4">
-                                        {/* Gatillo Táctil de Bolsa y Precios */}
                                         <div
-                                            className="flex items-center gap-3 cursor-pointer select-none group flex-1 min-w-0"
+                                            className="flex items-center gap-3 cursor-pointer select-none flex-1 min-w-0"
                                             onClick={() => setIsOpen(true)}
                                         >
-                                         <div className="relative shrink-0" data-cart-target="true">
-  <motion.div
-    animate={cartControls}
-    className="w-10 h-10 text-[var(--store-text-main)] flex items-center justify-center"
-  >
-    <ShoppingBag size={20} strokeWidth={2} />
-  </motion.div>
-
-  <span className="absolute -top-0.5 -right-0.5 bg-[var(--store-primary)] text-[var(--store-primary-text)] font-mono text-[9px] font-black min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full border border-[var(--store-surface)] shadow-sm">
-    {totalItemsCount}
-  </span>
-</div>
+                                            <div className="relative shrink-0" data-cart-target="true">
+                                                <motion.div
+                                                    animate={cartControls}
+                                                    className="w-10 h-10 text-[var(--store-text-main)] flex items-center justify-center"
+                                                >
+                                                    <ShoppingBag size={20} strokeWidth={2} />
+                                                </motion.div>
+                                                <span className="absolute -top-0.5 -right-0.5 bg-[var(--store-primary)] text-[var(--store-primary-text)] font-mono text-[9px] font-black min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full border border-[var(--store-surface)]">
+                                                    {totalItemsCount}
+                                                </span>
+                                            </div>
 
                                             <div className="flex flex-col min-w-0">
-                                                <span className="text-xl font-bold font-sans text-[var(--store-text-main)] leading-none tracking-tight truncate">
-                                                    {currencySymbol}{step1GrandTotalUSD.toFixed(2)}
+                                                <span className="text-xl font-bold text-[var(--store-text-main)] leading-none tracking-tight tabular-nums truncate">
+                                                    {formatUSD(step1GrandTotalUSD)}
                                                 </span>
                                                 <span className="text-[10px] font-mono text-[var(--store-surface-text)] tracking-wider mt-1 leading-none tabular-nums truncate">
-                                                    Bs. {step1GrandTotalBs.toLocaleString('es-VE', { maximumFractionDigits: 2 })}
+                                                    {formatVES(step1GrandTotalBs)}
                                                 </span>
                                             </div>
                                         </div>
 
-                                        {/* Botón de Acción Directa */}
                                         <motion.button
-                                            whileTap={{ scale: 0.95 }}
+                                            whileTap={{ scale: 0.96 }}
                                             onClick={() => setIsOpen(true)}
-                                            className="h-11 px-6 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] font-sans font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 border border-[var(--store-border)]/40 active:scale-95 transition-all shrink-0 shadow-sm"
+                                            className="h-11 px-6 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 border border-[var(--store-border)]/40 transition-all shrink-0 cursor-pointer"
                                         >
-                                            <span>PAGAR</span>
-                                            <ArrowRight size={14} strokeWidth={2.5} />
+                                            <span>Pagar</span>
+                                            <ArrowRight size={14} strokeWidth={2.25} />
                                         </motion.button>
                                     </div>
                                 ) : (
@@ -637,189 +706,233 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                         className="flex items-center justify-between w-full cursor-pointer select-none gap-3"
                                         onClick={() => setIsOpen(true)}
                                     >
-                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                                            <div className="flex flex-col min-w-0">
-                                                <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--store-primary)] font-bold">
-                                        // ORDEN #{generatedOrderNumber}
-                                                </span>
-                                                <span className="text-xs font-sans font-bold text-[var(--store-text-main)] truncate uppercase">
-                                                    Confirmar WhatsApp
-                                                </span>
-                                            </div>
+                                        <div className="flex flex-col min-w-0 flex-1">
+                                            <span className="text-[9px] font-mono uppercase tracking-[0.18em] text-[var(--store-surface-text)] font-bold">
+                                                Pedido #{generatedOrderNumber}
+                                            </span>
+                                            <span className="text-xs font-bold text-[var(--store-text-main)] truncate uppercase mt-0.5">
+                                                Confirmar por WhatsApp
+                                            </span>
                                         </div>
-                                        <button className="h-10 px-4 bg-[var(--store-text-main)] text-[var(--store-bg)] rounded-[var(--radius-btn)] flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider shadow-sm shrink-0">
-                                            <MessageCircle size={14} strokeWidth={2.5} />
-                                            <span>ENVIAR</span>
+                                        <button className="h-10 px-4 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] flex items-center justify-center gap-1.5 text-xs font-bold uppercase tracking-wider shrink-0">
+                                            <MessageCircle size={14} strokeWidth={2.25} />
+                                            <span>Enviar</span>
                                         </button>
                                     </div>
                                 )}
                             </div>
-           /* 🛠️ VARIANTE INDUSTRIAL: "Consola de Precisión" */
-                        ) : activeTheme.layout?.card_style === 'dense_hardware' ? (
-                            <div className="w-full bg-[var(--store-surface)] border-t border-[var(--store-border)] flex items-stretch pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_24px_rgba(0,0,0,0.04)] h-[66px] sm:h-[70px]">
+                        ) : cardStyle === 'dense_hardware' ? (
+                            /* 🛠️ INDUSTRIAL PRO: Consola de Precisión con data-cart-target */
+                            <div className="w-full bg-[var(--store-surface)] border-t border-[var(--store-border)] flex items-stretch pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] h-[66px]">
                                 {items.length > 0 ? (
                                     <>
-                                        {/* Telemetría Financiera (Limpia y Tabular) */}
                                         <div
-                                            className="flex flex-col justify-center px-4 sm:px-5 flex-1 min-w-0 cursor-pointer"
+                                            className="flex flex-col justify-center px-4 flex-1 min-w-0 cursor-pointer"
                                             onClick={() => setIsOpen(true)}
                                         >
-                                            <span className="text-[8px] sm:text-[9px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-[0.2em] truncate mb-0.5">
-                                                TOTAL ORDEN
+                                            <span className="text-[9px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-[0.16em] truncate mb-0.5">
+                                                Total Orden
                                             </span>
-
                                             <div className="flex items-baseline gap-2 truncate">
-                                                <span className="text-lg sm:text-xl font-mono font-black text-[var(--store-text-main)] leading-none tracking-tight truncate">
-                                                    {currencySymbol}{step1GrandTotalUSD.toFixed(2)}
+                                                <span className="text-lg font-mono font-black text-[var(--store-text-main)] leading-none tracking-tight tabular-nums truncate">
+                                                    {formatUSD(step1GrandTotalUSD)}
                                                 </span>
                                                 <span className="text-[10px] font-mono font-medium text-[var(--store-surface-text)] tabular-nums truncate">
-                                                    Bs {step1GrandTotalBs.toLocaleString('es-VE', { maximumFractionDigits: 2 })}
+                                                    {formatVES(step1GrandTotalBs)}
                                                 </span>
                                             </div>
                                         </div>
 
-                                        {/* Módulo de Acción Táctico */}
                                         <motion.button
+                                            data-cart-target="true"
                                             whileTap={{ scale: 0.97 }}
-                                            transition={{ type: "spring", stiffness: 450, damping: 25 }}
                                             onClick={() => setIsOpen(true)}
-                                            className="px-5 sm:px-6 bg-[var(--store-primary)] text-[var(--store-primary-text)] flex items-center justify-center gap-2.5 border-l border-[var(--store-border)] transition-opacity hover:opacity-90 active:opacity-100 shrink-0 select-none"
+                                            className="px-5 bg-[var(--store-primary)] text-[var(--store-primary-text)] flex items-center justify-center gap-2 border-l border-[var(--store-border)] transition-opacity hover:opacity-90 shrink-0 select-none cursor-pointer"
                                         >
-                                            <div className="flex items-center gap-2">
+                                            <motion.div animate={cartControls} className="flex items-center gap-2">
                                                 <span className="font-mono font-bold text-xs uppercase tracking-wider">
                                                     Pagar
                                                 </span>
-                                                <span className="min-w-[18px] h-[18px] px-1 rounded-sm bg-[var(--store-primary-text)]/20 text-[var(--store-primary-text)] font-mono text-[9px] font-black flex items-center justify-center leading-none">
+                                                <span className="min-w-[18px] h-[18px] px-1 rounded-xs bg-[var(--store-primary-text)]/15 text-[var(--store-primary-text)] font-mono text-[10px] font-black flex items-center justify-center leading-none">
                                                     {totalItemsCount}
                                                 </span>
-                                            </div>
-                                            <ArrowRight size={14} strokeWidth={2.5} className="opacity-80" />
+                                            </motion.div>
+                                            <ArrowRight size={14} strokeWidth={2.25} className="opacity-80" />
                                         </motion.button>
                                     </>
                                 ) : (
                                     <div className="flex items-stretch w-full cursor-pointer" onClick={() => setIsOpen(true)}>
-                                        <div className="flex flex-col justify-center px-4 sm:px-5 flex-1 min-w-0">
-                                            <div className="flex items-center gap-1.5 mb-0.5">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                                                <span className="text-[8px] sm:text-[9px] font-mono font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-[0.2em] truncate">
-                                                    ORDEN PENDIENTE
-                                                </span>
-                                            </div>
+                                        <div className="flex flex-col justify-center px-4 flex-1 min-w-0">
+                                            <span className="text-[9px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-[0.16em] truncate mb-0.5">
+                                                Orden Pendiente
+                                            </span>
                                             <span className="text-sm font-mono font-black text-[var(--store-text-main)] tracking-tight truncate leading-tight">
                                                 Pedido #{generatedOrderNumber}
                                             </span>
                                         </div>
                                         <motion.button
                                             whileTap={{ scale: 0.97 }}
-                                            className="px-5 sm:px-6 bg-[var(--store-primary)] text-[var(--store-primary-text)] flex items-center justify-center gap-2 border-l border-[var(--store-border)] shrink-0"
+                                            className="px-5 bg-[var(--store-primary)] text-[var(--store-primary-text)] flex items-center justify-center gap-2 border-l border-[var(--store-border)] shrink-0"
                                         >
-                                            <MessageCircle size={15} strokeWidth={2.2} />
+                                            <MessageCircle size={15} strokeWidth={2} />
                                             <span className="font-mono font-bold text-xs uppercase tracking-wider">Enviar</span>
                                         </motion.button>
                                     </div>
                                 )}
                             </div>
-                  
-                       /* 💎 VARIANTE LUJO: "La Píldora de Conserjería" */
-                        ) : activeTheme.layout?.card_style === 'editorial' ? (
-                            <div className="w-full backdrop-blur-2xl bg-[var(--store-bg)]/85 border-[0.5px] border-[var(--store-border)]/40 rounded-full shadow-[0_12px_40px_rgba(0,0,0,0.08)] flex items-stretch overflow-hidden h-[60px] md:h-[64px]">
+                        ) : cardStyle === 'editorial' ? (
+                            /* 💎 MINIMAL LUXURY: Cápsula Editorial Legible con data-cart-target */
+                            <div className="w-full backdrop-blur-2xl bg-[var(--store-bg)]/90 border border-[var(--store-border)]/50 rounded-full shadow-[0_12px_36px_rgba(0,0,0,0.08)] flex items-stretch overflow-hidden h-[62px]">
                                 {items.length > 0 ? (
                                     <>
-                                        <div className="flex flex-col justify-center px-5 sm:px-6 flex-1 cursor-pointer min-w-0" onClick={() => setIsOpen(true)}>
-                                            <span className="text-[7.5px] md:text-[8px] font-bold text-[var(--store-surface-text)] uppercase tracking-[0.25em] mb-0.5 truncate">
+                                        <div className="flex flex-col justify-center px-6 flex-1 cursor-pointer min-w-0" onClick={() => setIsOpen(true)}>
+                                            <span className="text-[9px] font-semibold text-[var(--store-surface-text)] uppercase tracking-[0.2em] mb-0.5 truncate">
                                                 Subtotal
                                             </span>
-                                            <div className="flex items-baseline gap-1.5 md:gap-2 truncate">
-                                                <span className="text-lg md:text-xl font-heading font-medium text-[var(--store-text-main)] leading-none tracking-tight truncate">
-                                                    {currencySymbol}{step1GrandTotalUSD.toFixed(2)}
+                                            <div className="flex items-baseline gap-2 truncate">
+                                                <span className="text-lg font-heading font-medium text-[var(--store-text-main)] leading-none tracking-tight tabular-nums truncate">
+                                                    {formatUSD(step1GrandTotalUSD)}
                                                 </span>
-                                                <span className="text-[9px] md:text-[10px] text-[var(--store-surface-text)] font-medium tracking-wide truncate">
-                                                    Bs {step1GrandTotalBs.toLocaleString('es-VE', { maximumFractionDigits: 2 })}
+                                                <span className="text-[10px] font-mono text-[var(--store-surface-text)] tracking-wide tabular-nums truncate">
+                                                    {formatVES(step1GrandTotalBs)}
                                                 </span>
                                             </div>
                                         </div>
                                         <motion.button
+                                            data-cart-target="true"
                                             whileTap={{ scale: 0.96 }}
-                                            transition={{ duration: 0.4, ease: [0.32, 0.72, 0, 1] }}
                                             onClick={() => setIsOpen(true)}
-                                            className="px-5 sm:px-6 bg-transparent text-[var(--store-text-main)] flex items-center justify-center gap-2 border-l-[0.5px] border-[var(--store-border)]/40 relative overflow-hidden group shrink-0"
+                                            className="px-6 bg-transparent text-[var(--store-text-main)] flex items-center justify-center gap-2.5 border-l border-[var(--store-border)]/45 shrink-0 cursor-pointer"
                                         >
-                                            <motion.div
-                                                animate={{ x: ["-100%", "200%"] }}
-                                                transition={{ repeat: Infinity, duration: 3, ease: "easeInOut", repeatDelay: 2 }}
-                                                className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-[var(--store-text-main)]/5 to-transparent skew-x-12"
-                                            />
-                                            <div className="relative flex items-center justify-center">
-                                                <ShoppingBag size={15} strokeWidth={1.5} className="group-hover:opacity-80 transition-opacity" />
-                                                <div className="absolute -top-1.5 -right-2 w-3.5 h-3.5 bg-[var(--store-text-main)] text-[var(--store-bg)] rounded-full flex items-center justify-center text-[7px] font-bold ring-2 ring-[var(--store-bg)]">
+                                            <motion.div animate={cartControls} className="relative flex items-center justify-center">
+                                                <ShoppingBag size={16} strokeWidth={1.5} />
+                                                <span className="absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-1 bg-[var(--store-text-main)] text-[var(--store-bg)] rounded-full flex items-center justify-center text-[8px] font-bold leading-none">
                                                     {totalItemsCount}
-                                                </div>
-                                            </div>
-                                            <span className="font-bold text-[8px] md:text-[9px] uppercase tracking-[0.2em] mt-px">Bolsa</span>
+                                                </span>
+                                            </motion.div>
+                                            <span className="font-semibold text-[10px] uppercase tracking-[0.2em]">Bolsa</span>
                                         </motion.button>
                                     </>
                                 ) : (
                                     <div className="flex items-stretch w-full cursor-pointer" onClick={() => setIsOpen(true)}>
-                                        <div className="flex flex-col justify-center px-5 sm:px-6 flex-1 min-w-0">
-                                            <span className="text-[7.5px] md:text-[8px] font-bold text-[var(--store-surface-text)] uppercase tracking-[0.25em] mb-0.5 truncate">
+                                        <div className="flex flex-col justify-center px-6 flex-1 min-w-0">
+                                            <span className="text-[9px] font-semibold text-[var(--store-surface-text)] uppercase tracking-[0.2em] mb-0.5 truncate">
                                                 Pendiente
                                             </span>
-                                            <span className="text-sm md:text-base font-heading font-medium text-[var(--store-text-main)] tracking-wide truncate">
+                                            <span className="text-sm font-heading font-medium text-[var(--store-text-main)] tracking-wide truncate">
                                                 Orden #{generatedOrderNumber}
                                             </span>
                                         </div>
                                         <motion.button
                                             whileTap={{ scale: 0.96 }}
-                                            className="px-5 sm:px-6 bg-transparent text-[var(--store-text-main)] flex items-center justify-center gap-2 border-l-[0.5px] border-[var(--store-border)]/40 shrink-0"
+                                            className="px-6 bg-transparent text-[var(--store-text-main)] flex items-center justify-center gap-2 border-l border-[var(--store-border)]/45 shrink-0"
                                         >
                                             <MessageCircle size={15} strokeWidth={1.5} />
-                                            <span className="font-bold text-[8px] md:text-[9px] uppercase tracking-[0.2em] mt-px">Enviar</span>
+                                            <span className="font-semibold text-[10px] uppercase tracking-[0.2em]">Enviar</span>
                                         </motion.button>
                                     </div>
                                 )}
                             </div>
-                        ) : activeTheme.layout?.card_style === 'modular_tech' ? (
-                            /* ⚡ VARIANTE MODULAR TECH: Consola Táctica de Checkout (Clean CRO) */
-                            <div className="w-full bg-[var(--store-surface)] border-t border-[var(--store-border)] shadow-[0_-8px_25px_rgba(0,0,0,0.04)] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+                        ) : cardStyle === 'food_menu' ? (
+                            /* 🌸 BEAUTY POP (bistro_fast): Dock Orgánico y Táctil */
+                            <div className="w-full bg-[var(--store-surface)]/95 backdrop-blur-xl border-t border-[var(--store-border)]/50 rounded-t-3xl shadow-[0_-10px_30px_rgba(0,0,0,0.05)] px-5 pt-3.5 pb-[calc(0.85rem+env(safe-area-inset-bottom))]">
                                 {items.length > 0 ? (
                                     <div className="flex items-center justify-between gap-4">
-                                        {/* Telemetría Financiera Alineada con Notificación Pip */}
                                         <div
-                                            className="flex flex-col justify-center min-w-0 flex-1 cursor-pointer select-none"
+                                            className="flex items-center gap-3 cursor-pointer select-none flex-1 min-w-0"
                                             onClick={() => setIsOpen(true)}
                                         >
-                                            <div className="flex items-center">
-                                                <div className="relative inline-flex items-center">
-                                                    <span className="text-2xl font-mono font-black text-[var(--store-text-main)] leading-none tracking-tight">
-                                                        {currencySymbol}{step1GrandTotalUSD.toFixed(2)}
-                                                    </span>
-                                                    {/* Círculo de Notificación en la esquina del precio */}
-                                                    <span className="absolute -top-1.5 -right-4.5 bg-[var(--store-primary)] text-[var(--store-primary-text)] text-[9px] font-mono font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center shadow-xs">
-                                                        {totalItemsCount}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-2 mt-1">
-                                                <span className="text-[10px] font-mono font-bold text-[var(--store-surface-text)] leading-none tabular-nums">
-                                                    Bs. {step1GrandTotalBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            <div className="relative shrink-0" data-cart-target="true">
+                                                <motion.div
+                                                    animate={cartControls}
+                                                    className="w-10 h-10 rounded-full bg-[var(--store-bg)] border border-[var(--store-border)]/60 text-[var(--store-primary)] flex items-center justify-center"
+                                                >
+                                                    <ShoppingBag size={18} strokeWidth={2} />
+                                                </motion.div>
+                                                <span className="absolute -top-1 -right-1 bg-[var(--store-primary)] text-[var(--store-primary-text)] text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-[var(--store-surface)]">
+                                                    {totalItemsCount}
                                                 </span>
-                                                {step1FxSavings > 0 && (
-                                                    <span className="text-[9px] font-mono font-bold text-[var(--store-incentive)] uppercase tracking-wider leading-none">
-                                                        -${step1FxSavings.toFixed(2)}
-                                                    </span>
-                                                )}
+                                            </div>
+                                            <div className="flex flex-col min-w-0">
+                                                <span className="text-lg font-bold font-price text-[var(--store-text-main)] leading-none tracking-tight tabular-nums truncate">
+                                                    {formatUSD(step1GrandTotalUSD)}
+                                                </span>
+                                                <span className="text-[10px] font-mono font-medium text-[var(--store-surface-text)] mt-1 leading-none tabular-nums truncate">
+                                                    {formatVES(step1GrandTotalBs)}
+                                                </span>
                                             </div>
                                         </div>
 
-                                        {/* Botón Compacto de Conversión */}
                                         <motion.button
-                                            whileTap={{ scale: 0.95 }}
+                                            whileTap={{ scale: 0.96 }}
                                             onClick={() => setIsOpen(true)}
-                                            className="h-11 px-5 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all shrink-0"
+                                            className="h-11 px-6 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-full font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-opacity hover:opacity-90 shrink-0 cursor-pointer"
                                         >
-                                            <span>PAGAR</span>
-                                            <ArrowRight size={14} strokeWidth={2.5} />
+                                            <span>Ver Bolsa</span>
+                                            <ArrowRight size={14} strokeWidth={2.25} />
+                                        </motion.button>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center justify-between gap-3 cursor-pointer" onClick={() => setIsOpen(true)}>
+                                        <div className="flex flex-col min-w-0">
+                                            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--store-primary)]">
+                                                Pedido #{generatedOrderNumber}
+                                            </span>
+                                            <span className="text-xs font-semibold text-[var(--store-text-main)] truncate">
+                                                Falta confirmar en WhatsApp
+                                            </span>
+                                        </div>
+                                        <button className="h-10 px-5 rounded-full bg-[var(--store-primary)] text-[var(--store-primary-text)] text-xs font-bold flex items-center gap-1.5 shrink-0">
+                                            <MessageCircle size={14} />
+                                            <span>Enviar</span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ) : cardStyle === 'modular_tech' ? (
+                            /* ⚡ MODULAR TECH: Consola Limpia Sin Colisiones de Contador */
+                            <div className="w-full bg-[var(--store-surface)] border-t border-[var(--store-border)] shadow-[0_-8px_24px_rgba(0,0,0,0.04)] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+                                {items.length > 0 ? (
+                                    <div className="flex items-center justify-between gap-4">
+                                        <div
+                                            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer select-none"
+                                            onClick={() => setIsOpen(true)}
+                                        >
+                                            <div className="relative shrink-0" data-cart-target="true">
+                                                <motion.div
+                                                    animate={cartControls}
+                                                    className="w-10 h-10 rounded-xl bg-[var(--store-bg)] border border-[var(--store-border)]/70 text-[var(--store-text-main)] flex items-center justify-center"
+                                                >
+                                                    <ShoppingBag size={18} strokeWidth={2} />
+                                                </motion.div>
+                                                <span className="absolute -top-1.5 -right-1.5 bg-[var(--store-primary)] text-[var(--store-primary-text)] text-[9px] font-mono font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-[var(--store-surface)]">
+                                                    {totalItemsCount}
+                                                </span>
+                                            </div>
+                                            <div className="flex flex-col justify-center min-w-0">
+                                                <span className="text-xl font-mono font-black text-[var(--store-text-main)] leading-none tracking-tight tabular-nums truncate">
+                                                    {formatUSD(step1GrandTotalUSD)}
+                                                </span>
+                                                <div className="flex items-center gap-2 mt-1">
+                                                    <span className="text-[10px] font-mono font-semibold text-[var(--store-surface-text)] leading-none tabular-nums truncate">
+                                                        {formatVES(step1GrandTotalBs)}
+                                                    </span>
+                                                    {step1FxSavings > 0 && (
+                                                        <span className="text-[9px] font-mono font-bold text-[var(--store-incentive)] leading-none shrink-0">
+                                                            -{formatUSD(step1FxSavings)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <motion.button
+                                            whileTap={{ scale: 0.96 }}
+                                            onClick={() => setIsOpen(true)}
+                                            className="h-11 px-5 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all shrink-0 cursor-pointer"
+                                        >
+                                            <span>Pagar</span>
+                                            <ArrowRight size={14} strokeWidth={2.25} />
                                         </motion.button>
                                     </div>
                                 ) : (
@@ -829,59 +942,59 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                     >
                                         <div className="flex flex-col flex-1 min-w-0">
                                             <span className="text-[9px] font-mono font-bold text-[var(--store-primary)] uppercase tracking-widest leading-none mb-1">
-                                                [ PENDIENTE ]
+                                                Confirmación pendiente
                                             </span>
                                             <span className="text-sm font-mono font-black text-[var(--store-text-main)] tracking-tight truncate leading-none">
                                                 Pedido #{generatedOrderNumber}
                                             </span>
                                         </div>
                                         <motion.button
-                                            whileTap={{ scale: 0.95 }}
-                                            className="h-10 px-4 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] flex items-center justify-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider shadow-sm shrink-0"
+                                            whileTap={{ scale: 0.96 }}
+                                            className="h-10 px-4 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] flex items-center justify-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider shrink-0"
                                         >
-                                            <MessageCircle size={14} strokeWidth={2.5} />
-                                            <span>ENVIAR</span>
+                                            <MessageCircle size={14} strokeWidth={2.25} />
+                                            <span>Enviar</span>
                                         </motion.button>
                                     </div>
                                 )}
                             </div>
                         ) : (
-                            /* 🌟 VARIANTE UNIVERSAL: Diseño Original Intacto */
-                            <div className="w-full backdrop-blur-2xl flex items-center justify-between px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--store-surface)]/85 border-t border-[var(--store-border)]/30">
+                            /* 🌟 UNIVERSAL (CLASSIC): Limpio, Flat y Sin Sombra Pesada */
+                            <div className="w-full backdrop-blur-2xl flex items-center justify-between px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--store-surface)]/92 border-t border-[var(--store-border)]/40">
                                 {items.length > 0 ? (
                                     <>
-                                        <motion.div whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 400, damping: 15 }} className="flex items-center gap-3.5 cursor-pointer group select-none" onClick={() => setIsOpen(true)}>
-                                            <div className="relative" data-cart-target="true">
-                                                <motion.div animate={cartControls} className="bg-[var(--store-primary)] p-2.5 rounded-full shadow-md transition-colors group-hover:bg-[var(--store-border)] origin-bottom">
-                                                    <ShoppingCart size={22} className="text-[var(--store-primary-text)]" strokeWidth={1.5} />
+                                        <motion.div whileTap={{ scale: 0.97 }} className="flex items-center gap-3.5 cursor-pointer group select-none min-w-0 flex-1" onClick={() => setIsOpen(true)}>
+                                            <div className="relative shrink-0" data-cart-target="true">
+                                                <motion.div animate={cartControls} className="bg-[var(--store-primary)] p-2.5 rounded-full origin-bottom">
+                                                    <ShoppingCart size={20} className="text-[var(--store-primary-text)]" strokeWidth={1.75} />
                                                 </motion.div>
-                                                <motion.span key={totalItemsCount} initial={{ scale: 0, y: 8, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 600, damping: 14, mass: 0.8 }} className="absolute -top-1.5 -right-1.5 bg-[var(--store-primary)] text-[var(--store-primary-text)] text-[10px] font-black min-w-[20px] h-[20px] px-1 flex items-center justify-center rounded-full border-2 border-[var(--store-surface)] shadow-sm">
+                                                <motion.span key={totalItemsCount} initial={{ scale: 0, y: 6, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 550, damping: 18 }} className="absolute -top-1.5 -right-1.5 bg-[var(--store-primary)] text-[var(--store-primary-text)] text-[10px] font-black min-w-[20px] h-[20px] px-1 flex items-center justify-center rounded-full border-2 border-[var(--store-surface)]">
                                                     {totalItemsCount}
                                                 </motion.span>
                                             </div>
-                                            <div className="flex flex-col items-start structural-subcontainer">
-                                                <span className="text-xl font-black text-[var(--store-text-main)] tracking-tighter leading-none">
-                                                    {currencySymbol}{step1GrandTotalUSD.toFixed(2)}
+                                            <div className="flex flex-col items-start min-w-0">
+                                                <span className="text-xl font-black text-[var(--store-text-main)] tracking-tight leading-none tabular-nums truncate">
+                                                    {formatUSD(step1GrandTotalUSD)}
                                                 </span>
-                                                <span className="text-[11px] font-mono font-bold text-[var(--store-surface-text)] mt-1 leading-none">
-                                                    Bs {step1GrandTotalBs.toLocaleString('es-VE', { maximumFractionDigits: 2 })}
+                                                <span className="text-[11px] font-mono font-semibold text-[var(--store-surface-text)] mt-1 leading-none tabular-nums truncate">
+                                                    {formatVES(step1GrandTotalBs)}
                                                 </span>
                                             </div>
                                         </motion.div>
-                                        <button onClick={() => setIsOpen(true)} className="bg-[var(--store-primary)] text-[var(--store-primary-text)] px-7 py-3.5 rounded-[var(--radius-btn)] border border-[var(--store-border)]/40 font-black text-xs uppercase tracking-widest active:scale-95 transition-all shadow-lg shadow-[var(--store-primary)]/20 cursor-pointer">
+                                        <button onClick={() => setIsOpen(true)} className="bg-[var(--store-primary)] text-[var(--store-primary-text)] px-7 py-3 rounded-[var(--radius-btn)] font-bold text-xs uppercase tracking-widest active:scale-95 transition-all shrink-0 cursor-pointer">
                                             Pagar
                                         </button>
                                     </>
                                 ) : (
                                     <motion.div whileTap={{ scale: 0.99 }} className="flex items-center gap-3 w-full cursor-pointer group select-none" onClick={() => setIsOpen(true)}>
-                                        <motion.div animate={{ scale: [1, 1.04, 1], boxShadow: ["0 0 10px var(--store-primary)/20", "0 0 20px var(--store-primary)/50", "0 0 10px var(--store-primary)/20"] }} transition={{ repeat: Infinity, duration: 2.2, ease: "easeInOut" }} className="p-2.5 rounded-full bg-[var(--store-primary)] text-[var(--store-primary-text)]">
-                                            <MessageCircle size={22} strokeWidth={1.75} />
-                                        </motion.div>
+                                        <div className="p-2.5 rounded-full bg-[var(--store-primary)] text-[var(--store-primary-text)] shrink-0">
+                                            <MessageCircle size={20} strokeWidth={1.75} />
+                                        </div>
                                         <div className="flex flex-col flex-1 min-w-0">
                                             <span className="text-sm font-black text-[var(--store-text-main)] tracking-tight truncate">Pedido #{generatedOrderNumber}</span>
-                                            <span className="text-[10px] font-bold truncate mt-0.5 text-[var(--store-primary)] uppercase tracking-wider">Pendiente por WhatsApp</span>
+                                            <span className="text-[10px] font-bold truncate mt-0.5 text-[var(--store-surface-text)] uppercase tracking-wider">Pendiente por WhatsApp</span>
                                         </div>
-                                        <span className="bg-[var(--store-surface)] text-[var(--store-text-main)] border border-[var(--store-border)] px-5 py-2.5 rounded-xl font-bold text-xs shadow-sm transition-colors group-hover:bg-[var(--store-border)]/50 pointer-events-none select-none">Abrir</span>
+                                        <span className="bg-[var(--store-surface)] text-[var(--store-text-main)] border border-[var(--store-border)] px-5 py-2.5 rounded-[var(--radius-btn)] font-bold text-xs pointer-events-none select-none shrink-0">Abrir</span>
                                     </motion.div>
                                 )}
                             </div>
@@ -890,80 +1003,104 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                 )}
             </AnimatePresence>
 
-            {/*  NUEVO: DESKTOP FLOATING NUDGE (Notificación Minimalista) */}
+            {/* DESKTOP FLOATING NUDGE (Notificación Minimalista de Pedido Pendiente) */}
             <AnimatePresence>
                 {!isOpen && items.length === 0 && generatedOrderNumber && !hasClickedWhatsApp && (
                     <motion.div
-                        initial={{ opacity: 0, y: 50, scale: 0.9 }}
+                        initial={{ opacity: 0, y: 40, scale: 0.94 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 50, scale: 0.9 }}
-                        className="hidden md:flex fixed bottom-8 right-8 z-50 bg-[var(--store-surface)] p-4 rounded-2xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] border border-[var(--store-border)] items-center gap-4 max-w-sm cursor-pointer group hover:border-[var(--store-primary)]/30 transition-colors"
+                        exit={{ opacity: 0, y: 40, scale: 0.94 }}
+                        className="hidden md:flex fixed bottom-8 right-8 z-50 bg-[var(--store-surface)] p-4 rounded-2xl shadow-[0_16px_36px_-10px_rgba(0,0,0,0.12)] border border-[var(--store-border)] items-center gap-4 max-w-sm cursor-pointer group hover:border-[var(--store-text-main)]/40 transition-colors"
                         onClick={() => setIsOpen(true)}
                     >
-                        <div className="p-3 bg-[var(--store-primary)] rounded-full animate-pulse shadow-[0_0_15px_var(--store-primary)]">
-                            <MessageCircle size={24} className="text-[var(--store-primary-text)]" />
+                        <div className="p-2.5 bg-[var(--store-primary)] rounded-full shrink-0">
+                            <MessageCircle size={20} className="text-[var(--store-primary-text)]" />
                         </div>
                         <div className="flex flex-col min-w-0">
-                            <span className="text-sm font-black text-[var(--store-text-main)] tracking-tight">
+                            <span className="text-sm font-bold text-[var(--store-text-main)] tracking-tight">
                                 Pedido #{generatedOrderNumber}
                             </span>
-                            <span className="text-[11px] font-bold text-[var(--store-primary)] mt-0.5 flex items-center gap-1">
+                            <span className="text-[11px] font-medium text-[var(--store-surface-text)] mt-0.5 flex items-center gap-1.5">
                                 <TriangleAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                                Falta enviar WhatsApp
+                                Falta enviar por WhatsApp
                             </span>
                         </div>
-                        <div className="ml-2 bg-[var(--store-bg)] p-2 rounded-xl border border-[var(--store-border)] text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] group-hover:border-[var(--store-primary)]/30 transition-colors">
-                            <ArrowUpRight size={16} className="text-[var(--store-surface-text)]  group-hover:text-[var(--store-text-main)]" />
+                        <div className="ml-2 bg-[var(--store-bg)] p-2 rounded-xl border border-[var(--store-border)] text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] transition-colors">
+                            <ArrowUpRight size={15} />
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
-            {/* CAJÓN PRINCIPAL */}
+
+            {/* CAJÓN PRINCIPAL (z-[80] + Radios Responsivos en CSS Puro sin typeof window) */}
             <AnimatePresence>
                 {isOpen && (
-                    <div className="fixed inset-0 z-60 flex items-end md:items-stretch justify-end">
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={isWhatsAppInterception ? undefined : handleCloseModal} />
+                    <div className="fixed inset-0 z-[80] flex items-end md:items-stretch justify-end">
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="absolute inset-0 bg-black/55 backdrop-blur-xs"
+                            onClick={isWhatsAppInterception ? undefined : handleCloseModal}
+                        />
 
-                        {/* El contenedor raíz hereda la tipografía viva de la plantilla */}
                         <motion.div
                             variants={modalVariants}
                             initial="hidden"
                             animate="visible"
                             exit="exit"
-                            style={{
-                                borderTopLeftRadius: 'var(--radius-card, 32px)',
-                                borderBottomLeftRadius: typeof window !== 'undefined' && window.innerWidth >= 768 ? 'var(--radius-card, 32px)' : '0px',
-                                borderTopRightRadius: typeof window !== 'undefined' && window.innerWidth < 768 ? 'var(--radius-card, 32px)' : '0px',
-                                borderBottomRightRadius: '0px',
-                            }}
-                            className="relative bg-[var(--store-bg)] w-full md:w-[450px] md:h-full h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden shadow-2xl md:border-l border-[var(--store-border)]/40"
+                            className={`relative bg-[var(--store-bg)] w-full md:w-[460px] md:h-full h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.22)] md:border-l border-[var(--store-border)]/45 ${bagTheme.isSharp
+                                    ? 'rounded-none'
+                                    : 'rounded-t-[24px] md:rounded-t-none md:rounded-l-[24px]'
+                                }`}
                         >
-                            {/* HEADER (Común para Paso 1 y 2) */}
+                            {/* HEADER POLIMÓRFICO (Paso 1 adopta la identidad de la plantilla; Paso 2 se aísla en Inter) */}
                             {step !== 3 && (
-                                <div className="bg-[var(--store-surface)] px-6 pt-6 pb-4 flex justify-between items-center shrink-0 relative z-20 border-b border-[var(--store-border)]/30">
+                                <div className={`bg-[var(--store-surface)] px-5 md:px-6 pt-5 pb-4 flex justify-between items-center shrink-0 relative z-20 border-b ${bagTheme.dividerClass}`}>
                                     <AnimatePresence mode="wait">
                                         {step === 1 ? (
-                                            /* 🚀 PASO 1: "Tu Bolsa" adopta 100% la fuente del tema activo */
-                                            <motion.div key="header-1" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}>
-                                                <h2 className={`text-2xl font-black text-[var(--store-text-main)] tracking-tight leading-none ${activeTheme.layout?.card_style === 'brutalist' ? 'font-heading uppercase tracking-wider' : ''}`}>
+                                            <motion.div
+                                                key="header-1"
+                                                initial={{ opacity: 0, y: -8 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: 8 }}
+                                                className="min-w-0"
+                                            >
+                                                <h2 className={`${bagTheme.headerTitleClass} text-[var(--store-text-main)] leading-none`}>
                                                     Tu Bolsa
                                                 </h2>
-                                                <p className="text-xs text-[var(--store-surface-text)] font-medium mt-1">Revisa tus items antes de pagar</p>
+                                                <p className={`text-[11px] text-[var(--store-surface-text)] mt-1.5 leading-none ${bagTheme.isEditorial ? 'uppercase tracking-[0.18em] text-[10px]' : bagTheme.isHardware ? 'font-mono uppercase tracking-wider text-[10px]' : 'font-medium'}`}>
+                                                    {totalItemsCount === 0
+                                                        ? 'Sin artículos seleccionados'
+                                                        : `${totalItemsCount} ${totalItemsCount === 1 ? 'artículo seleccionado' : 'artículos seleccionados'}`}
+                                                </p>
                                             </motion.div>
                                         ) : (
-                                            /* 🚀 PASO 2: "Checkout" se aísla exclusivamente en Inter */
-                                            <motion.div key="header-2" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="flex items-center gap-3">
-                                                <button onClick={() => changeStep(1)} className="p-1.5 -ml-1.5 bg-[var(--store-bg)] hover:bg-[var(--store-bg)] rounded-full text-[var(--store-surface-text)] transition-colors"><ArrowLeft size={18} /></button>
+                                            <motion.div
+                                                key="header-2"
+                                                initial={{ opacity: 0, y: -8 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: 8 }}
+                                                className="flex items-center gap-3"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    onClick={() => changeStep(1)}
+                                                    className="w-8 h-8 -ml-1 bg-[var(--store-bg)] hover:opacity-80 rounded-full flex items-center justify-center text-[var(--store-text-main)] transition-opacity cursor-pointer"
+                                                    aria-label="Volver a la bolsa"
+                                                >
+                                                    <ArrowLeft size={16} strokeWidth={2} />
+                                                </button>
                                                 <div>
                                                     <h2
                                                         style={{ fontFamily: 'var(--font-inter), system-ui, -apple-system, sans-serif' }}
-                                                        className="text-2xl font-black text-[var(--store-text-main)] tracking-tight leading-none !normal-case"
+                                                        className="text-xl font-black text-[var(--store-text-main)] tracking-tight leading-none !normal-case"
                                                     >
                                                         Checkout
                                                     </h2>
                                                     <p
                                                         style={{ fontFamily: 'var(--font-inter), system-ui, -apple-system, sans-serif' }}
-                                                        className="text-xs text-[var(--store-surface-text)] font-medium mt-1"
+                                                        className="text-xs text-[var(--store-surface-text)] font-medium mt-1 leading-none"
                                                     >
                                                         Completa tu envío y pago
                                                     </p>
@@ -971,26 +1108,60 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                             </motion.div>
                                         )}
                                     </AnimatePresence>
-                                    <button onClick={handleCloseModal} className="p-2 bg-[var(--store-bg)] hover:bg-[var(--store-bg)] rounded-full transition-colors text-[var(--store-surface-text)] active:scale-95"><X size={20} /></button>
+
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        {step === 1 && items.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={clearCart}
+                                                className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors cursor-pointer"
+                                                title="Vaciar bolsa"
+                                            >
+                                                Vaciar
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={handleCloseModal}
+                                            className={`w-9 h-9 bg-[var(--store-bg)] border border-[var(--store-border)]/50 flex items-center justify-center transition-colors text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] active:scale-95 cursor-pointer ${bagTheme.isSharp ? 'rounded-none' : 'rounded-full'
+                                                }`}
+                                            aria-label="Cerrar bolsa"
+                                        >
+                                            <X size={18} strokeWidth={1.75} />
+                                        </button>
+                                    </div>
                                 </div>
                             )}
 
-                            {/* PROGRESS BAR MAYORISTA (Solo Paso 1) */}
-                            {step === 1 && wholesale.active && !isRestaurant && (
-                                <div className="bg-[var(--store-surface)] px-6 py-3 shrink-0 border-b border-[var(--store-border)]">
+                            {/* PROGRESS BAR MAYORISTA (Solo Paso 1 con artículos y Retail) */}
+                            {step === 1 && items.length > 0 && wholesale.active && !isRestaurant && (
+                                <div className={`bg-[var(--store-surface)] px-5 md:px-6 py-3 shrink-0 border-b ${bagTheme.dividerClass}`}>
                                     <div className="flex justify-between items-end mb-2">
-                                        <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-widest flex items-center gap-1"><Percent size={12} /> {isWholesaleActive ? 'Descuento Global Activado' : 'Ahorra al Mayor (Global)'}</span>
-                                        <span className="text-xs font-black text-[var(--store-text-main)]">{globalEligibleCount} / {wholesale.min_items}</span>
+                                        <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-widest flex items-center gap-1.5">
+                                            <Percent size={11} />
+                                            {isWholesaleActive ? 'Descuento Mayorista Activo' : 'Beneficio al Mayor'}
+                                        </span>
+                                        <span className="text-xs font-mono font-bold text-[var(--store-text-main)] tabular-nums">
+                                            {globalEligibleCount} / {wholesale.min_items}
+                                        </span>
                                     </div>
-                                    <div className="w-full bg-[var(--store-border)] rounded-full h-2 overflow-hidden">
+                                    <div className={`w-full bg-[var(--store-border)]/50 h-1.5 overflow-hidden ${bagTheme.isSharp ? 'rounded-none' : 'rounded-full'}`}>
                                         <motion.div
                                             initial={{ width: 0 }}
                                             animate={{ width: `${Math.min(100, (globalEligibleCount / wholesale.min_items) * 100)}%` }}
-                                            className={`h-full rounded-full transition-colors duration-500 ${isWholesaleActive ? 'bg-emerald-500' : 'bg-[var(--store-primary)]'}`}
+                                            style={{
+                                                backgroundColor: isWholesaleActive ? 'var(--store-incentive)' : 'var(--store-primary)'
+                                            }}
+                                            className={`h-full transition-colors duration-500 ${bagTheme.isSharp ? 'rounded-none' : 'rounded-full'}`}
                                         />
                                     </div>
-                                    <p className={`text-[10px] font-bold mt-2 transition-colors ${isWholesaleActive ? 'text-[var(--store-incentive)]' : 'text-[var(--store-surface-text)]'}`}>
-                                        {isWholesaleActive ? `¡Felicidades! Tienes ${wholesale.discount_percentage}% de descuento en el resto de la tienda.` : `Agrega ${wholesale.min_items - globalEligibleCount} piezas en total para ganar ${wholesale.discount_percentage}% de descuento global.`}
+                                    <p
+                                        style={{ color: isWholesaleActive ? 'var(--store-incentive)' : 'var(--store-surface-text)' }}
+                                        className="text-[11px] font-medium mt-2 leading-snug"
+                                    >
+                                        {isWholesaleActive
+                                            ? `Tienes ${wholesale.discount_percentage}% de descuento aplicado en tu compra.`
+                                            : `Agrega ${wholesale.min_items - globalEligibleCount} ${wholesale.min_items - globalEligibleCount === 1 ? 'pieza más' : 'piezas más'} para activar ${wholesale.discount_percentage}% de descuento.`}
                                     </p>
                                 </div>
                             )}
@@ -1002,337 +1173,461 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                     {/* --- PASO 1: LA BOLSA --- */}
                                     {step === 1 && (
                                         <motion.div
-                                            key="step-1" custom={direction} variants={walletVariants} initial="initial" animate="animate" exit="exit"
-                                            // 🚀 INYECCIÓN 1: overflow-hidden en el padre para cortar sangrados
-                                            className="absolute inset-0 flex flex-col h-full bg-[var(--store-surface)] w-full z-10 origin-top will-change-transform shadow-2xl overflow-hidden"
+                                            key="step-1"
+                                            custom={direction}
+                                            variants={walletVariants}
+                                            initial="initial"
+                                            animate="animate"
+                                            exit="exit"
+                                            className="absolute inset-0 flex flex-col h-full bg-[var(--store-surface)] w-full z-10 origin-top will-change-transform overflow-hidden"
                                         >
-                                            {/* 🚀 INYECCIÓN 2: transform-gpu aísla el scroll en su propia capa de video */}
-                                            {/* 🚀 DELEGAMOS EL SCROLL A FRAMER MOTION */}
                                             <motion.div
                                                 variants={scrollVariants}
-                                                className="flex-1 overflow-x-hidden scroll-smooth no-scrollbar pb-[140px]"
+                                                className={`flex-1 overflow-x-hidden scroll-smooth no-scrollbar ${items.length > 0 ? 'pb-[148px]' : 'pb-8'
+                                                    }`}
                                                 style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                                             >
-                                                <div className="space-y-0 flex-1 overflow-x-hidden">
-                                                    {/* 🚀 EL MOTOR DE COLAPSO ORGÁNICO (Cero popLayout) */}
-                                                    <AnimatePresence initial={false}>
-                                                        {displayGroups.map((group) => {
-                                                            // =========================================================
-                                                            // CASO A: TARJETA UNIFICADA DE COMBO (MINIMALIST CARD)
-                                                            // =========================================================
-                                                            if (group.type === 'bundle') {
-                                                                const firstItem = group.items[0];
+                                                {displayGroups.length === 0 ? (
+                                                    /* 💎 ESTADO VACÍO EDITORIAL (Evita pantalla en blanco y bloquea Checkout en $0,00) */
+                                                    <div className="h-full min-h-[60vh] flex flex-col items-center justify-center text-center px-8 py-16 space-y-5">
+                                                        <div
+                                                            className={`w-14 h-14 bg-[var(--store-bg)] border ${bagTheme.dividerClass} flex items-center justify-center text-[var(--store-surface-text)] ${bagTheme.isSharp ? 'rounded-none' : 'rounded-full'
+                                                                }`}
+                                                        >
+                                                            <ShoppingBag size={22} strokeWidth={1.4} />
+                                                        </div>
+
+                                                        <div className="space-y-1.5 max-w-[260px]">
+                                                            <h3 className={`text-lg text-[var(--store-text-main)] ${bagTheme.isEditorial ? 'font-heading font-normal text-2xl' : 'font-bold tracking-tight'}`}>
+                                                                Tu bolsa está vacía
+                                                            </h3>
+                                                            <p className="text-xs text-[var(--store-surface-text)] leading-relaxed">
+                                                                Explora el catálogo y agrega los artículos que desees para preparar tu pedido.
+                                                            </p>
+                                                        </div>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleCloseModal}
+                                                            className="mt-1 px-7 py-3 bg-[var(--store-primary)] text-[var(--store-primary-text)] rounded-[var(--radius-btn)] text-xs font-bold uppercase tracking-widest hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                                                        >
+                                                            Explorar catálogo
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="space-y-0 flex-1 overflow-x-hidden">
+                                                        <AnimatePresence initial={false}>
+                                                            {displayGroups.map((group) => {
+                                                                // =========================================================
+                                                                // CASO A: TARJETA POLIMÓRFICA DE COMBO (100% TOKENS NATIVOS)
+                                                                // =========================================================
+                                                                if (group.type === 'bundle') {
+                                                                    return (
+                                                                        <motion.div
+                                                                            key={group.bundleInstanceId}
+                                                                            layout="position"
+                                                                            initial={{ opacity: 0, height: 0, scale: 0.96 }}
+                                                                            animate={{ opacity: 1, height: 'auto', scale: 1 }}
+                                                                            exit={{ opacity: 0, height: 0, scale: 0.96, overflow: 'hidden' }}
+                                                                            transition={{ type: "tween", ease: "easeInOut", duration: 0.26 }}
+                                                                            className={`p-4 md:px-6 bg-[var(--store-surface)] border-b ${bagTheme.dividerClass} last:border-0 origin-top space-y-3`}
+                                                                        >
+                                                                            {/* Cabecera del Combo */}
+                                                                            <div className="flex items-center justify-between gap-3">
+                                                                                <div className="flex items-center gap-2 min-w-0">
+                                                                                    <span
+                                                                                        className={`text-[9px] font-mono font-bold uppercase tracking-wider bg-[var(--store-text-main)] text-[var(--store-bg)] px-2 py-0.5 flex items-center gap-1 shrink-0 ${bagTheme.isSharp ? 'rounded-none' : 'rounded-full'
+                                                                                            }`}
+                                                                                    >
+                                                                                        <Package size={10} strokeWidth={2.25} />
+                                                                                        <span>Combo</span>
+                                                                                    </span>
+                                                                                    <h3 className={`text-xs md:text-sm text-[var(--store-text-main)] truncate leading-tight ${bagTheme.isEditorial ? 'font-heading text-base font-normal' : 'font-bold'}`}>
+                                                                                        {group.bundleName}
+                                                                                    </h3>
+                                                                                </div>
+
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => removeBundle(group.bundleInstanceId)}
+                                                                                    className="w-8 h-8 flex items-center justify-center text-[var(--store-surface-text)] hover:text-rose-500 transition-colors shrink-0 active:scale-90 cursor-pointer"
+                                                                                    title="Eliminar combo completo"
+                                                                                >
+                                                                                    <Trash2 size={14} strokeWidth={1.75} />
+                                                                                </button>
+                                                                            </div>
+
+                                                                            {/* Bandeja de Componentes del Combo */}
+                                                                            <div className={`bg-[var(--store-bg)]/70 p-2.5 border ${bagTheme.dividerClass} space-y-2 ${bagTheme.isSharp ? 'rounded-none' : 'rounded-xl'}`}>
+                                                                                {group.items.map((subItem) => {
+                                                                                    const itemRatio =
+                                                                                        subItem.original?.bundleItemRatio ||
+                                                                                        subItem.bundleItemRatio ||
+                                                                                        Math.max(1, Math.round(subItem.quantity / group.quantity));
+
+                                                                                    return (
+                                                                                        <div key={subItem.id} className="flex items-center gap-2.5 min-w-0">
+                                                                                            <div className={`w-9 h-9 bg-[var(--store-surface)] border ${bagTheme.dividerClass} overflow-hidden relative shrink-0 ${bagTheme.isSharp ? 'rounded-none' : 'rounded-lg'}`}>
+                                                                                                <Image
+                                                                                                    src={getOptimizedUrl(subItem.image)}
+                                                                                                    alt={subItem.name}
+                                                                                                    fill
+                                                                                                    sizes="36px"
+                                                                                                    className="object-cover"
+                                                                                                />
+                                                                                            </div>
+                                                                                            <div className="flex-1 min-w-0 leading-tight">
+                                                                                                <p className="text-xs font-medium text-[var(--store-text-main)] truncate">
+                                                                                                    {itemRatio > 1 && (
+                                                                                                        <span className="font-mono font-bold text-[10px] text-[var(--store-text-main)] bg-[var(--store-surface)] px-1.5 py-0.5 rounded border border-[var(--store-border)]/70 mr-1.5">
+                                                                                                            {itemRatio}x
+                                                                                                        </span>
+                                                                                                    )}
+                                                                                                    {subItem.name}
+                                                                                                </p>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    );
+                                                                                })}
+                                                                            </div>
+
+                                                                            {/* Pie del Combo con Stepper Ergonómico de 32px */}
+                                                                            <div className="flex items-center justify-between pt-1">
+                                                                                <div className="flex flex-col">
+                                                                                    <div className="flex items-baseline gap-1.5">
+                                                                                        {group.totalFinalPrice < group.totalListPrice && (
+                                                                                            <span className="text-[10px] font-mono text-[var(--store-surface-text)] line-through tabular-nums">
+                                                                                                {formatUSD(group.totalListPrice)}
+                                                                                            </span>
+                                                                                        )}
+                                                                                        <span className="text-sm md:text-base font-bold font-mono leading-none tracking-tight text-[var(--store-text-main)] tabular-nums">
+                                                                                            {formatUSD(group.totalFinalPrice)}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <span className="text-[10px] font-mono text-[var(--store-surface-text)] mt-1 leading-none tabular-nums">
+                                                                                        {formatVES(group.totalFinalPrice * activeRate)}
+                                                                                    </span>
+                                                                                </div>
+
+                                                                                <div className={`flex items-center p-0.5 gap-1 shrink-0 ${bagTheme.stepperWrapClass}`}>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => useCart.getState().updateBundleQuantity(group.bundleInstanceId, group.quantity - 1)}
+                                                                                        disabled={group.quantity <= 1}
+                                                                                        className="w-8 h-8 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[inherit] cursor-pointer"
+                                                                                        aria-label="Restar combo"
+                                                                                    >
+                                                                                        <Minus size={13} strokeWidth={2} />
+                                                                                    </button>
+                                                                                    <span className="text-center font-mono font-bold text-xs text-[var(--store-text-main)] min-w-[22px] tabular-nums leading-none">
+                                                                                        {group.quantity}
+                                                                                    </span>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => useCart.getState().updateBundleQuantity(group.bundleInstanceId, group.quantity + 1)}
+                                                                                        disabled={group.quantity >= group.maxStock}
+                                                                                        className="w-8 h-8 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[inherit] cursor-pointer"
+                                                                                        aria-label="Sumar combo"
+                                                                                    >
+                                                                                        <Plus size={13} strokeWidth={2} />
+                                                                                    </button>
+                                                                                </div>
+                                                                            </div>
+                                                                        </motion.div>
+                                                                    );
+                                                                }
+
+                                                                // =========================================================
+                                                                // CASO B: PRODUCTO INDIVIDUAL POLIMÓRFICO POR PLANTILLA
+                                                                // =========================================================
+                                                                const item = group.item;
 
                                                                 return (
                                                                     <motion.div
-                                                                        key={group.bundleInstanceId}
+                                                                        key={item.id}
                                                                         layout="position"
-                                                                        initial={{ opacity: 0, height: 0, scale: 0.95 }}
+                                                                        initial={{ opacity: 0, height: 0, scale: 0.96 }}
                                                                         animate={{ opacity: 1, height: 'auto', scale: 1 }}
-                                                                        exit={{ opacity: 0, height: 0, scale: 0.95, overflow: 'hidden' }}
-                                                                        transition={{ type: "tween", ease: "easeInOut", duration: 0.3 }}
-                                                                        className="p-4 bg-[var(--store-surface)] border-b border-[var(--store-border)]/20 last:border-0 origin-top space-y-3"
+                                                                        exit={{ opacity: 0, height: 0, scale: 0.96, x: -16, overflow: 'hidden' }}
+                                                                        transition={{ type: "tween", ease: "easeInOut", duration: 0.26 }}
+                                                                        className={`flex gap-4 px-5 md:px-6 ${bagTheme.isEditorial ? 'py-5' : 'py-4'} bg-[var(--store-surface)] border-b ${bagTheme.dividerClass} last:border-0 origin-top`}
                                                                     >
-                                                                        {/* Cabecera del Combo */}
-                                                                        <div className="flex items-center justify-between gap-3">
-                                                                            <div className="flex items-center gap-2 min-w-0">
-                                                                                <span className="text-[9px] font-mono font-black uppercase tracking-wider bg-[var(--store-text-main)] text-[var(--store-bg)] px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 shadow-2xs">
-                                                                                    <Package size={10} strokeWidth={2.5} />
-                                                                                    <span>Combo</span>
-                                                                                </span>
-                                                                                <h3 className="text-xs md:text-[13px] font-black text-[var(--store-text-main)] truncate leading-tight">
-                                                                                    {group.bundleName}
-                                                                                </h3>
+                                                                        <div className={`${bagTheme.thumbClass} bg-[var(--store-bg)] overflow-hidden shrink-0 relative border ${bagTheme.dividerClass}`}>
+                                                                            <Image
+                                                                                src={getOptimizedUrl(item.image)}
+                                                                                alt={item.name}
+                                                                                fill
+                                                                                sizes="96px"
+                                                                                className="object-cover"
+                                                                            />
+                                                                        </div>
+
+                                                                        <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
+                                                                            <div>
+                                                                                {item.badge && !isRestaurant && (
+                                                                                    <span
+                                                                                        className={`inline-flex items-center gap-1 w-fit text-[9px] font-mono font-semibold px-2 py-0.5 tracking-wider uppercase mb-1.5 ${bagTheme.isSharp ? 'rounded-none' : 'rounded-md'
+                                                                                            } ${item.badge.type === 'pending'
+                                                                                                ? 'bg-[var(--store-bg)] text-[var(--store-surface-text)] border border-[var(--store-border)]/70 border-dashed'
+                                                                                                : 'bg-[var(--store-text-main)] text-[var(--store-bg)]'
+                                                                                            }`}
+                                                                                    >
+                                                                                        {item.badge.text}
+                                                                                    </span>
+                                                                                )}
+
+                                                                                <div className="flex justify-between items-start gap-2">
+                                                                                    <h3
+                                                                                        className={`text-[var(--store-text-main)] line-clamp-2 leading-snug pr-1 ${bagTheme.isEditorial
+                                                                                                ? 'font-heading text-[15px] font-normal tracking-wide'
+                                                                                                : bagTheme.isHardware || bagTheme.isBrutalist
+                                                                                                    ? 'text-xs md:text-[13px] font-bold uppercase tracking-tight'
+                                                                                                    : 'text-xs md:text-[13.5px] font-semibold tracking-tight'
+                                                                                            }`}
+                                                                                    >
+                                                                                        {item.name}
+                                                                                    </h3>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => removeItem(item.id)}
+                                                                                        className="w-7 h-7 -mr-1.5 -mt-1 flex items-center justify-center text-[var(--store-surface-text)] hover:text-rose-500 transition-colors shrink-0 active:scale-90 cursor-pointer"
+                                                                                        title="Eliminar"
+                                                                                    >
+                                                                                        <Trash2 size={14} strokeWidth={1.75} />
+                                                                                    </button>
+                                                                                </div>
+
+                                                                                {isRestaurant && item.foodModifiers && Array.isArray(item.foodModifiers) && item.foodModifiers.length > 0 ? (
+                                                                                    <div className="mt-1.5 pl-2.5 border-l border-[var(--store-border)]/70 space-y-0.5">
+                                                                                        {item.foodModifiers.map((mod: any, mIdx: number) => (
+                                                                                            <p key={mIdx} className="text-[11px] text-[var(--store-surface-text)] font-medium leading-tight">
+                                                                                                + {mod.name}
+                                                                                            </p>
+                                                                                        ))}
+                                                                                    </div>
+                                                                                ) : (
+                                                                                    <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1">
+                                                                                        {item.variantInfo && item.variantInfo !== 'N/A' && (
+                                                                                            <p className="text-[10px] font-mono text-[var(--store-surface-text)] tracking-wider truncate">
+                                                                                                {item.variantInfo}
+                                                                                            </p>
+                                                                                        )}
+                                                                                        {bagTheme.showSku && item.sku && (
+                                                                                            <span className="text-[9px] font-mono text-[var(--store-surface-text)]/70 uppercase">
+                                                                                                SKU: {item.sku}
+                                                                                            </span>
+                                                                                        )}
+                                                                                    </div>
+                                                                                )}
+
+                                                                                {item.foodNotes && (
+                                                                                    <div
+                                                                                        style={{
+                                                                                            backgroundColor: 'color-mix(in srgb, var(--store-text-main) 5%, var(--store-bg))'
+                                                                                        }}
+                                                                                        className="mt-2 px-2.5 py-1.5 rounded-lg border border-[var(--store-border)]/60 text-[11px] text-[var(--store-text-main)] leading-snug"
+                                                                                    >
+                                                                                        <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-[var(--store-surface-text)] mr-1.5">
+                                                                                            Nota:
+                                                                                        </span>
+                                                                                        &ldquo;{item.foodNotes}&rdquo;
+                                                                                    </div>
+                                                                                )}
                                                                             </div>
 
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => removeItem(firstItem.id)}
-                                                                                className="text-[var(--store-surface-text)] hover:text-red-500 transition-colors p-1 shrink-0 active:scale-90"
-                                                                                title="Eliminar combo completo"
-                                                                            >
-                                                                                <Trash2 size={13} />
-                                                                            </button>
-                                                                        </div>
-
-                                                                        {/* Bandeja de Platos/Productos incluidos con multiplicador visible */}
-                                                                        <div className="bg-[var(--store-bg)]/60 rounded-xl p-2.5 border border-[var(--store-border)]/40 space-y-2">
-                                                                            {group.items.map((subItem) => {
-                                                                                // 💎 RESOLUCIÓN ROBUSTA: Lee el ratio guardado o deduce (cantidad_total / combos_pedidos)
-                                                                                const itemRatio = subItem.original?.bundleItemRatio
-                                                                                    || subItem.bundleItemRatio
-                                                                                    || Math.max(1, Math.round(subItem.quantity / group.quantity))
-
-                                                                                return (
-                                                                                    <div key={subItem.id} className="flex items-center gap-2.5 min-w-0">
-                                                                                        <div className="w-8 h-8 rounded-lg bg-[var(--store-surface)] border border-[var(--store-border)]/50 overflow-hidden relative shrink-0">
-                                                                                            <Image
-                                                                                                src={getOptimizedUrl(subItem.image)}
-                                                                                                alt={subItem.name}
-                                                                                                fill
-                                                                                                sizes="32px"
-                                                                                                className="object-cover"
-                                                                                            />
+                                                                            <div className="flex items-end justify-between gap-2 mt-3 pt-2">
+                                                                                <div className="flex flex-col min-w-0">
+                                                                                    {item.finalListPrice < item.listPrice ? (
+                                                                                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                                                                                            <span className="text-[10px] font-mono text-[var(--store-surface-text)] line-through tabular-nums">
+                                                                                                {formatUSD(item.listPrice * item.quantity)}
+                                                                                            </span>
+                                                                                            <span className="text-sm md:text-[15px] font-bold font-mono leading-none tracking-tight text-[var(--store-badge-discount-bg)] tabular-nums">
+                                                                                                {formatUSD(item.finalListPrice * item.quantity)}
+                                                                                            </span>
                                                                                         </div>
-                                                                                        <div className="flex-1 min-w-0 leading-tight">
-                                                                                            <p className="text-[11px] font-bold text-[var(--store-text-main)] truncate">
-                                                                                                {itemRatio > 1 && (
-                                                                                                    <span className="font-mono font-black text-neutral-950 bg-neutral-100 px-1 py-0.2 rounded border border-neutral-200/80 mr-1">
-                                                                                                        {itemRatio}x
-                                                                                                    </span>
-                                                                                                )}
-                                                                                                {subItem.name}
-                                                                                            </p>
-                                                                                        </div>
-                                                                                    </div>
-                                                                                )
-                                                                            })}
-                                                                        </div>
-
-                                                                        {/* Pie: Precio del Combo y Stepper de Cantidad del Paquete */}
-                                                                        <div className="flex items-center justify-between pt-1">
-                                                                            <div className="flex flex-col">
-                                                                              <div className="flex items-baseline gap-1.5">
-                                                                                    {group.totalFinalPrice < group.totalListPrice && (
-                                                                                        <span className="text-[9px] font-mono text-[var(--store-surface-text)] line-through">
-                                                                                            {formatUSD(group.totalListPrice)}
+                                                                                    ) : (
+                                                                                        <span className="text-sm md:text-[15px] font-bold font-mono leading-none tracking-tight text-[var(--store-text-main)] tabular-nums">
+                                                                                            {formatUSD(item.listPrice * item.quantity)}
                                                                                         </span>
                                                                                     )}
-                                                                                    <span className="text-sm md:text-base font-black font-mono leading-none tracking-tight text-[var(--store-text-main)]">
-                                                                                        {formatUSD(group.totalFinalPrice)}
+                                                                                    <span className="text-[10px] font-mono text-[var(--store-surface-text)] mt-1 leading-none tabular-nums">
+                                                                                        {formatVES(item.finalListPrice * item.quantity * activeRate)}
                                                                                     </span>
                                                                                 </div>
-                                                                                <span className="text-[9px] font-mono font-medium text-[var(--store-surface-text)] mt-0.5 leading-none tabular-nums">
-                                                                                    {formatVES(group.totalFinalPrice * activeRate)}
-                                                                                </span>
-                                                                            </div>
 
-                                                                            {/* 🚀 Stepper Conectado a updateBundleQuantity */}
-                                                                            <div className="flex items-center p-0.5 gap-2 border border-[var(--store-border)]/60 bg-[var(--store-bg)] rounded-[var(--radius-btn)] shrink-0">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => useCart.getState().updateBundleQuantity(group.bundleInstanceId, group.quantity - 1)}
-                                                                                    disabled={group.quantity <= 1}
-                                                                                    className="w-5 h-5 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[var(--radius-btn)]"
-                                                                                >
-                                                                                    <Minus size={12} strokeWidth={2.5} />
-                                                                                </button>
-                                                                                <span className="text-center font-mono font-bold text-xs text-[var(--store-text-main)] w-3.5 leading-none">
-                                                                                    {group.quantity}
-                                                                                </span>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => useCart.getState().updateBundleQuantity(group.bundleInstanceId, group.quantity + 1)}
-                                                                                    disabled={group.quantity >= group.maxStock}
-                                                                                    className="w-5 h-5 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[var(--radius-btn)]"
-                                                                                >
-                                                                                    <Plus size={12} strokeWidth={2.5} />
-                                                                                </button>
+                                                                                {/* Stepper Ergonómico de 32px x 32px */}
+                                                                                <div className={`flex items-center p-0.5 gap-1 shrink-0 ${bagTheme.stepperWrapClass}`}>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                                                                                        disabled={item.quantity <= 1}
+                                                                                        className="w-8 h-8 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[inherit] cursor-pointer"
+                                                                                        aria-label="Restar unidad"
+                                                                                    >
+                                                                                        <Minus size={13} strokeWidth={2} />
+                                                                                    </button>
+                                                                                    <span className="text-center font-mono font-bold text-xs text-[var(--store-text-main)] min-w-[22px] tabular-nums leading-none">
+                                                                                        {item.quantity}
+                                                                                    </span>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                                                                        disabled={item.quantity >= (item.maxStock ?? 9999)}
+                                                                                        className="w-8 h-8 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[inherit] cursor-pointer"
+                                                                                        aria-label="Sumar unidad"
+                                                                                    >
+                                                                                        <Plus size={13} strokeWidth={2} />
+                                                                                    </button>
+                                                                                </div>
                                                                             </div>
                                                                         </div>
                                                                     </motion.div>
                                                                 );
-                                                            }
+                                                            })}
+                                                        </AnimatePresence>
+                                                    </div>
+                                                )}
+                                                {/* 💎 CROSS-SELLING SINCRONIZADO (Promociones reales, cardStyle nativo y ancho Golden Peek) */}
+                                                {isCrossSellReady && items.length > 0 && recommendedProducts.length > 0 && !isRestaurant && (
+                                                    <div className={`mt-4 border-t ${bagTheme.dividerClass} px-5 md:px-6 pt-7 pb-4 bg-[var(--store-surface)]`}>
+                                                        <div className="flex items-baseline justify-between mb-4">
+                                                            <h3
+                                                                className={`text-[var(--store-text-main)] ${bagTheme.isEditorial
+                                                                        ? 'font-heading text-lg font-normal tracking-wide'
+                                                                        : bagTheme.isHardware || bagTheme.isBrutalist
+                                                                            ? 'font-mono text-xs font-bold uppercase tracking-widest'
+                                                                            : 'text-sm font-bold tracking-tight'
+                                                                    }`}
+                                                            >
+                                                                También te podría interesar
+                                                            </h3>
+                                                        </div>
 
-                                                            // =========================================================
-                                                            // CASO B: PRODUCTO INDIVIDUAL SUELTO (REGULAR)
-                                                            // =========================================================
-                                                         const item = group.item;
-                                                            const isExempt = item?.isTaxExempt === true;
-
-                                                            return (
-                                                                <motion.div
-                                                                    key={item.id}
-                                                                    layout="position"
-                                                                    initial={{ opacity: 0, height: 0, scale: 0.9 }}
-                                                                    animate={{ opacity: 1, height: 'auto', scale: 1 }}
-                                                                    exit={{ opacity: 0, height: 0, scale: 0.9, x: -20, overflow: 'hidden' }}
-                                                                    transition={{ type: "tween", ease: "easeInOut", duration: 0.3 }}
-                                                                    className="flex gap-4 p-4 bg-[var(--store-surface)] border-b border-[var(--store-border)]/20 last:border-0 origin-top"
-                                                                >
-                                                                    <div className={`w-20 h-20 bg-[var(--store-surface)] overflow-hidden shrink-0 relative border border-[var(--store-border)]/50 ${activeTheme.layout?.card_style === 'brutalist' ? 'rounded-none' : 'rounded-xl'}`}>
-                                                                        <Image
-                                                                            src={getOptimizedUrl(item.image)}
-                                                                            alt={item.name}
-                                                                            fill
-                                                                            sizes="80px"
-                                                                            className="object-cover"
-                                                                        />
-                                                                    </div>
-
-                                                                    <div className="flex-1 flex flex-col justify-between py-0.5 min-w-0">
-                                                                        <div>
-                                                                            {item.badge && !isRestaurant && (
-                                                                                <span className={`inline-flex items-center gap-1 w-fit text-[8px] md:text-[9px] font-mono font-bold px-1.5 py-0.5 rounded tracking-wider uppercase mb-1 transition-colors ${item.badge.type === 'pending'
-                                                                                    ? 'bg-[var(--store-bg)] text-[var(--store-surface-text)] border border-[var(--store-border)]/60 border-dashed'
-                                                                                    : 'bg-[var(--store-text-main)] text-[var(--store-bg)]'
-                                                                                    }`}>
-                                                                                    {item.badge.text}
-                                                                                </span>
-                                                                            )}
-
-                                                                            <div className="flex justify-between items-start gap-2">
-                                                                                <h3 className="text-xs md:text-[13px] font-bold text-[var(--store-text-main)] line-clamp-2 leading-snug tracking-tight pr-1">
-                                                                                    {item.name}
-                                                                                </h3>
-                                                                                <button onClick={() => removeItem(item.id)} className="text-[var(--store-surface-text)] hover:text-red-500 transition-colors p-1 shrink-0 active:scale-90" title="Eliminar">
-                                                                                    <Trash2 size={13} />
-                                                                                </button>
-                                                                            </div>
-
-                                                                            {isRestaurant && item.foodModifiers && Array.isArray(item.foodModifiers) && item.foodModifiers.length > 0 ? (
-                                                                                <div className="mt-1 pl-2 border-l border-[var(--store-border)]/70 space-y-0.5">
-                                                                                    {item.foodModifiers.map((mod: any, mIdx: number) => (
-                                                                                        <p key={mIdx} className="text-[10px] text-[var(--store-surface-text)] font-medium leading-tight">
-                                                                                            + {mod.name}
-                                                                                        </p>
-                                                                                    ))}
-                                                                                </div>
-                                                                            ) : (
-                                                                                item.variantInfo && item.variantInfo !== 'N/A' && (
-                                                                                    <p className="text-[10px] font-mono text-[var(--store-surface-text)] tracking-wider mt-0.5 truncate">
-                                                                                        {item.variantInfo}
-                                                                                    </p>
-                                                                                )
-                                                                            )}
-
-                                                                            {item.foodNotes && (
-                                                                                <div className="mt-1.5 p-1.5 rounded-md bg-amber-50/70 border border-amber-200/50 text-[10px] text-amber-900 font-medium leading-tight">
-                                                                                    <span className="font-bold font-mono text-[9px] uppercase tracking-wider text-amber-700 mr-1">Nota:</span>
-                                                                                    &quot;{item.foodNotes}&quot;
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-
-                                                                        <div className="flex items-end justify-between gap-2 mt-2 pt-1.5 border-t border-[var(--store-border)]/20">
-                                                                            <div className="flex flex-col min-w-0">
-                                                                               {item.finalListPrice < item.listPrice ? (
-                                                                                    <div className="flex items-baseline gap-1.5 flex-wrap">
-                                                                                        <span className="text-[9px] font-mono text-[var(--store-surface-text)] line-through">
-                                                                                            {formatUSD(item.listPrice * item.quantity)}
-                                                                                        </span>
-                                                                                        <span className="text-sm md:text-base font-black font-mono leading-none tracking-tight text-red-500">
-                                                                                            {formatUSD(item.finalListPrice * item.quantity)}
-                                                                                        </span>
-                                                                                    </div>
-                                                                                ) : (
-                                                                                    <span className="text-sm md:text-base font-black font-mono leading-none tracking-tight text-[var(--store-text-main)]">
-                                                                                        {formatUSD(item.listPrice * item.quantity)}
-                                                                                    </span>
-                                                                                )}
-                                                                                <span className="text-[9px] font-mono font-medium text-[var(--store-surface-text)] mt-0.5 leading-none tabular-nums">
-                                                                                    {formatVES(item.finalListPrice * item.quantity * activeRate)}
-                                                                                </span>
-                                                                            </div>
-
-                                                                            <div className="flex items-center p-0.5 gap-2 border border-[var(--store-border)]/60 bg-[var(--store-bg)] rounded-[var(--radius-btn)] shrink-0">
-                                                                                <button onClick={() => updateQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1} className="w-5 h-5 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[var(--radius-btn)]">
-                                                                                    <Minus size={12} strokeWidth={2.5} />
-                                                                                </button>
-                                                                                <span className="text-center font-mono font-bold text-xs text-[var(--store-text-main)] w-3.5 leading-none">{item.quantity}</span>
-                                                                                <button onClick={() => updateQuantity(item.id, item.quantity + 1)} disabled={item.quantity >= (item.maxStock ?? 9999)} className="w-5 h-5 flex items-center justify-center text-[var(--store-text-main)] hover:bg-[var(--store-surface)] disabled:opacity-30 transition-all active:scale-90 rounded-[var(--radius-btn)]">
-                                                                                    <Plus size={12} strokeWidth={2.5} />
-                                                                                </button>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                </motion.div>
-                                                            );
-                                                        })}
-                                                    </AnimatePresence>
-                                                </div>
-                                                {/* CROSS-SELLING (Geometría Elástica y Aislamiento de Hover por Grupo Nominado) */}
-                                                {isCrossSellReady && recommendedProducts.length > 0 && !isRestaurant && (
-                                                    <div className={`mt-8 border-t p-5 md:px-6 border-[var(--store-border)]/30 pt-8 pb-4 bg-[var(--store-surface)]`}>
-                                                        {activeTheme.layout?.card_style === 'brutalist' ? (
-                                                            <div className="flex items-end justify-between mb-5 border-b border-[var(--store-border)]/30 pb-3">
-                                                                <div className="flex flex-col">
-                                                                    <span className="text-[9px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-[0.2em] mb-1">// MAS PARA TI</span>
-                                                                    <h3 className="text-sm md:text-base font-bold text-[var(--store-text-main)] font-heading uppercase tracking-[0.1em]">SUGERENCIAS</h3>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="flex items-center justify-between mb-4">
-                                                                <h3 className="text-sm font-black text-[var(--store-text-main)] uppercase tracking-widest">Mas para ti</h3>
-                                                                <span className="text-[10px] font-bold text-[var(--store-text-main)] uppercase">Sugerencias</span>
-                                                            </div>
-                                                        )}
-
-                                                        {/* 🛡️ SE TRADUCE 'group' A 'group/carousel' PARA AISLAR EL CONTEXTO VISUAL */}
                                                         <div className="w-full relative group/carousel flex items-center overflow-hidden">
-
-                                                            {/* Flecha Izquierda: Responde estrictamente a md:group-hover/carousel:opacity-100 */}
-                                                            <div className={`absolute left-2 z-30 hidden md:flex items-center transition-all duration-300 md:opacity-0 md:group-hover/carousel:opacity-100 ${scrollStatus.left ? 'pointer-events-auto scale-100' : 'md:!opacity-0 pointer-events-none scale-95'
-                                                                }`}>
+                                                            {/* Flecha Izquierda Desktop */}
+                                                            <div
+                                                                className={`absolute left-1.5 z-30 hidden md:flex items-center transition-all duration-200 md:opacity-0 md:group-hover/carousel:opacity-100 ${scrollStatus.left ? 'pointer-events-auto scale-100' : 'md:!opacity-0 pointer-events-none scale-95'
+                                                                    }`}
+                                                            >
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => scrollRecommend('left')}
-                                                                    className="p-2 rounded-full bg-[var(--store-surface)] text-[var(--store-text-main)] shadow-[0_4px_20px_rgba(0,0,0,0.08)] active:scale-95 transition-all duration-150 border border-[var(--store-border)]/10"
+                                                                    className="w-8 h-8 rounded-full bg-[var(--store-surface)] text-[var(--store-text-main)] border border-[var(--store-border)]/70 flex items-center justify-center shadow-xs active:scale-90 transition-all cursor-pointer"
                                                                     aria-label="Desplazar izquierda"
                                                                 >
-                                                                    <ChevronLeft size={14} strokeWidth={2.5} />
+                                                                    <ChevronLeft size={14} strokeWidth={2} />
                                                                 </button>
                                                             </div>
 
-                                                            {/* Tira Horizontal de Scroll */}
+                                                            {/* Tira Horizontal con Golden Peek (w-[58%] en mobile para que ProductCard respire) */}
                                                             <div
                                                                 ref={recommendScrollRef}
                                                                 onScroll={checkScrollStatus}
-                                                                className="flex flex-row flex-nowrap overflow-x-auto overflow-y-hidden pt-3 gap-3 pb-4 snap-x no-scrollbar items-stretch w-full"
+                                                                className="flex flex-row flex-nowrap overflow-x-auto overflow-y-hidden pt-2 gap-3.5 pb-4 snap-x snap-mandatory no-scrollbar items-start w-full"
                                                                 style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', ...recommendedMaskStyle }}
                                                             >
                                                                 {recommendedProducts.map((product, index) => {
-                                                                    const cashPrice = Number(product.usd_cash_price || 0)
-                                                                    const markup = Number(product.usd_penalty || 0)
-                                                                    const pricing = { cashPrice, priceInBs: (cashPrice + markup) * activeRate, discountPercent: 0, hasDiscount: markup > 0, listPrice: cashPrice + markup, isPromo: false, compareAt: Number(product.compare_at_usd || 0) }
+                                                                    const rawCashPrice = Number(product.usd_cash_price || 0);
+                                                                    const markup = Number(product.usd_penalty || 0);
+                                                                    const rawListPrice = rawCashPrice + markup;
 
-                                                                    const isCompletelyOutOfStock = product.product_variants && product.product_variants.length > 0
-                                                                        ? product.product_variants.reduce((acc: number, variant: any) => acc + (variant.stock || 0), 0) <= 0
-                                                                        : (product.stock || 0) <= 0;
+                                                                    const bestPromo = crossSellPromoMap.get(String(product.id)) || null;
+                                                                    const promoDiscountPct =
+                                                                        bestPromo && bestPromo.promo_type === 'percentage' && Number(bestPromo.discount_percentage) > 0
+                                                                            ? Number(bestPromo.discount_percentage)
+                                                                            : 0;
+                                                                    const bogoBadge =
+                                                                        bestPromo && bestPromo.promo_type === 'bogo' && Number(bestPromo.bogo_buy) > 0
+                                                                            ? `${bestPromo.bogo_buy}x${bestPromo.bogo_pay}`
+                                                                            : null;
+
+                                                                    const discountFactor = promoDiscountPct > 0 ? 1 - promoDiscountPct / 100 : 1;
+                                                                    const pricing = {
+                                                                        cashPrice: rawCashPrice * discountFactor,
+                                                                        priceInBs: rawListPrice * discountFactor * activeRate,
+                                                                        discountPercent: rawListPrice > 0 ? Math.round((markup / rawListPrice) * 100) : 0,
+                                                                        hasDiscount: markup > 0,
+                                                                        promoDiscountPct,
+                                                                        bogoBadge
+                                                                    };
+
+                                                                    const isCompletelyOutOfStock =
+                                                                        product.product_variants && product.product_variants.length > 0
+                                                                            ? product.product_variants.reduce((acc: number, variant: any) => acc + (Number(variant.stock) || 0), 0) <= 0
+                                                                            : (product.stock || 0) <= 0;
 
                                                                     return (
-                                                                        <div key={product.id} className="w-[calc(45%-6px)] md:w-[calc(40%-12px)] shrink-0 snap-start flex flex-col [&>div]:h-full">
+                                                                        <div key={product.id} className="w-[58%] md:w-[46%] shrink-0 snap-start flex flex-col">
                                                                             <ProductCard
                                                                                 product={product}
                                                                                 pricing={pricing}
-                                                                                onOpen={(p) => { setIsOpen(false); document.dispatchEvent(new CustomEvent('openProductModal', { detail: p })); }}
+                                                                                onOpen={(p) => {
+                                                                                    setIsOpen(false);
+                                                                                    document.dispatchEvent(new CustomEvent('openProductModal', { detail: p }));
+                                                                                }}
                                                                                 isOutOfStock={isCompletelyOutOfStock}
                                                                                 index={index}
                                                                                 isFavorite={favoriteIds.has(String(product.id))}
-                                                                                showTaxIndicator={storeConfig?.show_tax_in_catalog === true && storeConfig?.fiscal_profile !== 'informal'} // 🚀 AÑADIDO
-                                                                                taxPercentage={storeConfig?.default_tax_percentage || 16} // 🚀 AÑADIDO
-                                                                                 mediaConfig={activeTheme.layout?.card_media} // 🚀 INYECTADO AQUÍ
+                                                                                showTaxIndicator={storeConfig?.show_tax_in_catalog === true && storeConfig?.fiscal_profile !== 'informal'}
+                                                                                taxPercentage={storeConfig?.default_tax_percentage || 16}
+                                                                                cardStyle={cardStyle as any}
+                                                                                mediaConfig={activeTheme.layout?.card_media}
                                                                             />
                                                                         </div>
-                                                                    )
+                                                                    );
                                                                 })}
                                                             </div>
 
-                                                            {/* Flecha Derecha: Responde estrictamente a md:group-hover/carousel:opacity-100 */}
-                                                            <div className={`absolute right-2 z-30 hidden md:flex items-center transition-all duration-300 md:opacity-0 md:group-hover/carousel:opacity-100 ${scrollStatus.right || !scrollStatus.left ? 'pointer-events-auto scale-100' : 'md:!opacity-0 pointer-events-none scale-95'
-                                                                }`}>
+                                                            {/* Flecha Derecha Desktop */}
+                                                            <div
+                                                                className={`absolute right-1.5 z-30 hidden md:flex items-center transition-all duration-200 md:opacity-0 md:group-hover/carousel:opacity-100 ${scrollStatus.right ? 'pointer-events-auto scale-100' : 'md:!opacity-0 pointer-events-none scale-95'
+                                                                    }`}
+                                                            >
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => scrollRecommend('right')}
-                                                                    className="p-2 rounded-full bg-[var(--store-surface)] text-[var(--store-text-main)] shadow-[0_4px_20px_rgba(0,0,0,0.08)] active:scale-95 transition-all duration-150 border border-[var(--store-border)]/10"
+                                                                    className="w-8 h-8 rounded-full bg-[var(--store-surface)] text-[var(--store-text-main)] border border-[var(--store-border)]/70 flex items-center justify-center shadow-xs active:scale-90 transition-all cursor-pointer"
                                                                     aria-label="Desplazar derecha"
                                                                 >
-                                                                    <ChevronRight size={14} strokeWidth={2.5} />
+                                                                    <ChevronRight size={14} strokeWidth={2} />
                                                                 </button>
                                                             </div>
-
                                                         </div>
                                                     </div>
                                                 )}
 
-
-                                                {/* 🚀 NUDGE DE AHORRO: Actualizado con IVA Proporcional */}
-                                                {step1FxSavings > 0 && (
-                                                    <div className="px-4 pb-10 bg-[var(--store-bg)] pt-6">
-                                                        <div className="bg-[#1b1b1b] p-4 rounded-xl flex items-center gap-3 border">
-                                                            <BadgeDollarSign size={30} strokeWidth={1.5} className='text-white' />
-                                                            <div className="flex flex-col">
-                                                                <span className="text-xs font-bold text-white tracking-wide">Paga en Efectivo o Zelle</span>
-                                                                <span className="text-[11px] font-medium text-white mt-0.5">
-                                                                    Y tu total bajará a <b className="text-white ml-0.5 text-sm">{currencySymbol}{step1CashUSD.toFixed(2)}</b>
+                                                {/* 💎 NUDGE DE AHORRO EN DIVISAS DINÁMICO (Sin #1b1b1b quemado, 100% métodos reales activos) */}
+                                                {items.length > 0 && step1FxSavings > 0 && (
+                                                    <div className="px-5 md:px-6 pt-3 pb-6 bg-[var(--store-surface)]">
+                                                        <div
+                                                            style={{
+                                                                backgroundColor: 'color-mix(in srgb, var(--store-incentive) 9%, var(--store-bg))',
+                                                                borderColor: 'color-mix(in srgb, var(--store-incentive) 28%, var(--store-border))'
+                                                            }}
+                                                            className={`p-4 flex items-center gap-3.5 border ${bagTheme.isSharp ? 'rounded-none' : 'rounded-xl'
+                                                                }`}
+                                                        >
+                                                            <div
+                                                                style={{
+                                                                    backgroundColor: 'color-mix(in srgb, var(--store-incentive) 14%, transparent)',
+                                                                    color: 'var(--store-incentive)'
+                                                                }}
+                                                                className={`w-10 h-10 flex items-center justify-center shrink-0 ${bagTheme.isSharp ? 'rounded-none' : 'rounded-full'
+                                                                    }`}
+                                                            >
+                                                                <BadgeDollarSign size={20} strokeWidth={1.75} />
+                                                            </div>
+                                                            <div className="flex flex-col min-w-0">
+                                                                <span className="text-xs font-bold text-[var(--store-text-main)] tracking-tight leading-snug">
+                                                                    {activeFxPaymentSummary}
+                                                                </span>
+                                                                <span className="text-[11px] font-normal text-[var(--store-surface-text)] mt-0.5 leading-snug">
+                                                                    Tu total baja a{' '}
+                                                                    <strong className="font-mono font-bold text-[var(--store-incentive)] tabular-nums">
+                                                                        {formatUSD(step1CashUSD)}
+                                                                    </strong>{' '}
+                                                                    (ahorras {formatUSD(step1FxSavings)})
                                                                 </span>
                                                             </div>
                                                         </div>
@@ -1340,35 +1635,47 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                 )}
                                             </motion.div>
 
-                                            {/* 2. FOOTER ABSOLUTO DE LA BOLSA (Línea Base Plana & Simétrica) */}
-                                            <div className="absolute bottom-0 left-0 right-0 w-full bg-[var(--store-surface)]/95 backdrop-blur-xl px-5 py-4 z-20 border-t border-[var(--store-border)]/40 shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
-                                                <div className="flex justify-between items-center mb-3">
-                                                    <div className="flex flex-col">
-                                                        <p className="text-[10px] font-mono font-bold text-[var(--store-surface-text)] uppercase tracking-wider">Total Final</p>
-                                                        {storeConfig?.show_tax_in_catalog && isStrictTax && step1TaxAmountUSD > 0 && (
-                                                            <span className="text-[8px] font-mono text-[var(--store-surface-text)]/70 uppercase">
-                                                                Inc. ${step1TaxAmountUSD.toFixed(2)} IVA
-                                                            </span>
-                                                        )}
-                                                    </div>
+                                            {/* 2. FOOTER ABSOLUTO CONDICIONAL DE LA BOLSA (Solo visible si items.length > 0) */}
+                                            {items.length > 0 && (
+                                                <div className={`absolute bottom-0 left-0 right-0 w-full bg-[var(--store-surface)]/95 backdrop-blur-xl px-5 md:px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] z-20 border-t ${bagTheme.dividerClass} shadow-[0_-8px_24px_rgba(0,0,0,0.04)]`}>
+                                                    <div className="flex justify-between items-end mb-3.5">
+                                                        <div className="flex flex-col">
+                                                            <p
+                                                                className={`text-[10px] font-bold text-[var(--store-surface-text)] uppercase ${bagTheme.isEditorial ? 'tracking-[0.2em]' : 'font-mono tracking-wider'
+                                                                    }`}
+                                                            >
+                                                                Total Estimado
+                                                            </p>
+                                                            {storeConfig?.show_tax_in_catalog && isStrictTax && step1TaxAmountUSD > 0 && (
+                                                                <span className="text-[9px] font-mono text-[var(--store-surface-text)]/75 mt-0.5">
+                                                                    Incluye {formatUSD(step1TaxAmountUSD)} IVA
+                                                                </span>
+                                                            )}
+                                                        </div>
 
-                                                  <div className="flex flex-col items-end">
-                                                        <span className="text-lg md:text-xl font-mono font-black text-[var(--store-text-main)] leading-none tracking-tight tabular-nums">
-                                                            {formatUSD(step1GrandTotalUSD)}
-                                                        </span>
-                                                        <span className="text-[10px] font-mono font-bold text-[var(--store-surface-text)] mt-1 leading-none tabular-nums">
-                                                            {formatVES(step1GrandTotalBs)}
-                                                        </span>
+                                                        <div className="flex flex-col items-end">
+                                                            <span
+                                                                className={`text-lg md:text-xl leading-none tracking-tight tabular-nums text-[var(--store-text-main)] ${bagTheme.isEditorial ? 'font-heading font-medium text-2xl' : 'font-mono font-black'
+                                                                    }`}
+                                                            >
+                                                                {formatUSD(step1GrandTotalUSD)}
+                                                            </span>
+                                                            <span className="text-[10px] font-mono font-semibold text-[var(--store-surface-text)] mt-1 leading-none tabular-nums">
+                                                                {formatVES(step1GrandTotalBs)}
+                                                            </span>
+                                                        </div>
                                                     </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => changeStep(2)}
+                                                        className={`w-full bg-[var(--store-primary)] text-[var(--store-primary-text)] h-12 px-6 rounded-[var(--radius-btn)] text-xs font-bold uppercase tracking-widest hover:opacity-90 transition-all active:scale-[0.985] flex items-center justify-center gap-2 border border-[var(--store-border)]/30 cursor-pointer ${bagTheme.isHardware ? 'font-mono' : ''
+                                                            }`}
+                                                    >
+                                                        <span>{bagTheme.ctaLabel}</span>
+                                                        <ChevronRight size={15} strokeWidth={2.25} />
+                                                    </button>
                                                 </div>
-                                                <button
-                                                    onClick={() => changeStep(2)}
-                                                    className="w-full bg-[var(--store-primary)] text-[var(--store-primary-text)] h-12 px-6 rounded-[var(--radius-btn)] font-sans font-bold text-xs uppercase tracking-widest hover:opacity-90 transition-all active:scale-[0.98] flex items-center justify-center gap-2 border border-[var(--store-border)]/40 shadow-sm"
-                                                >
-                                                    <span>IR AL CHECKOUT</span>
-                                                    <ChevronRight size={15} strokeWidth={2.5} />
-                                                </button>
-                                            </div>
+                                            )}
                                         </motion.div>
                                     )}
                                     {/* --- PASO 2: CAJA REGISTRADORA (HIJO - Aislamiento exclusivo de Checkout en Inter) --- */}
@@ -1429,166 +1736,187 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                             </motion.div>
                                         </motion.div>
                                     )}
-                                    {/* --- PASO 3: ÉXITO --- */}
+                                  {/* --- PASO 3: ÉXITO (Con Scroll Seguro en Móviles Compactos) --- */}
                                     {step === 3 && (
                                         <motion.div
                                             key="step-3"
-                                            custom={direction} variants={walletVariants} initial="initial" animate="animate" exit="exit"
-                                            className="absolute inset-0 flex flex-col items-center justify-center p-6 md:p-10 text-center bg-[var(--store-bg)] z-30 origin-top will-change-transform shadow-[0_-20px_40px_rgba(0,0,0,0.3)]"
+                                            custom={direction}
+                                            variants={walletVariants}
+                                            initial="initial"
+                                            animate="animate"
+                                            exit="exit"
+                                            className="absolute inset-0 flex flex-col overflow-y-auto no-scrollbar p-6 md:p-8 text-center bg-[var(--store-bg)] z-30 origin-top will-change-transform"
                                         >
+                                            {/* MODAL DE INTERCEPCIÓN (Confirmación WhatsApp) */}
+                                            <AnimatePresence>
+                                                {isWhatsAppInterception && (
+                                                    <motion.div
+                                                        initial={{ opacity: 0 }}
+                                                        animate={{ opacity: 1 }}
+                                                        exit={{ opacity: 0 }}
+                                                        className="fixed md:absolute inset-0 z-[100] flex items-center justify-center p-5 bg-[var(--store-bg)]/70 backdrop-blur-xl"
+                                                    >
+                                                        <motion.div
+                                                            initial={{ scale: 0.96, opacity: 0, y: 12 }}
+                                                            animate={{ scale: 1, opacity: 1, y: 0 }}
+                                                            exit={{ scale: 0.96, opacity: 0, y: -12 }}
+                                                            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                                                            className={`bg-[var(--store-surface)] w-full max-w-sm p-7 md:p-9 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.12)] border border-[var(--store-border)]/50 flex flex-col items-center text-center overflow-hidden ${
+                                                                bagTheme.isSharp ? 'rounded-none' : 'rounded-3xl'
+                                                            }`}
+                                                        >
+                                                            <div className="w-16 h-16 bg-[var(--store-primary)]/10 rounded-full flex items-center justify-center mb-5">
+                                                                <AlertCircle size={30} className="text-[var(--store-text-main)]" strokeWidth={2} />
+                                                            </div>
+                                                            <h3 className={`text-xl text-[var(--store-text-main)] tracking-tight leading-none mb-3 ${bagTheme.isEditorial ? 'font-heading font-normal text-2xl' : 'font-black'}`}>
+                                                                ¡Falta un paso!
+                                                            </h3>
+                                                            <p className="text-xs md:text-sm font-normal text-[var(--store-surface-text)] leading-relaxed mb-7">
+                                                                Tu pedido <strong className="text-[var(--store-text-main)] font-bold">#{generatedOrderNumber}</strong> está reservado, pero necesitamos que nos envíes el resumen para procesarlo de inmediato.
+                                                            </p>
 
-                                          {/* 🚀 MODAL DE INTERCEPCIÓN (PEAJE PSICOLÓGICO) */}
-<AnimatePresence>
-    {isWhatsAppInterception && (
-        <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-[100] flex items-center justify-center p-5 bg-[var(--store-bg)]/60 backdrop-blur-xl"
-        >
-            <motion.div
-                initial={{ scale: 0.95, opacity: 0, y: 15 }}
-                animate={{ scale: 1, opacity: 1, y: 0 }}
-                exit={{ scale: 0.95, opacity: 0, y: -15 }}
-                transition={{ type: "spring", damping: 30, stiffness: 300 }}
-                className="bg-[var(--store-surface)] w-full max-w-sm p-8 md:p-10 rounded-[32px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.07)] border border-[var(--store-border)]/40 flex flex-col items-center text-center overflow-hidden"
-            >
-                <div className="w-20 h-20 bg-[var(--store-primary)]/10 rounded-full flex items-center justify-center mb-6">
-                    <AlertCircle size={36} className="text-[var(--store-text-main)]" strokeWidth={2.5} />
-                </div>
-                <h3 className="text-2xl font-black text-[var(--store-text-main)] tracking-tight leading-none mb-4">
-                    ¡Falta un paso!
-                </h3>
-                <p className="text-sm font-medium text-[var(--store-surface-text)] leading-relaxed mb-8">
-                    Tu pedido <strong className="text-[var(--store-text-main)] font-black">#{generatedOrderNumber}</strong> está reservado, pero necesitamos que nos envíes el resumen para procesarlo inmediatamente.
-                </p>
+                                                            <a
+                                                                href={whatsappUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                onClick={() => {
+                                                                    setIsWhatsAppInterception(false);
+                                                                    setHasClickedWhatsApp(true);
+                                                                }}
+                                                                className="w-full bg-[var(--store-primary)] text-[var(--store-primary-text)] px-6 py-3.5 rounded-[var(--radius-btn)] font-bold text-xs uppercase tracking-wider hover:opacity-90 transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
+                                                            >
+                                                                <MessageCircle size={17} /> Enviar WhatsApp Ahora
+                                                            </a>
 
-                <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => {
-                        setIsWhatsAppInterception(false);
-                        setHasClickedWhatsApp(true);
-                    }}
-                    className="w-full bg-[var(--store-primary)] text-[var(--store-primary-text)] px-6 py-4 rounded-2xl font-black text-sm hover:bg-[var(--store-primary)]/80 transition-all flex items-center justify-center gap-2 active:scale-95 shadow-[var(--shadow-ui)]"
-                >
-                    <MessageCircle size={20} /> Enviar WhatsApp Ahora
-                </a>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setIsWhatsAppInterception(false)}
+                                                                className="mt-5 text-[11px] font-medium text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors underline decoration-[var(--store-border)] underline-offset-4 cursor-pointer"
+                                                            >
+                                                                Ya lo envié / Omitir
+                                                            </button>
 
-                <button
-                    onClick={() => setIsWhatsAppInterception(false)}
-                    className="mt-6 text-[11px] font-bold text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors underline decoration-[var(--store-border)] underline-offset-4"
-                >
-                    Ya lo envié / Omitir
-                </button>
+                                                            <div className="mt-8 pt-4 w-full border-t border-[var(--store-border)]/30 flex flex-col items-center justify-center gap-1 group">
+                                                                <p className="text-[9px] tracking-widest uppercase font-mono text-[var(--store-surface-text)]/60">
+                                                                    Tecnología de
+                                                                </p>
+                                                                <a
+                                                                    href="https://preziso.shop"
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="text-xs font-bold text-[var(--store-text-main)] flex items-center gap-0.5 hover:opacity-75 transition-opacity"
+                                                                >
+                                                                    preziso<span className="font-normal text-[var(--store-surface-text)]">.shop</span>
+                                                                    <ArrowUpRight size={12} className="text-[var(--store-surface-text)]" strokeWidth={2} />
+                                                                </a>
+                                                            </div>
+                                                        </motion.div>
+                                                    </motion.div>
+                                                )}
+                                            </AnimatePresence>
 
-                {/* ⚡ MINI FOOTER PREZISO.SHOP */}
-                <div className="mt-10 pt-4 w-full border-t border-[var(--store-border)]/30 flex flex-col items-center justify-center gap-1 group">
-                    <p className="text-[10px] tracking-wider uppercase font-semibold text-[var(--store-surface-text)]/50 transition-colors group-hover:text-[var(--store-surface-text)]/80">
-                        Tecnología de
-                    </p>
-                    <a
-                        href="https://preziso.shop"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-black text-[var(--store-text-main)] flex items-center gap-0.5 group-hover:opacity-80 transition-opacity"
-                    >
-                        preziso<span className="font-medium text-[var(--store-surface-text)]">.shop</span>
-                        <ArrowUpRight size={13} className="text-[var(--store-surface-text)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" strokeWidth={2.5} />
-                    </a>
-                </div>
-
-            </motion.div>
-        </motion.div>
-    )}
-</AnimatePresence>
-
-
-                                            {/* 🚀 EL CHECKMARK GLORIOSO ANIMADO */}
-                                            <motion.div
-                                                initial={{ scale: 0 }}
-                                                animate={{ scale: 1 }}
-                                                transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.2 }}
-                                                className="w-20 h-20 bg-[var(--store-incentive)]/10 rounded-full flex items-center justify-center shrink-0 mb-6 relative overflow-hidden"
-                                            >
-                                                {/* Efecto de expansión trasera */}
-                                                <motion.div initial={{ scale: 0, opacity: 1 }} animate={{ scale: 2, opacity: 0 }} transition={{ duration: 1, delay: 0.4 }} className="absolute inset-0 bg-[var(--store-incentive)] rounded-full" />
-
-                                                {/* SVG que se dibuja a sí mismo */}
-                                                <svg className="w-10 h-10 text-[var(--store-incentive)] relative z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                                                    <motion.path
-                                                        d="M20 6L9 17l-5-5"
-                                                        initial={{ pathLength: 0 }}
-                                                        animate={{ pathLength: 1 }}
-                                                        transition={{ duration: 0.5, ease: "easeOut", delay: 0.5 }}
-                                                    />
-                                                </svg>
-                                            </motion.div>
-
-                                            <h2 className="text-2xl font-black text-[var(--store-text-main)] mb-2">¡Pedido #{generatedOrderNumber}!</h2>
-
-                                            {/* 🚀 NUDGE EDUCATIVO: Explicamos la protección del Documento Vivo */}
-                                            <div className="max-w-sm mx-auto mb-8  p-4">
-                                                <p className="text-[var(--store-text-main)] text-sm font-bold mb-1">
-                                                    Tu solicitud ha sido registrada.
-                                                </p>
-                                                <p className="text-[var(--store-surface-text)] text-xs leading-relaxed">
-                                                    Estamos verificando tu pago. Una vez nuestro equipo lo confirme, tu comprobante digital se actualizará automáticamente a su estado definitivo.
-                                                </p>
-                                            </div>
-
-                                            <div className="w-full flex flex-col gap-3 max-w-sm mx-auto">
-                                                <a
-                                                    href={whatsappUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    onClick={() => setHasClickedWhatsApp(true)} // Por si hacen clic directo desde aquí
-                                                    className={`w-full px-6 py-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 active:scale-95 shadow-[0_4px_10px_rgba(0,0,0,0.03)] border border-[var(--store-border)] ${hasClickedWhatsApp
-                                                        ? "bg-[var(--store-surface)] text-[var(--store-text-main)] hover:border-[var(--store-text-main)] opacity-80" // 🚀 ESTADO SECUNDARIO: Discreto y pacífico
-                                                        : "bg-[var(--store-primary)] text-[var(--store-primary-text)] hover:opacity-90" // 🚀 ESTADO PRIMARIO: Llamativo (si evadió el modal)
-                                                        }`}
+                                            {/* Contenido Scrolleable Centrado (Nunca se recorta en 667px) */}
+                                            <div className="my-auto w-full max-w-sm mx-auto flex flex-col items-center py-4">
+                                                <motion.div
+                                                    initial={{ scale: 0 }}
+                                                    animate={{ scale: 1 }}
+                                                    transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.15 }}
+                                                    className="w-18 h-18 bg-[var(--store-incentive)]/10 rounded-full flex items-center justify-center shrink-0 mb-5 relative overflow-hidden"
                                                 >
-                                                    {hasClickedWhatsApp ? <Check size={18} className="text-emerald-500" strokeWidth={3} /> : <MessageCircle size={18} />}
-                                                    {hasClickedWhatsApp ? "Mensaje Enviado (Reenviar)" : "Enviar a WhatsApp"}
-                                                </a>
+                                                    <motion.div
+                                                        initial={{ scale: 0, opacity: 1 }}
+                                                        animate={{ scale: 2, opacity: 0 }}
+                                                        transition={{ duration: 0.9, delay: 0.3 }}
+                                                        className="absolute inset-0 bg-[var(--store-incentive)] rounded-full"
+                                                    />
+                                                    <svg className="w-9 h-9 text-[var(--store-incentive)] relative z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                                        <motion.path
+                                                            d="M20 6L9 17l-5-5"
+                                                            initial={{ pathLength: 0 }}
+                                                            animate={{ pathLength: 1 }}
+                                                            transition={{ duration: 0.45, ease: "easeOut", delay: 0.4 }}
+                                                        />
+                                                    </svg>
+                                                </motion.div>
 
-                                                <button onClick={handleCloseModal} className="w-full bg-[var(--store-surface)] text-[var(--store-text-main)] px-6 py-4 rounded-xl font-bold text-sm hover:bg-[var(--store-border)] transition-all active:scale-95 border border-[var(--store-border)]">
-                                                    Volver a la Tienda
-                                                </button>
-                                            </div>
+                                                <h2 className={`text-2xl text-[var(--store-text-main)] mb-2 ${bagTheme.isEditorial ? 'font-heading font-normal text-3xl' : 'font-black tracking-tight'}`}>
+                                                    Pedido #{generatedOrderNumber}
+                                                </h2>
 
-                                            {/* 🚀 VIRAL LOOP DE AFILIADOS (DISEÑO HORIZONTAL ULTRA-COMPACTO) */}
-                                            {storeConfig?.affiliate_config?.active && (
-                                                <div className="mt-6 mb-2 p-3 sm:p-4  rounded-xl w-full border border-[var(--store-primary)] flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 ">
-                                                    <div className="flex-1 text-left w-full">
-                                                        <span className="text-[10px] font-black text-[var(--store-text-main)] uppercase tracking-widest block mb-0.5">Conviértete en Embajador.</span>
-                                                        <p className="text-xs font-medium text-[var(--store-surface-text)] leading-tight">
-                                                            Recomiéndanos y gana un <strong className="font-black">{storeConfig.affiliate_config.global_commission_pct}% en efectivo</strong> por cada venta nueva que generes.
-                                                        </p>
+                                                <div className="mb-7 px-2 space-y-1.5">
+                                                    <p className="text-[var(--store-text-main)] text-sm font-semibold">
+                                                        Tu solicitud ha sido registrada.
+                                                    </p>
+                                                    <p className="text-[var(--store-surface-text)] text-xs leading-relaxed">
+                                                        Estamos verificando tu pago. Una vez confirmado por nuestro equipo, tu comprobante digital se actualizará automáticamente.
+                                                    </p>
+                                                </div>
+
+                                                <div className="w-full flex flex-col gap-2.5">
+                                                    <a
+                                                        href={whatsappUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        onClick={() => setHasClickedWhatsApp(true)}
+                                                        className={`w-full px-6 py-3.5 rounded-[var(--radius-btn)] font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 active:scale-[0.98] border border-[var(--store-border)]/60 ${
+                                                            hasClickedWhatsApp
+                                                                ? 'bg-[var(--store-surface)] text-[var(--store-text-main)] hover:border-[var(--store-text-main)]'
+                                                                : 'bg-[var(--store-primary)] text-[var(--store-primary-text)] hover:opacity-90 border-transparent'
+                                                        }`}
+                                                    >
+                                                        {hasClickedWhatsApp ? <Check size={16} className="text-[var(--store-incentive)]" strokeWidth={2.5} /> : <MessageCircle size={16} />}
+                                                        <span>{hasClickedWhatsApp ? 'Mensaje Enviado (Reenviar)' : 'Enviar a WhatsApp'}</span>
+                                                    </a>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleCloseModal}
+                                                        className="w-full bg-[var(--store-surface)] text-[var(--store-text-main)] px-6 py-3.5 rounded-[var(--radius-btn)] font-semibold text-xs uppercase tracking-wider hover:border-[var(--store-text-main)]/50 transition-all active:scale-[0.98] border border-[var(--store-border)]/60 cursor-pointer"
+                                                    >
+                                                        Volver a la Tienda
+                                                    </button>
+                                                </div>
+
+                                                {/* Programa de Embajadores (Si está activo) */}
+                                                {storeConfig?.affiliate_config?.active && (
+                                                    <div className={`mt-6 p-4 w-full bg-[var(--store-surface)] border border-[var(--store-border)]/70 flex flex-col sm:flex-row items-center justify-between gap-3.5 text-left ${bagTheme.isSharp ? 'rounded-none' : 'rounded-2xl'}`}>
+                                                        <div className="flex-1 w-full">
+                                                            <span className="text-[10px] font-mono font-bold text-[var(--store-text-main)] uppercase tracking-widest block mb-1">
+                                                                Programa de Embajadores
+                                                            </span>
+                                                            <p className="text-xs text-[var(--store-surface-text)] leading-snug">
+                                                                Recomiéndanos y gana un <strong className="font-semibold text-[var(--store-text-main)]">{storeConfig.affiliate_config.global_commission_pct}%</strong> por cada venta generada.
+                                                            </p>
+                                                        </div>
+
+                                                        <a
+                                                            href="/promotor"
+                                                            target="_blank"
+                                                            className="shrink-0 w-full sm:w-auto bg-[var(--store-primary)] text-[var(--store-primary-text)] px-4 py-2.5 rounded-[var(--radius-btn)] text-[10px] font-bold uppercase tracking-widest hover:opacity-90 active:scale-95 transition-all text-center flex items-center justify-center gap-1.5"
+                                                        >
+                                                            <span>Generar enlace</span>
+                                                            <ArrowUpRight size={13} strokeWidth={2} />
+                                                        </a>
                                                     </div>
+                                                )}
 
-                                                    <a href="/promotor" target="_blank" className="shrink-0 w-full sm:w-auto bg-[var(--store-primary)] text-[var(--store-primary-text)] px-4 py-2.5 rounded-lg text-xs font-black uppercase tracking-widest hover:bg-[var(--store-primary)]/80 active:scale-95 transition-all text-center flex items-center justify-center gap-1.5 shadow-subtle">
-                                                        Generar enlace <ArrowUpRight size={14} strokeWidth={3} />
+                                                {/* Cierre Editorial Preziso (Sin pulso neón) */}
+                                                <div className="mt-8 pt-5 border-t border-[var(--store-border)]/40 w-full flex justify-center">
+                                                    <a
+                                                        href="https://preziso.shop?utm_source=tienda_cliente&utm_medium=success_screen&utm_campaign=viral_loop"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="group inline-flex flex-col items-center gap-1"
+                                                    >
+                                                        <span className="text-[9px] font-mono uppercase tracking-[0.18em] text-[var(--store-surface-text)]/70">
+                                                            Impulsado por
+                                                        </span>
+                                                        <div className="flex items-center gap-1 text-[var(--store-text-main)]">
+                                                            <span className="font-bold text-xs tracking-wider uppercase">PREZISO</span>
+                                                            <ArrowUpRight size={13} strokeWidth={1.75} className="text-[var(--store-surface-text)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                                                        </div>
                                                     </a>
                                                 </div>
-                                            )}
-                                            {/* 🚀 VIRAL LOOP 2: EL NUDGE DE ÉXITO (Tech Editorial) */}
-                                            <div className="mt-8 pt-6 border-t border-[var(--store-border)] w-full flex justify-center">
-                                                <a
-                                                    href="https://preziso.shop?utm_source=tienda_cliente&utm_medium=success_screen&utm_campaign=viral_loop"
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="group inline-flex flex-col items-center gap-1.5"
-                                                >
-                                                    <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-widest group-hover:text-[var(--store-surface-text)] transition-colors">
-                                                        Experiencia de compra impulsada por
-                                                    </span>
-                                                    <div className="flex items-center gap-1">
-                                                        <span className="font-black text-sm tracking-tight text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] transition-colors">PREZISO</span>
-                                                        <ArrowUpRight size={15} strokeWidth={2} className="text-[#00cd61] animate-pulse" />
-                                                    </div>
-                                                </a>
                                             </div>
                                         </motion.div>
                                     )}
