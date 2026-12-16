@@ -763,6 +763,13 @@ export default function POSPage() {
             if (paymentReference && type === 'paid')
                 deliveryInfoFull += ` | Ref: ${paymentReference}`
 
+            const strictFulfillmentType =
+                shippingMethod === 'courier'
+                    ? 'shipping'
+                    : shippingMethod === 'local_delivery'
+                      ? 'delivery'
+                      : 'pickup'
+
             const formattedFullPhone =
                 customerPhone.trim().replace(/\D/g, '').length >= 7 ? customerPhone.trim() : null
             const formattedFullDNI = customerDNI.trim()
@@ -803,6 +810,7 @@ export default function POSPage() {
                         exchange_rate: activeRate,
                         payment_method: finalPaymentMethod,
                         shipping_method: shippingMethod,
+                        fulfillment_type: strictFulfillmentType,
                         delivery_info: deliveryInfoFull,
                         currency_type: isEur ? 'eur' : 'usd',
                         ...(renewedExpiresAt ? { expires_at: renewedExpiresAt } : {}),
@@ -877,6 +885,8 @@ export default function POSPage() {
                         source: 'pos',
                         payment_method: finalPaymentMethod,
                         shipping_method: shippingMethod,
+                        fulfillment_type: strictFulfillmentType,
+                        paid_at: type === 'paid' ? new Date().toISOString() : null,
                         delivery_info: deliveryInfoFull,
                         currency_type: isEur ? 'eur' : 'usd',
                     })
