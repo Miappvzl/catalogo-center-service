@@ -50,7 +50,8 @@ import { useDeliveryStore } from "@/app/store/useDeliveryStore";
 import { DeliveryConfig } from "@/utils/geoUtils";
 import { formatUSD, formatVES } from "@/utils/currency";
 import PhoneInput from "./ui/PhoneInput";
-import ZoomShippingSelector, { ZoomDestinationMeta } from "./checkout/ZoomShippingSelector";
+// [ZOOM WIP]
+// import ZoomShippingSelector, { ZoomDestinationMeta } from "./checkout/ZoomShippingSelector";
 
 // --- TIPOS ESTRICTOS ---
 export interface CheckoutProcessProps {
@@ -419,13 +420,15 @@ export default function CheckoutProcess({
                         reference: details.reference || prev.reference,
                     }));
 
+                
                   // Sincronización del delivery zone y metadatos ZOOM si aplican
                     if (details.deliveryZone) {
                         setSelectedDeliveryZone(details.deliveryZone);
                     }
-                    if (details.zoom_meta) {
-                        setZoomDestinationMeta(details.zoom_meta);
-                    }
+                    // [ZOOM WIP]
+                    // if (details.zoom_meta) {
+                    //     setZoomDestinationMeta(details.zoom_meta);
+                    // }
                 }
             }
         };
@@ -621,9 +624,10 @@ export default function CheckoutProcess({
         return items.some(item => item.requiresShipping !== false);
     }, [items]);
 
-    const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
-    const [zoomShippingCostUsd, setZoomShippingCostUsd] = useState<number>(0);
-    const [zoomDestinationMeta, setZoomDestinationMeta] = useState<ZoomDestinationMeta | null>(null);
+const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
+    // [ZOOM WIP]
+    // const [zoomShippingCostUsd, setZoomShippingCostUsd] = useState<number>(0);
+    // const [zoomDestinationMeta, setZoomDestinationMeta] = useState<ZoomDestinationMeta | null>(null);
 
     // 🛡️ BLINDAJE LOGÍSTICO: Garantiza que deliveryType y pickup jamás queden en un estado huérfano
     useEffect(() => {
@@ -690,11 +694,12 @@ export default function CheckoutProcess({
             }
             return 0;
         }
-        if (clientData.deliveryType === "courier" && clientData.courier === "Zoom") {
-            return Number(zoomShippingCostUsd) || 0;
-        }
+   // [ZOOM WIP]
+        // if (clientData.deliveryType === "courier" && clientData.courier === "Zoom") {
+        //     return Number(zoomShippingCostUsd) || 0;
+        // }
         return 0;
-    }, [clientData.deliveryType, clientData.courier, zoomShippingCostUsd, deliveryConfig, deliveryResolution, selectedDeliveryZone, deliveryZones, storeConfig?.shipping_config]);
+    }, [clientData.deliveryType, /* [ZOOM WIP] clientData.courier, zoomShippingCostUsd, */ deliveryConfig, deliveryResolution, selectedDeliveryZone, deliveryZones, storeConfig?.shipping_config]);
 
     // --- MOTOR LIQUID-SPLIT (CON AFILIADOS E IVA) ---
     const taxPercentage = storeConfig?.default_tax_percentage ?? 16;
@@ -1347,7 +1352,7 @@ export default function CheckoutProcess({
             }
 
        // Payload estructurado para orders.shipping_details (Incluye vector oficial Canguro Azul para ZOOM)
-            const structuredShippingDetails = clientData.deliveryType === "local_delivery" && deliveryPayload ? {
+          const structuredShippingDetails = clientData.deliveryType === "local_delivery" && deliveryPayload ? {
                 ...deliveryPayload,
                 address_line: effectiveAddress,
                 reference_point: effectiveReference,
@@ -1359,7 +1364,8 @@ export default function CheckoutProcess({
                 city: clientData.city,
                 addressDetail: clientData.addressDetail,
                 reference: clientData.reference,
-                zoom_meta: clientData.courier === "Zoom" ? zoomDestinationMeta : null,
+                // [ZOOM WIP]
+                // zoom_meta: clientData.courier === "Zoom" ? zoomDestinationMeta : null,
             };
 
             // 🚀 INYECTAR CRÉDITO DE TIENDA COMO PAGO MIXTO
@@ -2492,6 +2498,7 @@ export default function CheckoutProcess({
 
                               {clientData.courier && (
                                     <div className="space-y-6 animate-in fade-in pt-2">
+                                     {/* [ZOOM WIP]
                                         {clientData.courier === "Zoom" ? (
                                             <ZoomShippingSelector
                                                 mode="checkout"
@@ -2523,58 +2530,60 @@ export default function CheckoutProcess({
                                                 }}
                                             />
                                         ) : (
-                                            <>
-                                                <div className="grid grid-cols-2 gap-6">
-                                                    <div id="field-state" className="w-full relative">
-                                                        <input
-                                                            maxLength={40}
-                                                            value={clientData.state}
-                                                            onChange={(e) => {
-                                                                setClientData({ ...clientData, state: e.target.value.replace(/[<>]/g, "") });
-                                                                if (errors.state) setErrors(prev => ({ ...prev, state: "" }));
-                                                            }}
-                                                            className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.state ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
-                                                            placeholder="Estado *"
-                                                        />
-                                                        <AnimatePresence>
-                                                            {errors.state && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.state}</motion.p>}
-                                                        </AnimatePresence>
-                                                    </div>
-
-                                                    <div id="field-city" className="w-full relative">
-                                                        <input
-                                                            maxLength={40}
-                                                            value={clientData.city}
-                                                            onChange={(e) => {
-                                                                setClientData({ ...clientData, city: e.target.value.replace(/[<>]/g, "") });
-                                                                if (errors.city) setErrors(prev => ({ ...prev, city: "" }));
-                                                            }}
-                                                            className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.city ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
-                                                            placeholder="Ciudad *"
-                                                        />
-                                                        <AnimatePresence>
-                                                            {errors.city && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.city}</motion.p>}
-                                                        </AnimatePresence>
-                                                    </div>
-                                                </div>
-
-                                                <div id="field-addressDetail" className="w-full relative">
+                                        */}
+                                        <>
+                                            <div className="grid grid-cols-2 gap-6">
+                                                <div id="field-state" className="w-full relative">
                                                     <input
-                                                        maxLength={150}
-                                                        value={clientData.addressDetail}
+                                                        maxLength={40}
+                                                        value={clientData.state}
                                                         onChange={(e) => {
-                                                            setClientData({ ...clientData, addressDetail: e.target.value.replace(/[<>]/g, "") });
-                                                            if (errors.addressDetail) setErrors(prev => ({ ...prev, addressDetail: "" }));
+                                                            setClientData({ ...clientData, state: e.target.value.replace(/[<>]/g, "") });
+                                                            if (errors.state) setErrors(prev => ({ ...prev, state: "" }));
                                                         }}
-                                                        className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.addressDetail ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
-                                                        placeholder="Dirección exacta o agencia destino *"
+                                                        className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.state ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
+                                                        placeholder="Estado *"
                                                     />
                                                     <AnimatePresence>
-                                                        {errors.addressDetail && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.addressDetail}</motion.p>}
+                                                        {errors.state && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.state}</motion.p>}
                                                     </AnimatePresence>
                                                 </div>
-                                            </>
-                                        )}
+
+                                                <div id="field-city" className="w-full relative">
+                                                    <input
+                                                        maxLength={40}
+                                                        value={clientData.city}
+                                                        onChange={(e) => {
+                                                            setClientData({ ...clientData, city: e.target.value.replace(/[<>]/g, "") });
+                                                            if (errors.city) setErrors(prev => ({ ...prev, city: "" }));
+                                                        }}
+                                                        className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.city ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
+                                                        placeholder="Ciudad *"
+                                                    />
+                                                    <AnimatePresence>
+                                                        {errors.city && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.city}</motion.p>}
+                                                    </AnimatePresence>
+                                                </div>
+                                            </div>
+
+                                            <div id="field-addressDetail" className="w-full relative">
+                                                <input
+                                                    maxLength={150}
+                                                    value={clientData.addressDetail}
+                                                    onChange={(e) => {
+                                                        setClientData({ ...clientData, addressDetail: e.target.value.replace(/[<>]/g, "") });
+                                                        if (errors.addressDetail) setErrors(prev => ({ ...prev, addressDetail: "" }));
+                                                    }}
+                                                    className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.addressDetail ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
+                                                    placeholder="Dirección exacta o agencia destino *"
+                                                />
+                                                <AnimatePresence>
+                                                    {errors.addressDetail && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.addressDetail}</motion.p>}
+                                                </AnimatePresence>
+                                            </div>
+                                        </>
+                                        {/* [ZOOM WIP] )} */}
+                                        
 
                                         {/* 🚀 Cédula justo debajo de Dirección exacta (Solo en tiendas Informales, ya que las Fiscales la piden arriba) */}
                                         {!isStrictTax &&
