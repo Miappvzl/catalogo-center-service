@@ -5,7 +5,8 @@ import {
     ArrowLeft, Search, CheckCircle2, Clock, Truck, XCircle, Package,
     DollarSign, MapPin, Loader2, Copy, Check, ArrowUpRight, FileText,
     Gift, Printer, PrinterCheck, Store, Zap, PenSquare, ScanLine,
-    RefreshCcw, AlertTriangle, X, SlidersHorizontal, ShieldCheck
+    RefreshCcw, AlertTriangle, X, SlidersHorizontal, ShieldCheck,
+    Star, Sparkles
 } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -17,6 +18,12 @@ import { getOptimizedUrl } from '@/utils/cdn'
 import IssueVirtualChangeModal from '@/components/admin/IssueVirtualChangeModal'
 import WhatsAppIcon from '@/components/icons/WhatsAppIcon'
 import { formatUSD, formatVES } from '@/utils/currency'
+import {
+    getOrderReviewStatusAction,
+    getOrCreateOrderReviewInvitationAction,
+    OrderInvitationSummary
+} from '@/app/actions/review-actions'
+import { buildWhatsAppReviewMessage, formatIncentiveLabel } from '@/lib/reviews/constants'
 //import ZoomTicketScannerModal from '@/components/admin/ZoomTicketScannerModal'
 
 // 🛡️ FEATURE FLAG: Mantiene la suite avanzada de ZOOM oculta hasta concluir pruebas y subirla a producción
@@ -326,6 +333,141 @@ export default function OrdersPage() {
         setCopiedQuote(orderId)
         setTimeout(() => setCopiedQuote(null), 2000)
         toast.success('Enlace copiado al portapapeles')
+    }
+
+    // 🌟 ESTADO Y ACCIONES DEL MOTOR DE RESEÑAS POST-VENTA
+    const [orderReviewStatus, setOrderReviewStatus] = useState<OrderInvitationSummary | null>(null)
+    const [loadingReviewStatus, setLoadingReviewStatus] = useState(false)
+    const [generatingReviewLink, setGeneratingReviewLink] = useState(false)
+    const [copiedReviewLink, setCopiedReviewLink] = useState(false)
+
+    const buildReviewUrl = useCallback(
+        (shortCode: string, slugOverride?: string) => {
+            const targetSlug = slugOverride || storeSlug
+            if (!targetSlug) return ''
+            const host = window.location.host.replace('www.', '')
+            return `${window.location.protocol}//${targetSlug}.${host}/review/${shortCode}`
+        },
+        [storeSlug]
+    )
+
+    useEffect(() => {
+        if (
+            !isDrawerOpen ||
+            !selectedOrder ||
+            !['paid', 'shipped', 'completed'].includes(selectedOrder.status)
+        ) {
+            setOrderReviewStatus(null)
+            return
+        }
+
+        let cancelled = false
+        setLoadingReviewStatus(true)
+        getOrderReviewStatusAction(selectedOrder.id)
+            .then(res => {
+                if (!cancelled && res.success && res.data) {
+                    setOrderReviewStatus(res.data)
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingReviewStatus(false)
+            })
+
+        return () => {
+            cancelled = true
+        }
+    }, [isDrawerOpen, selectedOrder?.id, selectedOrder?.status])
+
+    const handleRequestReviewWhatsApp = async (order: Order) => {
+        if (!order.customer_phone) {
+            toast.info('Este pedido no tiene teléfono registrado. Usa "Copiar Link".')
+            return
+        }
+
+        // Abrimos pestaña síncronamente antes del await para evitar bloqueo de popups en iOS Safari
+        const waWindow = window.open('', '_blank')
+        setGeneratingReviewLink(true)
+
+        try {
+            const res = await getOrCreateOrderReviewInvitationAction(order.id)
+            if (!res.success || !res.data) {
+                waWindow?.close()
+                toast.error(res.error || 'No se pudo generar el enlace de reseña.')
+                return
+            }
+
+            const reviewUrl = buildReviewUrl(res.data.shortCode, res.data.storeSlug)
+            const message = buildWhatsAppReviewMessage({
+                customerName: res.data.customerName,
+                storeName: res.data.storeName,
+                storeType: res.data.storeType,
+                orderNumber: res.data.orderNumber,
+                reviewUrl,
+                incentive: res.data.incentive
+            })
+
+            const cleanPhone = order.customer_phone.replace(/\D/g, '')
+            const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+
+            setOrderReviewStatus(prev => ({
+                exists: true,
+                shortCode: res.data!.shortCode,
+                sentAt: res.data!.sentAt,
+                openedAt: prev?.openedAt || null,
+                completedAt: res.data!.alreadyCompleted ? prev?.completedAt || new Date().toISOString() : null,
+                reviewsCount: prev?.reviewsCount || 0,
+                issuedCouponCode: prev?.issuedCouponCode || null,
+                incentive: res.data!.incentive,
+                storeName: res.data!.storeName,
+                storeSlug: res.data!.storeSlug,
+                storeType: res.data!.storeType
+            }))
+
+            if (waWindow && !waWindow.closed) {
+                waWindow.location.href = waUrl
+            } else {
+                window.location.href = waUrl
+            }
+        } catch {
+            waWindow?.close()
+            toast.error('Error al preparar la solicitud por WhatsApp.')
+        } finally {
+            setGeneratingReviewLink(false)
+        }
+    }
+
+    const handleCopyReviewLink = async (order: Order) => {
+        setGeneratingReviewLink(true)
+        try {
+            const res = await getOrCreateOrderReviewInvitationAction(order.id)
+            if (!res.success || !res.data) {
+                toast.error(res.error || 'No se pudo generar el enlace.')
+                return
+            }
+            const reviewUrl = buildReviewUrl(res.data.shortCode, res.data.storeSlug)
+            await navigator.clipboard.writeText(reviewUrl)
+            setCopiedReviewLink(true)
+            setTimeout(() => setCopiedReviewLink(false), 2200)
+            toast.success('Enlace mágico de reseña copiado')
+
+            setOrderReviewStatus(prev => ({
+                exists: true,
+                shortCode: res.data!.shortCode,
+                sentAt: res.data!.sentAt,
+                openedAt: prev?.openedAt || null,
+                completedAt: res.data!.alreadyCompleted ? prev?.completedAt || new Date().toISOString() : null,
+                reviewsCount: prev?.reviewsCount || 0,
+                issuedCouponCode: prev?.issuedCouponCode || null,
+                incentive: res.data!.incentive,
+                storeName: res.data!.storeName,
+                storeSlug: res.data!.storeSlug,
+                storeType: res.data!.storeType
+            }))
+        } catch {
+            toast.error('No se pudo copiar el enlace.')
+        } finally {
+            setGeneratingReviewLink(false)
+        }
     }
 
     // 📊 KPIs EN HORA VENEZUELA (America/Caracas) + CONTEOS O(1) SIN DESCARGAR FILAS HISTÓRICAS
@@ -1988,6 +2130,116 @@ export default function OrdersPage() {
                                             return null
                                         })()}
                                     </div>
+
+                                    {/* 🌟 POST-VENTA: SOLICITAR RESEÑA VERIFICADA POR WHATSAPP */}
+                                    {['paid', 'shipped', 'completed'].includes(selectedOrder.status) && (
+                                        <div className="bg-white rounded-xl p-4 border border-neutral-200/60 shadow-[0_1px_3px_rgba(0,0,0,0.01)] space-y-3">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <div className="w-8 h-8 rounded-lg bg-neutral-50 border border-neutral-200/60 flex items-center justify-center shrink-0 text-neutral-700">
+                                                        <Star size={14} className="fill-amber-400 text-amber-400" />
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <p className="text-[10px] font-mono font-semibold uppercase tracking-widest text-neutral-400 leading-none">
+                                                            Prueba Social · Compra Verificada
+                                                        </p>
+                                                        <p className="text-xs font-bold text-neutral-900 mt-1 truncate">
+                                                            {orderReviewStatus?.completedAt
+                                                                ? 'Reseña completada por el cliente'
+                                                                : orderReviewStatus?.sentAt
+                                                                    ? orderReviewStatus.openedAt
+                                                                        ? 'El cliente abrió el enlace'
+                                                                        : 'Solicitud de reseña enviada'
+                                                                    : 'Solicitar calificación del pedido'}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {loadingReviewStatus ? (
+                                                    <Loader2 size={13} className="animate-spin text-neutral-400 shrink-0 mt-1" />
+                                                ) : orderReviewStatus?.completedAt ? (
+                                                    <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200/60 text-emerald-700 font-mono text-[9px] font-bold uppercase tracking-wider shrink-0">
+                                                        {orderReviewStatus.reviewsCount > 0
+                                                            ? `${orderReviewStatus.reviewsCount}★ Listo`
+                                                            : 'Listo'}
+                                                    </span>
+                                                ) : orderReviewStatus?.sentAt ? (
+                                                    <span className="px-2 py-0.5 rounded bg-neutral-100 border border-neutral-200/70 text-neutral-600 font-mono text-[9px] font-bold uppercase tracking-wider shrink-0">
+                                                        Enviado
+                                                    </span>
+                                                ) : null}
+                                            </div>
+
+                                            {orderReviewStatus?.completedAt ? (
+                                                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200/50 text-[11px] text-emerald-800">
+                                                    <span>
+                                                        Calificó {orderReviewStatus.reviewsCount}{' '}
+                                                        {orderReviewStatus.reviewsCount === 1 ? 'artículo' : 'artículos'}.
+                                                        {orderReviewStatus.issuedCouponCode
+                                                            ? ` Cupón: ${orderReviewStatus.issuedCouponCode}`
+                                                            : ''}
+                                                    </span>
+                                                    <Link
+                                                        href="/admin/reviews"
+                                                        className="font-bold underline underline-offset-2 shrink-0"
+                                                    >
+                                                        Ver
+                                                    </Link>
+                                                </div>
+                                            ) : (
+                                                <div className="space-y-2">
+                                                    {orderReviewStatus?.incentive?.enabled && (
+                                                        <div className="flex items-center gap-1.5 text-[10px] font-medium text-emerald-700 bg-emerald-50/60 border border-emerald-200/50 rounded-lg px-2.5 py-1.5">
+                                                            <Sparkles size={11} className="shrink-0" />
+                                                            <span className="truncate">
+                                                                Incentivo activo: {formatIncentiveLabel(orderReviewStatus.incentive)}
+                                                                {orderReviewStatus.incentive.require_photo ? ' (con foto)' : ''}
+                                                            </span>
+                                                        </div>
+                                                    )}
+
+                                                    <div className="flex items-center gap-2">
+                                                        {selectedOrder.customer_phone && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={generatingReviewLink}
+                                                                onClick={() => handleRequestReviewWhatsApp(selectedOrder)}
+                                                                className="flex-1 min-w-0 h-9 px-3 bg-neutral-950 hover:bg-black text-white rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                                                            >
+                                                                {generatingReviewLink ? (
+                                                                    <Loader2 size={13} className="animate-spin shrink-0" />
+                                                                ) : (
+                                                                    <WhatsAppIcon size={13} className="shrink-0 fill-current" />
+                                                                )}
+                                                                <span className="truncate">
+                                                                    {orderReviewStatus?.sentAt
+                                                                        ? 'Reenviar por WhatsApp'
+                                                                        : 'Pedir por WhatsApp'}
+                                                                </span>
+                                                            </button>
+                                                        )}
+
+                                                        <button
+                                                            type="button"
+                                                            disabled={generatingReviewLink}
+                                                            onClick={() => handleCopyReviewLink(selectedOrder)}
+                                                            className={`${
+                                                                selectedOrder.customer_phone ? 'shrink-0 px-3' : 'flex-1'
+                                                            } h-9 rounded-lg bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer`}
+                                                            title="Copiar enlace mágico de reseña"
+                                                        >
+                                                            {copiedReviewLink ? (
+                                                                <Check size={13} className="text-emerald-600" />
+                                                            ) : (
+                                                                <Copy size={13} />
+                                                            )}
+                                                            <span>{copiedReviewLink ? 'Copiado' : 'Copiar Link'}</span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
 
                                     {/* Artículos / Comanda Unificada con Conteo Exacto de Unidades */}
                                     <div>

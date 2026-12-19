@@ -3,7 +3,7 @@
 
 import { getOptimizedUrl } from '@/utils/cdn';
 import { getVariantSwatchStyle } from '@/utils/ColorUtils';
-import { ImageIcon, ShoppingCart, Flame, Heart, AlertCircle, Receipt, CheckCircle2, Plus, Zap, X, ShoppingBag } from 'lucide-react'
+import { ImageIcon, ShoppingCart, Flame, Heart, AlertCircle, Receipt, CheckCircle2, Plus, Zap, X, ShoppingBag, Star } from 'lucide-react'
 import Image from 'next/image'
 import { useMemo, useState, memo, useCallback, useRef } from 'react'
 import { formatUSD, formatVES } from '@/utils/currency'; // 🚀 FORMATO HISPANO UNIFICADO (COMA DECIMAL)
@@ -102,7 +102,10 @@ function ProductCardComponent({
   const wholesaleUnitUsd = hasWholesale
     ? (isPromo ? activeCompareAt : listPrice) * (1 - Number(product.wholesale_discount_pct) / 100)
     : 0;
-
+// 🌟 PRUEBA SOCIAL O(1) (Solo visible si existen reseñas reales aprobadas)
+  const ratingCount = Number(product.rating_count || 0);
+  const ratingAvg = Number(product.rating_avg || 0);
+  const hasRating = ratingCount > 0 && ratingAvg > 0;
   // 💎 EXTRACTOR DE TALLAS / MEDIDAS CON STOCK REAL (Elimina la ceguera de variantes en el catálogo)
   const availableSizesPreview = useMemo(() => {
     if (isOutOfStock || !Array.isArray(product.product_variants) || product.product_variants.length === 0) return [];
@@ -199,14 +202,20 @@ function ProductCardComponent({
         {/* 2. FICHA DE ESPECIFICACIONES (100% Datos Reales: Categoría, SKU y Mayorista) */}
         <div className="flex flex-col flex-1 min-w-0">
           <div className="p-3 pb-2.5 flex-1 flex flex-col justify-start">
-            {(product.category || product.sku) && (
+          {(product.category || product.sku || hasRating) && (
               <div className="flex items-center justify-between gap-1.5 mb-1.5">
                 {product.category ? (
                   <span className="text-[8px] font-mono font-bold uppercase tracking-[0.18em] text-[var(--store-surface-text)] truncate">
-                     {product.category}
+                    {product.category}
                   </span>
                 ) : <span />}
-               
+                {hasRating && (
+                  <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-[var(--store-text-main)] shrink-0">
+                    <Star size={9} className="fill-amber-400 text-amber-400" />
+                    <span>{ratingAvg.toFixed(1)}</span>
+                    <span className="text-[var(--store-surface-text)] font-normal">({ratingCount})</span>
+                  </span>
+                )}
               </div>
             )}
 
@@ -338,6 +347,14 @@ function ProductCardComponent({
             {product.name}
           </h3>
 
+{hasRating && (
+            <div className="inline-flex items-center justify-center gap-1 text-[9.5px] font-mono text-[var(--store-text-main)] mb-1.5">
+              <Star size={9} className="fill-amber-400 text-amber-400 shrink-0" />
+              <span className="font-semibold">{ratingAvg.toFixed(1)}</span>
+              <span className="text-[var(--store-surface-text)]">({ratingCount})</span>
+            </div>
+          )}
+
           {availableSizesPreview.length > 0 && (
             <span className="text-[8.5px] font-medium uppercase tracking-[0.18em] text-[var(--store-surface-text)]/80 mb-2 line-clamp-1">
               {availableSizesPreview.slice(0, 4).join(' · ')}{availableSizesPreview.length > 4 ? ` +${availableSizesPreview.length - 4}` : ''}
@@ -455,14 +472,20 @@ function ProductCardComponent({
         {/* 2. FICHA TÉCNICA (Jerarquía Vertical Escaneable y 100% Datos Reales) */}
         <div className="flex flex-col flex-1 pt-2.5 pb-1 px-1 justify-between">
           <div>
-            {(product.category || product.sku) && (
+           {(product.category || product.sku || hasRating) && (
               <div className="flex items-center justify-between gap-1.5 mb-1">
                 {product.category ? (
                   <span className="text-[9px] font-mono text-[var(--store-surface-text)] uppercase tracking-wider truncate">
                     {product.category}
                   </span>
                 ) : <span />}
-              
+                {hasRating && (
+                  <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-[var(--store-text-main)] shrink-0">
+                    <Star size={9} className="fill-amber-400 text-amber-400" />
+                    <span>{ratingAvg.toFixed(1)}</span>
+                    <span className="text-[var(--store-surface-text)] font-normal">({ratingCount})</span>
+                  </span>
+                )}
               </div>
             )}
             <h3 className="text-[.8rem] md:text-[1.1rem] font-medium text-[var(--store-text-main)] leading-snug line-clamp-2 min-h-[2.5em] tracking-tight ">
@@ -580,10 +603,21 @@ function ProductCardComponent({
         {/* Cuerpo de Contenido (Cero sesgo de nicho) */}
         <div className="p-3.5 flex flex-col flex-1 justify-between gap-2">
           <div className="space-y-0.5">
-            {product.category && (
-              <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--store-primary)] block truncate">
-                {product.category}
-              </span>
+         {(product.category || hasRating) && (
+              <div className="flex items-center justify-between gap-1.5">
+                {product.category ? (
+                  <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--store-primary)] block truncate">
+                    {product.category}
+                  </span>
+                ) : <span />}
+                {hasRating && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-bold text-[var(--store-text-main)] shrink-0">
+                    <Star size={10} className="fill-amber-400 text-amber-400" />
+                    <span>{ratingAvg.toFixed(1)}</span>
+                    <span className="text-[var(--store-surface-text)] font-normal">({ratingCount})</span>
+                  </span>
+                )}
+              </div>
             )}
             <h3 className="text-xs md:text-sm font-semibold text-[var(--store-text-main)] font-heading line-clamp-2 leading-snug">
               {product.name}
@@ -692,18 +726,24 @@ function ProductCardComponent({
 
         {/* 2. DATOS DEL PRODUCTO (100% Datos Reales) */}
         <div className="px-4 pb-4 md:px-5 md:pb-5 flex flex-col flex-1 z-10">
-          {(product.category || product.sku) && (
+         {(product.category || product.sku || hasRating) && (
             <div className="flex items-center justify-between gap-1.5 mb-1">
               {product.category ? (
                 <span className="text-[10px] font-semibold text-[var(--store-surface-text)] uppercase tracking-wider truncate">
                   {product.category}
                 </span>
               ) : <span />}
-              {product.sku && (
+              {hasRating ? (
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-bold text-[var(--store-text-main)] shrink-0">
+                  <Star size={10} className="fill-amber-400 text-amber-400" />
+                  <span>{ratingAvg.toFixed(1)}</span>
+                  <span className="text-[var(--store-surface-text)] font-normal">({ratingCount})</span>
+                </span>
+              ) : product.sku ? (
                 <span className="text-[9px] font-mono text-[var(--store-surface-text)] shrink-0">
                   {product.sku}
                 </span>
-              )}
+              ) : null}
             </div>
           )}
 
@@ -787,9 +827,11 @@ function ProductCardComponent({
           </div>
         )}
 
-        {isPromo && !isOutOfStock && (
-          <div className="absolute top-2.5 right-2.5 md:top-3 md:right-3 z-10 bg-[var(--store-badge-discount-bg)] text-[var(--store-badge-discount-text)] text-[10px] md:text-xs font-black px-2.5 py-1 rounded-[var(--radius-btn)] tracking-widest shadow-[var(--shadow-ui)] pointer-events-none">
-            -{promoPercent}%
+       {hasRating && !isOutOfStock && (
+          <div className="absolute top-2.5 left-2.5 md:top-3 md:left-3 z-10 inline-flex items-center gap-1 bg-[var(--store-surface)]/95 text-[var(--store-text-main)] border border-[var(--store-border)]/40 text-[10px] font-mono font-bold px-2 py-0.5 rounded-[var(--radius-btn)] shadow-xs pointer-events-none">
+            <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
+            <span>{ratingAvg.toFixed(1)}</span>
+            <span className="text-[var(--store-surface-text)] font-normal">({ratingCount})</span>
           </div>
         )}
 
@@ -891,11 +933,13 @@ function ProductCardComponent({
 
 function areProductCardPropsEqual(prev: ProductCardProps, next: ProductCardProps) {
   // 1. Si la referencia del producto es idéntica (lo habitual en scrolls), son iguales
-  const isProductIdentical =
+const isProductIdentical =
     prev.product === next.product ||
     (prev.product.id === next.product.id &&
       prev.product.updated_at === next.product.updated_at &&
-      prev.product.stock === next.product.stock);
+      prev.product.stock === next.product.stock &&
+      prev.product.rating_count === next.product.rating_count &&
+      prev.product.rating_avg === next.product.rating_avg);
 
   // 2. Si el producto no cambió, validamos únicamente los estados externos de UI y el Encuadre (mediaConfig)
   if (!isProductIdentical) return false;

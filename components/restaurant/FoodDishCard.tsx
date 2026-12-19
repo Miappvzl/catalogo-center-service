@@ -3,7 +3,7 @@
 
 import { useState, useMemo, useCallback, memo, useRef } from 'react'
 import Image from 'next/image'
-import { Plus, Heart, Clock, Flame, Check, SlidersHorizontal } from 'lucide-react'
+import { Plus, Heart, Clock, Flame, Check, SlidersHorizontal, Star } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getOptimizedUrl } from '@/utils/cdn'
 import { useCart } from '@/app/store/useCart'
@@ -43,6 +43,9 @@ function FoodDishCardComponent({
     const isPromo = compareAt > listPrice
     const promoPercent = isPromo ? Math.round(((compareAt - listPrice) / compareAt) * 100) : 0
     const formattedBs = currencyFormatter.format(listPrice * activeRate)
+    const ratingCount = Number(product.rating_count || 0)
+    const ratingAvg = Number(product.rating_avg || 0)
+    const hasRating = ratingCount > 0 && ratingAvg > 0
 
     // Detección de modificadores configurados
     const hasModifiers = useMemo(() => {
@@ -124,9 +127,18 @@ function FoodDishCardComponent({
                                 <span>{product.shipping_badge_title}</span>
                             </span>
                         )}
-                        <h4 className="text-sm sm:text-base font-bold text-[var(--store-text-main)] tracking-tight leading-snug line-clamp-1 group-hover:text-[var(--store-primary)] transition-colors">
-                            {product.name}
-                        </h4>
+                    <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-sm sm:text-base font-bold text-[var(--store-text-main)] tracking-tight leading-snug line-clamp-1 group-hover:text-[var(--store-primary)] transition-colors">
+                                {product.name}
+                            </h4>
+                            {hasRating && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-bold text-[var(--store-text-main)] shrink-0">
+                                    <Star size={10} className="fill-amber-400 text-amber-400" />
+                                    <span>{ratingAvg.toFixed(1)}</span>
+                                    <span className="text-[var(--store-surface-text)] font-normal">({ratingCount})</span>
+                                </span>
+                            )}
+                        </div>
                         <p className="text-xs text-[var(--store-surface-text)] font-normal line-clamp-2 mt-1 leading-relaxed">
                             {product.description || 'Preparado al momento con ingredientes selectos.'}
                         </p>
@@ -313,6 +325,13 @@ function FoodDishCardComponent({
                         className={isFavorite ? 'fill-current' : ''} 
                     />
                 </button>
+                {hasRating && !isOutOfStock && (
+                    <div className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--store-surface)]/95 border border-[var(--store-border)]/50 text-[10px] font-mono font-bold text-[var(--store-text-main)] shadow-xs pointer-events-none">
+                        <Star size={10} className="fill-amber-400 text-amber-400 shrink-0" />
+                        <span>{ratingAvg.toFixed(1)}</span>
+                        <span className="text-[var(--store-surface-text)] font-normal">({ratingCount})</span>
+                    </div>
+                )}
             </div>
             {/* Ficha Descriptiva y Acción de Compra */}
             <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
@@ -406,6 +425,8 @@ function areEqual(prevProps: FoodDishCardProps, nextProps: FoodDishCardProps) {
     return (
         prevProps.product.id === nextProps.product.id &&
         prevProps.product.updated_at === nextProps.product.updated_at &&
+        prevProps.product.rating_count === nextProps.product.rating_count &&
+        prevProps.product.rating_avg === nextProps.product.rating_avg &&
         prevProps.activeRate === nextProps.activeRate &&
         prevProps.isOutOfStock === nextProps.isOutOfStock &&
         prevProps.isFavorite === nextProps.isFavorite &&

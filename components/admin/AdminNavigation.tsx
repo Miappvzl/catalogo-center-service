@@ -30,7 +30,8 @@ import {
   Barcode,
   Layers,
   UtensilsCrossed,
-  Download
+  Download,
+  Star
 } from 'lucide-react'
 import { getSupabase } from '@/lib/supabase-client'
 import { motion, AnimatePresence, Variants } from 'framer-motion'
@@ -64,6 +65,7 @@ const NAV_LINKS: NavItem[] = [
   { name: 'Inteligencia', href: '/admin/analytics', icon: LineChart, hasPulse: true, category: 'General', allowedPlans: ['retail', 'digital', 'pro'] },
   { name: 'Pedidos', href: '/admin/orders', icon: ShoppingBag, category: 'General', allowedPlans: ['retail', 'digital', 'pro'] },
   { name: 'Clientes', href: '/admin/customers', icon: User, hasPulse: true, category: 'General', allowedPlans: ['retail', 'digital', 'pro'] }, // 🚀 PULSE ACTIVO
+  { name: 'Reseñas', href: '/admin/reviews', icon: Star, hasPulse: true, hideOnBottomBar: true, category: 'General', allowedPlans: ['retail', 'digital', 'pro'] },
 
   // 📌 Punto de Venta
   { name: 'Campañas', href: '/admin/campaigns', icon: Megaphone, isLocked: true, category: 'Ventas', allowedPlans: ['retail', 'digital', 'pro'] },
@@ -71,14 +73,14 @@ const NAV_LINKS: NavItem[] = [
   { name: 'Presupuestos', href: '/admin/quotes', icon: FileText, hideOnBottomBar: true, category: 'Ventas', allowedPlans: ['retail', 'pro'] },
   { name: 'Caja', href: '/admin/cash', icon: Wallet, hideOnBottomBar: true, category: 'Ventas', allowedPlans: ['retail', 'pro'] },
 
- // 📌 Catálogo
+  // 📌 Catálogo
   { name: 'Inventario', href: '/admin/inventory', icon: Package, category: 'Catálogo', allowedPlans: ['retail', 'pro'] },
   { name: 'Colecciones', href: '/admin/collections', icon: Layers, hasPulse: true, hideOnBottomBar: true, category: 'Catálogo', allowedPlans: ['retail', 'pro'] }, // 🚀 RUTA MULTIENTIDAD
   { name: 'Matriz de SKUs', href: '/admin/inventory/skus', icon: Barcode, hasPulse: true, hideOnBottomBar: true, category: 'Catálogo', allowedPlans: ['retail', 'pro'], allowedStoreTypes: ['retail'] },
   { name: 'Nuevo Producto', href: '/admin/product/new', icon: Plus, isAction: true, category: 'Catálogo', allowedPlans: ['retail', 'pro'] },
   { name: 'Promociones', href: '/admin/promotions', icon: Tag, hideOnBottomBar: true, category: 'Catálogo', allowedPlans: ['retail', 'pro'] },
 
-    // 📌 Negocio
+  // 📌 Negocio
   { name: 'Diseño', href: '/admin/customization', icon: Palette, hideOnBottomBar: true, category: 'Negocio', allowedPlans: ['retail', 'digital', 'pro'] },
   { name: 'Comisiones', href: '/admin/commissions', icon: Users, hideOnBottomBar: true, category: 'Negocio', allowedPlans: ['retail', 'digital', 'pro'] },
   { name: 'Preziso Afiliados', href: '/admin/affiliates', icon: Gift, hideOnBottomBar: true, hasPulse: true, category: 'Negocio', allowedPlans: ['retail', 'digital', 'pro'] },
@@ -95,6 +97,57 @@ const NavAvatarIcon = ({ store }: { store: any }) => {
       </div>
     </div>
   )
+};
+
+// 🚀 MICRO-COMPONENTE: Badge Circular Negro/Blanco Superpuesto en la Esquina Superior Derecha del Ícono
+// 🚀 MICRO-COMPONENTE 1: Badge Superpuesto con Crecimiento Hacia Afuera (Jamás tapa el ícono)
+const NavCountBadge = ({
+  count,
+  ringClass = 'ring-white',
+  className = ''
+}: {
+  count?: number;
+  ringClass?: string;
+  className?: string;
+}) => {
+  if (!count || count <= 0) return null;
+  const label = count > 99 ? '99+' : String(count);
+  const isMultiDigit = label.length > 1;
+  return (
+    <span
+      className={`absolute -top-1.5 ${
+        isMultiDigit ? 'left-[10px]' : 'left-[9px]'
+      } z-20 min-w-[14px] h-[14px] ${
+        isMultiDigit ? 'px-[3.5px]' : 'px-0'
+      } rounded-full bg-neutral-950 text-white text-[8px] font-sans font-extrabold leading-none flex items-center justify-center tabular-nums tracking-tight ring-[1.5px] ${ringClass} pointer-events-none select-none ${className}`}
+    >
+      {label}
+    </span>
+  );
+};
+
+// 🚀 MICRO-COMPONENTE 2: Píldora Editorial Adaptativa para Filas Expandidas (Linear / Stripe)
+const NavRowBadge = ({
+  count,
+  isActive = false,
+  className = ''
+}: {
+  count?: number;
+  isActive?: boolean;
+  className?: string;
+}) => {
+  if (!count || count <= 0) return null;
+  return (
+    <span
+      className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-[9px] font-mono font-bold leading-none inline-flex items-center justify-center tabular-nums shrink-0 select-none transition-colors duration-200 ${
+        isActive
+          ? 'bg-neutral-950 text-white border border-neutral-950'
+          : 'bg-neutral-100 text-neutral-800 border border-neutral-200/80'
+      } ${className}`}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
 };
 
 // 🚀 ENVOLTORIO PROTEGIDO ULTRA-RÁPIDO (Con SweetAlert Premium Cohesivo)
@@ -149,24 +202,26 @@ const GuardedLink = ({ href, children, className }: any) => {
 
 
 
-const DesktopSidebar = ({ 
-  pathname, 
-  store, 
-  onLogout, 
-  isVueltoActive, 
-  onOpenPromo, 
+const DesktopSidebar = ({
+  pathname,
+  store,
+  onLogout,
+  isVueltoActive,
+  onOpenPromo,
   seenPulses,
   canInstall,
-  triggerInstall
-}: { 
-  pathname: string, 
-  store: any, 
-  onLogout: () => void, 
-  isVueltoActive: boolean, 
-  onOpenPromo: () => void, 
+  triggerInstall,
+  navBadges = {}
+}: {
+  pathname: string,
+  store: any,
+  onLogout: () => void,
+  isVueltoActive: boolean,
+  onOpenPromo: () => void,
   seenPulses: Record<string, boolean>,
   canInstall?: boolean,
-  triggerInstall?: () => void
+  triggerInstall?: () => void,
+  navBadges?: Record<string, number>
 }) => {
   const [copied, setCopied] = useState(false)
 
@@ -179,8 +234,8 @@ const DesktopSidebar = ({
     setTimeout(() => setCopied(false), 2000)
   }
 
-    // 👈 NUEVO: Obtenemos el plan actual
- const currentPlan = (store?.plan_type || 'retail') as PlanType;
+  // 👈 NUEVO: Obtenemos el plan actual
+  const currentPlan = (store?.plan_type || 'retail') as PlanType;
   const currentStoreType = store?.store_type || 'retail';
   const allowedLinks = NAV_LINKS.filter(link => {
     const matchesPlan = link.allowedPlans.includes(currentPlan);
@@ -208,7 +263,7 @@ const DesktopSidebar = ({
         </Link>
       </div>
 
-    {/* NAVEGACIÓN PRINCIPAL CON SCROLLBAR ULTRADELGADA EN EL BORDE */}
+      {/* NAVEGACIÓN PRINCIPAL CON SCROLLBAR ULTRADELGADA EN EL BORDE */}
       <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-6 px-3 sidebar-scroll-nav">
         {/* 👈 NUEVO: Agregamos 'Academia' al arreglo y usamos allowedLinks */}
         {['General', 'Ventas', 'Catálogo', 'Academia', 'Negocio'].map((category, idx) => {
@@ -258,20 +313,28 @@ const DesktopSidebar = ({
                         </motion.div>
                       )}
 
-              {/* Contenedor de Icono rígido de 36px con Punto Estático (Desaparece al visitar) */}
+                      {/* Contenedor de Icono rígido de 36px con Punto Estático (Desaparece al visitar) */}
                       {(() => {
-                        const showIndicator = link.hasPulse && !seenPulses[link.href] && pathname !== link.href;
+                        const badgeCount = navBadges[link.href] || 0;
+                        const showIndicator = badgeCount === 0 && link.hasPulse && !seenPulses[link.href] && pathname !== link.href;
                         const isCollectionLink = link.href === '/admin/collections';
                         const isRestaurant = store?.store_type === 'restaurant';
-                        const displayName = isCollectionLink 
-                          ? (isRestaurant ? 'Combos & Menús' : 'Colecciones') 
+                        const displayName = isCollectionLink
+                          ? (isRestaurant ? 'Combos & Menús' : 'Colecciones')
                           : link.name;
                         const LinkIcon = isCollectionLink && isRestaurant ? UtensilsCrossed : link.icon;
 
-                        return (
+                     return (
                           <>
                             <div className="relative flex items-center justify-center w-9 h-7 flex-shrink-0 z-10">
-                              <LinkIcon size={16} strokeWidth={isActive ? 2.5 : 2} />
+                              <span className="relative inline-flex items-center justify-center">
+                                <LinkIcon size={16} strokeWidth={isActive ? 2.5 : 2} />
+                                <NavCountBadge
+                                  count={badgeCount}
+                                  ringClass="ring-white"
+                                  className="transition-opacity duration-200 group-hover/sidebar:opacity-0"
+                                />
+                              </span>
                               {showIndicator && (
                                 <span className="absolute top-1 right-1.5 w-2 h-2 bg-rose-500 rounded-full shadow-[0_0_6px_rgba(244,63,94,0.6)] pointer-events-none group-hover/sidebar:opacity-0 transition-opacity duration-200" />
                               )}
@@ -281,12 +344,17 @@ const DesktopSidebar = ({
                             <span className="ml-2.5 text-xs font-semibold tracking-tight whitespace-nowrap opacity-0 -translate-x-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover/sidebar:opacity-100 group-hover/sidebar:translate-x-0 z-10">
                               {displayName}
                             </span>
-                            {/* MICRO-INDICADOR EN SIDEBAR EXPANDIDO */}
-                            {showIndicator && (
+
+                            {/* Píldora Derecha en Sidebar Expandido (Ícono 100% libre) */}
+                            {badgeCount > 0 ? (
+                              <div className="ml-auto pr-2 opacity-0 transition-opacity duration-300 group-hover/sidebar:opacity-100 flex-shrink-0 flex items-center">
+                                <NavRowBadge count={badgeCount} isActive={isActive} />
+                              </div>
+                            ) : showIndicator ? (
                               <div className="ml-auto pr-3 opacity-0 transition-opacity duration-300 group-hover/sidebar:opacity-100 flex-shrink-0 flex items-center">
                                 <span className="w-2 h-2 bg-rose-500 rounded-full shadow-[0_0_6px_rgba(244,63,94,0.6)]" />
                               </div>
-                            )}
+                            ) : null}
                           </>
                         );
                       })()}
@@ -393,14 +461,13 @@ const DesktopSidebar = ({
           </span>
         </a>
 
-      {/* Ajustes */}
+        {/* Ajustes */}
         <GuardedLink
           href="/admin/settings"
-          className={`flex items-center p-1.5 rounded-lg transition-colors w-full text-left ${
-            pathname === '/admin/settings'
-              ? 'bg-neutral-100/70 text-neutral-950 font-semibold'
-              : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50'
-          }`}
+          className={`flex items-center p-1.5 rounded-lg transition-colors w-full text-left ${pathname === '/admin/settings'
+            ? 'bg-neutral-100/70 text-neutral-950 font-semibold'
+            : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50'
+            }`}
         >
           <div className="flex items-center justify-center w-9 h-7 flex-shrink-0">
             <Settings size={16} strokeWidth={pathname === '/admin/settings' ? 2.5 : 2} className={pathname === '/admin/settings' ? 'text-neutral-950' : 'text-neutral-500'} />
@@ -413,24 +480,26 @@ const DesktopSidebar = ({
     </aside>
   );
 }
-const MobileSidebar = ({ 
-  pathname, 
-  store, 
-  onLogout, 
-  isVueltoActive, 
-  onOpenPromo, 
+const MobileSidebar = ({
+  pathname,
+  store,
+  onLogout,
+  isVueltoActive,
+  onOpenPromo,
   seenPulses,
   canInstall,
-  triggerInstall
-}: { 
-  pathname: string, 
-  store: any, 
-  onLogout: () => void, 
-  isVueltoActive: boolean, 
-  onOpenPromo: () => void, 
+  triggerInstall,
+  navBadges = {}
+}: {
+  pathname: string,
+  store: any,
+  onLogout: () => void,
+  isVueltoActive: boolean,
+  onOpenPromo: () => void,
   seenPulses: Record<string, boolean>,
   canInstall?: boolean,
-  triggerInstall?: () => void
+  triggerInstall?: () => void,
+  navBadges?: Record<string, number>
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -479,7 +548,7 @@ const MobileSidebar = ({
   }
 
   // 🚀 Lógica de filtrado de enlaces
- const currentPlan = (store?.plan_type || 'retail') as PlanType;
+  const currentPlan = (store?.plan_type || 'retail') as PlanType;
   const currentStoreType = store?.store_type || 'retail';
   const allowedLinks = NAV_LINKS.filter(link => {
     const matchesPlan = link.allowedPlans.includes(currentPlan);
@@ -544,9 +613,9 @@ const MobileSidebar = ({
                   </button>
                 )}
 
-                <button 
+                <button
                   type="button"
-                  onClick={() => setIsOpen(false)} 
+                  onClick={() => setIsOpen(false)}
                   className="w-8 h-8 rounded-full flex items-center justify-center bg-neutral-100 hover:bg-neutral-200 text-neutral-500 hover:text-neutral-800 active:scale-95 transition-all"
                   aria-label="Cerrar menú"
                 >
@@ -555,9 +624,9 @@ const MobileSidebar = ({
               </div>
             </div>
 
-       {/* 🚀 NAVEGACIÓN AGRUPADA CON SCROLLBAR ULTRADELGADA EN EL BORDE */}
+            {/* 🚀 NAVEGACIÓN AGRUPADA CON SCROLLBAR ULTRADELGADA EN EL BORDE */}
             <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-7 bg-[#FAFAFC] mobile-sidebar-scroll">
-              
+
               {CATEGORIES.map((category) => {
                 const linksInCategory = allowedLinks.filter(link => link.category === category && !link.isAction);
                 if (linksInCategory.length === 0) return null;
@@ -568,7 +637,7 @@ const MobileSidebar = ({
                     <h3 className="px-3 text-[10px] font-bold uppercase tracking-widest text-neutral-400 mb-2.5">
                       {category}
                     </h3>
-                    
+
                     {/* Lista de enlaces de esta categoría */}
                     <div className="space-y-0.5">
                       {linksInCategory.map((link) => {
@@ -589,34 +658,36 @@ const MobileSidebar = ({
                               </div>
                             )}
 
-                           <div className="relative z-10 flex items-center gap-3 w-full">
+                            <div className="relative z-10 flex items-center gap-3 w-full">
                               {(() => {
+                                const badgeCount = navBadges[link.href] || 0;
                                 const isCollectionLink = link.href === '/admin/collections';
                                 const isRestaurant = store?.store_type === 'restaurant';
-                                const displayName = isCollectionLink 
-                                  ? (isRestaurant ? 'Combos & Menús' : 'Colecciones') 
+                                const displayName = isCollectionLink
+                                  ? (isRestaurant ? 'Combos & Menús' : 'Colecciones')
                                   : link.name;
                                 const LinkIcon = isCollectionLink && isRestaurant ? UtensilsCrossed : link.icon;
 
-                                return (
+                          return (
                                   <>
-                                    <LinkIcon size={18} strokeWidth={isActive ? 2.5 : 2} className={isActive ? "text-neutral-900" : "text-neutral-400"} />
+                                    <LinkIcon size={18} strokeWidth={isActive ? 2.5 : 2} className={isActive ? "text-neutral-900 shrink-0" : "text-neutral-400 shrink-0"} />
                                     <span>{displayName}</span>
+
+                                    {badgeCount > 0 ? (
+                                      <NavRowBadge count={badgeCount} isActive={isActive} className="ml-auto mr-1" />
+                                    ) : link.hasPulse && !seenPulses[link.href] && pathname !== link.href ? (
+                                      <span className="ml-auto mr-1 w-2 h-2 bg-rose-500 rounded-full shadow-[0_0_6px_rgba(244,63,94,0.6)] shrink-0" />
+                                    ) : null}
+
+                                    {link.isLocked && (
+                                      <span className="ml-auto bg-neutral-100 text-neutral-500 border border-neutral-200/50 text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0 flex items-center gap-1">
+                                        <Lock size={10} className="text-neutral-400" />
+                                        <span>PRONTO</span>
+                                      </span>
+                                    )}
                                   </>
                                 );
                               })()}
-
-                      {/* 🚀 MICRO-INDICADOR ESTÁTICO MÓVIL (Desaparece al visitar) */}
-                              {link.hasPulse && !seenPulses[link.href] && pathname !== link.href && (
-                                <span className="ml-auto mr-1 w-2 h-2 bg-rose-500 rounded-full shadow-[0_0_6px_rgba(244,63,94,0.6)] shrink-0" />
-                              )}
-
-                              {link.isLocked && (
-                                <span className="ml-auto bg-neutral-100 text-neutral-500 border border-neutral-200/50 text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0 flex items-center gap-1">
-                                  <Lock size={10} className="text-neutral-400" />
-                                  <span>PRONTO</span>
-                                </span>
-                              )}
                             </div>
                           </GuardedLink>
                         );
@@ -654,7 +725,7 @@ const MobileSidebar = ({
               </div>
             </nav>
 
-          
+
             {/* SECCIÓN INFERIOR FIJA (Footer del Menú) */}
             <div className="p-4 border-t border-neutral-200/50 space-y-2.5 bg-white shrink-0">
               {store && (
@@ -687,14 +758,13 @@ const MobileSidebar = ({
                 <span>Hablar con Soporte</span>
               </a>
 
-      
+
               <GuardedLink
                 href="/admin/settings"
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold transition-colors w-full text-left ${
-                  pathname === '/admin/settings'
-                    ? 'bg-neutral-100 text-neutral-950 font-semibold'
-                    : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-50'
-                }`}
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold transition-colors w-full text-left ${pathname === '/admin/settings'
+                  ? 'bg-neutral-100 text-neutral-950 font-semibold'
+                  : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-50'
+                  }`}
               >
                 <Settings size={16} strokeWidth={pathname === '/admin/settings' ? 2.5 : 2} className={pathname === '/admin/settings' ? 'text-neutral-950' : 'text-neutral-500'} />
                 <span>Ajustes</span>
@@ -709,7 +779,17 @@ const MobileSidebar = ({
 
 // --- MOBILE BOTTOM BAR (CON DETECCIÓN INTELIGENTE DE MODALES) ---
 // 👈 NUEVO: Pasamos el store por props
-const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, store: any, seenPulses: Record<string, boolean> }) => {
+const MobileBottomBar = ({
+  pathname,
+  store,
+  seenPulses,
+  navBadges = {}
+}: {
+  pathname: string,
+  store: any,
+  seenPulses: Record<string, boolean>,
+  navBadges?: Record<string, number>
+}) => {
   const [isVisible, setIsVisible] = useState(true);
   const [isModalActive, setIsModalActive] = useState(false); // 🚀 NUEVO: Estado del modal
   const lastScrollY = useRef(0);
@@ -717,14 +797,14 @@ const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, st
   const searchParams = useSearchParams()
   const isTourActive = !!searchParams.get('mission')
 
-// 🚀 NUEVO: MutationObserver Inteligente capaz de detectar montajes de modales flotantes
+  // 🚀 NUEVO: MutationObserver Inteligente capaz de detectar montajes de modales flotantes
   useEffect(() => {
     const checkForActiveModals = () => {
       if (typeof document === 'undefined') return;
 
       // 1. Caso Estándar: Scroll bloqueado en el body [2]
-      const isScrollLocked = 
-        document.body.style.overflow === 'hidden' || 
+      const isScrollLocked =
+        document.body.style.overflow === 'hidden' ||
         document.body.classList.contains('overflow-hidden') ||
         document.body.style.getPropertyValue('overflow') === 'hidden';
 
@@ -745,12 +825,12 @@ const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, st
     // clases y también el montaje/desmontaje de nuevos elementos (subárbol completo) [2].
     const observer = new MutationObserver((mutations) => {
       let shouldCheck = false;
-      
+
       for (const mutation of mutations) {
         // Si se agregó/quitó un nodo o cambiaron clases, forzamos evaluación [2]
         if (
-          mutation.type === 'childList' || 
-          mutation.attributeName === 'style' || 
+          mutation.type === 'childList' ||
+          mutation.attributeName === 'style' ||
           mutation.attributeName === 'class'
         ) {
           shouldCheck = true;
@@ -773,7 +853,7 @@ const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, st
     return () => observer.disconnect();
   }, []);
 
-  
+
 
   // Manejador del scroll para ocultar la barra al deslizar hacia abajo
   useEffect(() => {
@@ -806,7 +886,7 @@ const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, st
     return () => window.removeEventListener('scroll', handleScroll, { capture: true });
   }, []);
 
-  
+
   // 👈 NUEVO: Filtramos la barra inferior
   const currentPlan = (store?.plan_type || 'retail') as PlanType;
   const currentStoreType = store?.store_type || 'retail';
@@ -827,7 +907,7 @@ const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, st
     normalLinks[2],
     normalLinks[3]
   ].filter(Boolean)
-// 🚀 MEJORA DE INMERSIÓN: Ocultamos la barra en personalización, colecciones y terminal POS
+  // 🚀 MEJORA DE INMERSIÓN: Ocultamos la barra en personalización, colecciones y terminal POS
   const isCustomizerRoute = pathname === '/admin/customization';
   const isCollectionsRoute = pathname === '/admin/collections';
   const isPosRoute = pathname === '/admin/pos';
@@ -855,7 +935,7 @@ const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, st
             )
           }
 
-        return (
+          return (
             <GuardedLink
               key={link.href}
               href={link.href}
@@ -865,16 +945,20 @@ const MobileBottomBar = ({ pathname, store, seenPulses }: { pathname: string, st
                 {isActive && (
                   <motion.div
                     layoutId="mobile-nav-indicator"
-                    className="absolute inset-0 bg-[#f0f0f0] rounded-full -z-10"
+                    className="absolute inset-0 bg-[#f0f0f0] rounded-full -z-10 pt-2"
                     transition={{ type: "spring", stiffness: 500, damping: 35 }}
                   />
                 )}
-                <div className={`transition-transform duration-200 ${isActive ? '-translate-y-0.5' : ''}`}>
+              <span className="relative flex items-center justify-center">
                   <link.icon size={18} strokeWidth={isActive ? 2.5 : 2} />
-                </div>
+                  <NavCountBadge
+                    count={navBadges[link.href]}
+                    ringClass={isActive ? 'ring-[#f0f0f0]' : 'ring-white'}
+                  />
+                </span>
 
-              {/* 🚀 MICRO-INDICADOR ESTÁTICO EN LA BARRA INFERIOR MÓVIL (Desaparece al visitar) */}
-                {link.hasPulse && !seenPulses[link.href] && pathname !== link.href && (
+                {/* MICRO-INDICADOR ESTÁTICO EN LA BARRA INFERIOR MÓVIL (Solo si no tiene contador) */}
+                {!(navBadges[link.href] > 0) && link.hasPulse && !seenPulses[link.href] && pathname !== link.href && (
                   <span className="absolute top-0.5 right-2 w-2 h-2 bg-rose-500 rounded-full shadow-[0_0_6px_rgba(244,63,94,0.6)] pointer-events-none" />
                 )}
               </div>
@@ -904,11 +988,74 @@ export default function AdminNavigation({ store }: NavProps) {
   // 🚀 PERSISTENCIA DE PULSOS VISITADOS (Desaparecen al entrar)
   const [seenPulses, setSeenPulses] = useState<Record<string, boolean>>({});
 
+// 🚀 CONTADORES OPERATIVOS O(1) EN PARALELO (Pedidos, Reseñas, Stock Crítico, Comisiones)
+  const [navBadges, setNavBadges] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!store?.id) return;
+    let cancelled = false;
+
+    const shouldCheckInventory = store?.plan_type !== 'digital';
+    const shouldCheckCommissions = store?.affiliate_config?.active === true;
+
+    const inventoryQuery = shouldCheckInventory
+      ? (store?.user_id
+          ? supabase
+              .from('products')
+              .select('id', { count: 'exact', head: true })
+              .or(`store_id.eq.${store.id},user_id.eq.${store.user_id}`)
+              .eq('status', 'active')
+              .lte('stock', 3)
+          : supabase
+              .from('products')
+              .select('id', { count: 'exact', head: true })
+              .eq('store_id', store.id)
+              .eq('status', 'active')
+              .lte('stock', 3))
+      : Promise.resolve({ count: 0 });
+
+    const commissionsQuery = shouldCheckCommissions
+      ? supabase
+          .from('commissions')
+          .select('id', { count: 'exact', head: true })
+          .eq('store_id', store.id)
+          .eq('status', 'pending')
+      : Promise.resolve({ count: 0 });
+
+    Promise.all([
+      supabase
+        .from('orders')
+        .select('id', { count: 'exact', head: true })
+        .eq('store_id', store.id)
+        .eq('status', 'pending'),
+      supabase
+        .from('product_reviews')
+        .select('id', { count: 'exact', head: true })
+        .eq('store_id', store.id)
+        .eq('status', 'pending'),
+      inventoryQuery,
+      commissionsQuery
+    ])
+      .then(([ordersRes, reviewsRes, inventoryRes, commissionsRes]) => {
+        if (cancelled) return;
+        setNavBadges({
+          '/admin/orders': Number(ordersRes?.count || 0),
+          '/admin/reviews': Number(reviewsRes?.count || 0),
+          '/admin/inventory': Number(inventoryRes?.count || 0),
+          '/admin/commissions': Number(commissionsRes?.count || 0)
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [store?.id, store?.user_id, store?.plan_type, store?.affiliate_config?.active, pathname, supabase]);
   useEffect(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('preziso_seen_nav_pulses') || '{}');
       setSeenPulses(stored);
-    } catch {}
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -922,7 +1069,7 @@ export default function AdminNavigation({ store }: NavProps) {
           localStorage.setItem('preziso_seen_nav_pulses', JSON.stringify(stored));
           setSeenPulses(prev => ({ ...prev, [pathname]: true }));
         }
-      } catch {}
+      } catch { }
     }
   }, [pathname]);
 
@@ -936,7 +1083,7 @@ export default function AdminNavigation({ store }: NavProps) {
 
   return (
     <>
-      <DesktopSidebar
+     <DesktopSidebar
         pathname={pathname}
         store={store}
         onLogout={handleLogout}
@@ -945,6 +1092,7 @@ export default function AdminNavigation({ store }: NavProps) {
         seenPulses={seenPulses}
         canInstall={canInstall}
         triggerInstall={triggerInstall}
+        navBadges={navBadges}
       />
       <MobileSidebar
         pathname={pathname}
@@ -955,11 +1103,13 @@ export default function AdminNavigation({ store }: NavProps) {
         seenPulses={seenPulses}
         canInstall={canInstall}
         triggerInstall={triggerInstall}
+        navBadges={navBadges}
       />
       <MobileBottomBar 
         pathname={pathname} 
         store={store} 
-        seenPulses={seenPulses} 
+        seenPulses={seenPulses}
+        navBadges={navBadges}
       />
 
       {/* 🚀 MODAL POLIMÓRFICO DE INSTALACIÓN PWA */}

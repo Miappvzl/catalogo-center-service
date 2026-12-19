@@ -25,7 +25,8 @@ import {
     AlertCircle,
     Gift,
     GiftIcon,
-    ChevronDown
+    ChevronDown,
+    Tag
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase-client";
 import { compressImage } from "@/utils/imageOptimizer";
@@ -33,6 +34,11 @@ import { evaluateStoreHours } from '@/utils/storeHours'
 import { useCart } from "@/app/store/useCart";
 import { feedback } from "@/app/store/useFeedBackStore";
 import { verifyOrderPricingAction } from "@/app/admin/orders/action";
+import {
+    validateStoreCouponAction,
+    redeemStoreCouponAction,
+    ValidatedStoreCoupon,
+} from "@/app/actions/review-actions";
 import { Icon } from "@iconify/react";
 // 🚀 IMPORTS DE LOGÍSTICA
 import { MrwIcon } from "@/components/ui/icons/MrwIcon";
@@ -44,6 +50,7 @@ import { useDeliveryStore } from "@/app/store/useDeliveryStore";
 import { DeliveryConfig } from "@/utils/geoUtils";
 import { formatUSD, formatVES } from "@/utils/currency";
 import PhoneInput from "./ui/PhoneInput";
+import ZoomShippingSelector, { ZoomDestinationMeta } from "./checkout/ZoomShippingSelector";
 
 // --- TIPOS ESTRICTOS ---
 export interface CheckoutProcessProps {
@@ -412,9 +419,12 @@ export default function CheckoutProcess({
                         reference: details.reference || prev.reference,
                     }));
 
-                    // Sincronización del delivery zone si aplica
+                  // Sincronización del delivery zone y metadatos ZOOM si aplican
                     if (details.deliveryZone) {
                         setSelectedDeliveryZone(details.deliveryZone);
+                    }
+                    if (details.zoom_meta) {
+                        setZoomDestinationMeta(details.zoom_meta);
                     }
                 }
             }
@@ -523,6 +533,7 @@ export default function CheckoutProcess({
         if (cartEngine.listPromoDiscounts > 0) msg += row("DESC. CAMPAÑA", `-$${cartEngine.listPromoDiscounts.toFixed(2)}`);
         if (wholesaleDiscountList > 0) msg += row("DESC. MAYORISTA", `-$${wholesaleDiscountList.toFixed(2)}`);
         if (affiliateDiscountList && affiliateDiscountList > 0) msg += row(`CÓDIGO (${affiliateCode})`, `-$${affiliateDiscountList.toFixed(2)}`);
+        if (appliedCoupon && couponDiscountList > 0) msg += row(`CUPÓN (${appliedCoupon.code})`, `-$${couponDiscountList.toFixed(2)}`);
         if (actualFxSavings > 0) msg += row("BENEFICIO DIVISA", `-$${actualFxSavings.toFixed(2)}`);
         if (applyTax && taxAmountListUSD > 0) msg += row("I.V.A APLICADO", `+$${taxAmountListUSD.toFixed(2)}`);
         if (deliveryCost > 0) msg += row("CARGO DELIVERY", `+$${deliveryCost.toFixed(2)}`);
@@ -611,6 +622,8 @@ export default function CheckoutProcess({
     }, [items]);
 
     const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
+    const [zoomShippingCostUsd, setZoomShippingCostUsd] = useState<number>(0);
+    const [zoomDestinationMeta, setZoomDestinationMeta] = useState<ZoomDestinationMeta | null>(null);
 
     // 🛡️ BLINDAJE LOGÍSTICO: Garantiza que deliveryType y pickup jamás queden en un estado huérfano
     useEffect(() => {
@@ -659,7 +672,7 @@ export default function CheckoutProcess({
         });
     }, [isFoodTech, needsShipping, shipping]);
     // 🚀 CÁLCULO ADAPTATIVO (RADAR INTELIGENTE VS LISTA MANUAL CLÁSICA)
-    const deliveryCost = useMemo(() => {
+   const deliveryCost = useMemo(() => {
         if (clientData.deliveryType === "local_delivery") {
             // Si la tienda usa el Radar de Google Maps y el cliente ubicó su pin
             if (deliveryConfig.mode === 'radar' && deliveryConfig.store_location) {
@@ -677,17 +690,84 @@ export default function CheckoutProcess({
             }
             return 0;
         }
+        if (clientData.deliveryType === "courier" && clientData.courier === "Zoom") {
+            return Number(zoomShippingCostUsd) || 0;
+        }
         return 0;
-    }, [clientData.deliveryType, deliveryConfig, deliveryResolution, selectedDeliveryZone, deliveryZones, storeConfig?.shipping_config]);
+    }, [clientData.deliveryType, clientData.courier, zoomShippingCostUsd, deliveryConfig, deliveryResolution, selectedDeliveryZone, deliveryZones, storeConfig?.shipping_config]);
 
     // --- MOTOR LIQUID-SPLIT (CON AFILIADOS E IVA) ---
     const taxPercentage = storeConfig?.default_tax_percentage ?? 16;
 
-    // --- REEMPLAZAR EL BLOQUE DE CÁLCULO DE SUBTOTOLES (Aprox. líneas 320 a 345) ---
+// 🎟️ MOTOR DE CUPONES DE INCENTIVO (USO ÚNICO)
+    const [couponInput, setCouponInput] = useState("");
+    const [appliedCoupon, setAppliedCoupon] = useState<ValidatedStoreCoupon | null>(null);
+    const [validatingCoupon, setValidatingCoupon] = useState(false);
+    const [couponError, setCouponError] = useState<string | null>(null);
+
+    const baseEligibleForCoupon = Math.max(
+        0,
+        cartEngine.finalBsModeUSD - wholesaleDiscountList - (affiliateDiscountList || 0)
+    );
+
+    const couponDiscountList = useMemo(() => {
+        if (!appliedCoupon || baseEligibleForCoupon <= 0) return 0;
+        if (baseEligibleForCoupon < appliedCoupon.minPurchaseUsd) return 0;
+        if (appliedCoupon.discountType === "fixed_usd") {
+            return Number(Math.min(baseEligibleForCoupon, appliedCoupon.discountValue).toFixed(2));
+        }
+        return Number(
+            Math.min(
+                baseEligibleForCoupon,
+                (baseEligibleForCoupon * appliedCoupon.discountValue) / 100
+            ).toFixed(2)
+        );
+    }, [appliedCoupon, baseEligibleForCoupon]);
+
+    const handleApplyCoupon = async () => {
+        const clean = couponInput.trim().toUpperCase();
+        if (clean.length < 3 || validatingCoupon) return;
+
+        setValidatingCoupon(true);
+        setCouponError(null);
+        try {
+            const res = await validateStoreCouponAction({
+                storeId,
+                code: clean,
+                subtotalUsd: baseEligibleForCoupon,
+            });
+            if (!res.success || !res.coupon) {
+                setCouponError(res.error || "Código inválido o expirado.");
+                return;
+            }
+            setAppliedCoupon(res.coupon);
+            setCouponInput("");
+            if (paymentMode === "split") {
+                setSplitPayments([]);
+            }
+            feedback.toast.success(
+                "Cupón aplicado",
+                `Descuento de $${res.coupon.discountUsd.toFixed(2)} USD aplicado a tu orden.`
+            );
+        } catch {
+            setCouponError("No se pudo validar el código. Intenta nuevamente.");
+        } finally {
+            setValidatingCoupon(false);
+        }
+    };
+
+    const handleRemoveCoupon = () => {
+        setAppliedCoupon(null);
+        setCouponError(null);
+        if (paymentMode === "split") {
+            setSplitPayments([]);
+        }
+    };
+
     const totalDiscountsList =
-        wholesaleDiscountList + (affiliateDiscountList || 0);
+        wholesaleDiscountList + (affiliateDiscountList || 0) + couponDiscountList;
     const totalDiscountsCash =
-        wholesaleDiscountCash + (affiliateDiscountCash || 0);
+        wholesaleDiscountCash + (affiliateDiscountCash || 0) + couponDiscountList;
 
     // 1. Neto de Lista sin delivery (Base real a cobrar antes de impuestos)
     const netListWithoutDelivery = Math.max(
@@ -1266,7 +1346,7 @@ export default function CheckoutProcess({
                 }
             }
 
-            // Payload estructurado para orders.shipping_details
+       // Payload estructurado para orders.shipping_details (Incluye vector oficial Canguro Azul para ZOOM)
             const structuredShippingDetails = clientData.deliveryType === "local_delivery" && deliveryPayload ? {
                 ...deliveryPayload,
                 address_line: effectiveAddress,
@@ -1278,7 +1358,8 @@ export default function CheckoutProcess({
                 state: clientData.state,
                 city: clientData.city,
                 addressDetail: clientData.addressDetail,
-                reference: clientData.reference
+                reference: clientData.reference,
+                zoom_meta: clientData.courier === "Zoom" ? zoomDestinationMeta : null,
             };
 
             // 🚀 INYECTAR CRÉDITO DE TIENDA COMO PAGO MIXTO
@@ -1429,8 +1510,10 @@ export default function CheckoutProcess({
                         tip_amount_usd: isFoodTech ? Number(tipAmountUSD.toFixed(2)) : 0,
                         delivery_info: deliveryInfoFull,
                         shipping_cost: Number(deliveryCost.toFixed(2)),
-                        discount_amount: Number((wholesaleDiscountList + cartEngine.listPromoDiscounts + (affiliateDiscountList || 0)).toFixed(2)),
+                       discount_amount: Number((wholesaleDiscountList + cartEngine.listPromoDiscounts + (affiliateDiscountList || 0) + couponDiscountList).toFixed(2)),
                         affiliate_code: affiliateCode || null,
+                        coupon_code: appliedCoupon && couponDiscountList > 0 ? appliedCoupon.code : null,
+                        coupon_discount_usd: Number(couponDiscountList.toFixed(2)),
                         document_type: isStrictTax ? "invoice" : "note",
                         is_tax_applied: applyTax,
                         tax_percentage: applyTax ? taxPercentage : 0,
@@ -1470,7 +1553,7 @@ export default function CheckoutProcess({
                     ? (item.variantInfo && item.variantInfo !== 'N/A'
                         ? `${item.variantInfo} • ${comboTag}`
                         : comboTag)
-                    : (item.variantInfo || "N/A");
+                    : (item.variantInfo && item.variantInfo !== 'N/A' ? item.variantInfo : null);
 
                 return {
                     order_id: order.id,
@@ -1592,6 +1675,7 @@ export default function CheckoutProcess({
             if (cartEngine.listPromoDiscounts > 0) message += `Desc. Campaña: -$${cartEngine.listPromoDiscounts.toFixed(2)}\n`;
             if (wholesaleDiscountList > 0) message += `Desc. Mayorista: -$${wholesaleDiscountList.toFixed(2)}\n`;
             if (affiliateDiscountList! > 0) message += `Desc. Código (${affiliateCode}): -$${affiliateDiscountList!.toFixed(2)}\n`;
+            if (appliedCoupon && couponDiscountList > 0) message += `Cupón (${appliedCoupon.code}): -$${couponDiscountList.toFixed(2)}\n`;
             if (actualFxSavings > 0) message += `Beneficio Divisa: -$${actualFxSavings.toFixed(2)}\n`;
             if (applyTax && taxAmountListUSD > 0) message += `I.V.A (${taxPercentage}%): +$${taxAmountListUSD.toFixed(2)}\n`;
             if (deliveryCost > 0) message += `Delivery: +$${deliveryCost.toFixed(2)}\n`;
@@ -1626,6 +1710,15 @@ export default function CheckoutProcess({
                         order_id: order.id
                     })
                     .eq('id', quickLinkId);
+            }
+
+            // 🎟️ Canje atómico de cupón de uso único (anti doble gasto)
+            if (appliedCoupon && couponDiscountList > 0 && order?.id && !isAutomatedGateway) {
+                await redeemStoreCouponAction({
+                    storeId,
+                    code: appliedCoupon.code,
+                    orderId: order.id,
+                }).catch((err) => console.error("Error canjeando cupón:", err));
             }
 
             // Mutación atómica de saldo a favor
@@ -1682,6 +1775,14 @@ export default function CheckoutProcess({
 
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData.success) throw new Error(verifyData.error || 'No pudimos validar tu pago. Verifica la referencia.');
+
+            if (appliedCoupon && couponDiscountList > 0 && pfTransaction.orderId) {
+                await redeemStoreCouponAction({
+                    storeId,
+                    code: appliedCoupon.code,
+                    orderId: pfTransaction.orderId,
+                }).catch(() => {});
+            }
 
             if (appliedCreditUSD > 0 && currentUser) {
                 const { error: rpcError } = await supabase.rpc('process_store_credit', {
@@ -2389,57 +2490,91 @@ export default function CheckoutProcess({
                                     </div>
                                 </div>
 
-                                {clientData.courier && (
+                              {clientData.courier && (
                                     <div className="space-y-6 animate-in fade-in pt-2">
-                                        <div className="grid grid-cols-2 gap-6">
-                                            <div id="field-state" className="w-full relative">
-                                                <input
-                                                    maxLength={40}
-                                                    value={clientData.state}
-                                                    onChange={(e) => {
-                                                        setClientData({ ...clientData, state: e.target.value.replace(/[<>]/g, "") });
-                                                        if (errors.state) setErrors(prev => ({ ...prev, state: "" }));
-                                                    }}
-                                                    className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.state ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
-                                                    placeholder="Estado *"
-                                                />
-                                                <AnimatePresence>
-                                                    {errors.state && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.state}</motion.p>}
-                                                </AnimatePresence>
-                                            </div>
-
-                                            <div id="field-city" className="w-full relative">
-                                                <input
-                                                    maxLength={40}
-                                                    value={clientData.city}
-                                                    onChange={(e) => {
-                                                        setClientData({ ...clientData, city: e.target.value.replace(/[<>]/g, "") });
-                                                        if (errors.city) setErrors(prev => ({ ...prev, city: "" }));
-                                                    }}
-                                                    className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.city ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
-                                                    placeholder="Ciudad *"
-                                                />
-                                                <AnimatePresence>
-                                                    {errors.city && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.city}</motion.p>}
-                                                </AnimatePresence>
-                                            </div>
-                                        </div>
-
-                                        <div id="field-addressDetail" className="w-full relative">
-                                            <input
-                                                maxLength={150}
-                                                value={clientData.addressDetail}
-                                                onChange={(e) => {
-                                                    setClientData({ ...clientData, addressDetail: e.target.value.replace(/[<>]/g, "") });
-                                                    if (errors.addressDetail) setErrors(prev => ({ ...prev, addressDetail: "" }));
+                                        {clientData.courier === "Zoom" ? (
+                                            <ZoomShippingSelector
+                                                mode="checkout"
+                                                storeId={storeId}
+                                                cartItems={items}
+                                                declaredValueUsd={trueSubtotalNeto}
+                                                initialState={clientData.state}
+                                                initialCity={clientData.city}
+                                                initialAddressDetail={clientData.addressDetail}
+                                                initialReference={clientData.reference}
+                                                initialZoomMeta={zoomDestinationMeta}
+                                                errors={errors}
+                                                onChange={(payload) => {
+                                                    setClientData((prev) => ({
+                                                        ...prev,
+                                                        state: payload.state,
+                                                        city: payload.city,
+                                                        addressDetail: payload.addressDetail,
+                                                        reference: payload.reference,
+                                                    }));
+                                                    setZoomShippingCostUsd(payload.shippingCostUsd);
+                                                    setZoomDestinationMeta(payload.zoomMeta);
+                                                    setErrors((prev) => ({
+                                                        ...prev,
+                                                        state: payload.state ? "" : prev.state,
+                                                        city: payload.city ? "" : prev.city,
+                                                        addressDetail: payload.addressDetail ? "" : prev.addressDetail,
+                                                    }));
                                                 }}
-                                                className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.addressDetail ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
-                                                placeholder="Dirección exacta o agencia destino *"
                                             />
-                                            <AnimatePresence>
-                                                {errors.addressDetail && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.addressDetail}</motion.p>}
-                                            </AnimatePresence>
-                                        </div>
+                                        ) : (
+                                            <>
+                                                <div className="grid grid-cols-2 gap-6">
+                                                    <div id="field-state" className="w-full relative">
+                                                        <input
+                                                            maxLength={40}
+                                                            value={clientData.state}
+                                                            onChange={(e) => {
+                                                                setClientData({ ...clientData, state: e.target.value.replace(/[<>]/g, "") });
+                                                                if (errors.state) setErrors(prev => ({ ...prev, state: "" }));
+                                                            }}
+                                                            className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.state ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
+                                                            placeholder="Estado *"
+                                                        />
+                                                        <AnimatePresence>
+                                                            {errors.state && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.state}</motion.p>}
+                                                        </AnimatePresence>
+                                                    </div>
+
+                                                    <div id="field-city" className="w-full relative">
+                                                        <input
+                                                            maxLength={40}
+                                                            value={clientData.city}
+                                                            onChange={(e) => {
+                                                                setClientData({ ...clientData, city: e.target.value.replace(/[<>]/g, "") });
+                                                                if (errors.city) setErrors(prev => ({ ...prev, city: "" }));
+                                                            }}
+                                                            className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.city ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
+                                                            placeholder="Ciudad *"
+                                                        />
+                                                        <AnimatePresence>
+                                                            {errors.city && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.city}</motion.p>}
+                                                        </AnimatePresence>
+                                                    </div>
+                                                </div>
+
+                                                <div id="field-addressDetail" className="w-full relative">
+                                                    <input
+                                                        maxLength={150}
+                                                        value={clientData.addressDetail}
+                                                        onChange={(e) => {
+                                                            setClientData({ ...clientData, addressDetail: e.target.value.replace(/[<>]/g, "") });
+                                                            if (errors.addressDetail) setErrors(prev => ({ ...prev, addressDetail: "" }));
+                                                        }}
+                                                        className={`w-full bg-transparent border-0 border-b py-3 text-base font-normal outline-none focus:ring-0 transition-colors rounded-none border-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/70 ${errors.addressDetail ? 'border-red-500 text-red-600 focus:border-red-500' : 'border-[var(--store-text-main)] text-[var(--store-text-main)] focus:border-[var(--store-primary)]'}`}
+                                                        placeholder="Dirección exacta o agencia destino *"
+                                                    />
+                                                    <AnimatePresence>
+                                                        {errors.addressDetail && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-red-500 text-[10px] font-bold mt-1.5 px-1">{errors.addressDetail}</motion.p>}
+                                                    </AnimatePresence>
+                                                </div>
+                                            </>
+                                        )}
 
                                         {/* 🚀 Cédula justo debajo de Dirección exacta (Solo en tiendas Informales, ya que las Fiscales la piden arriba) */}
                                         {!isStrictTax &&
@@ -3508,6 +3643,79 @@ export default function CheckoutProcess({
                     )}
                 </div>
 
+{/* 🎟️ CUPÓN DE DESCUENTO (USO ÚNICO / RECOMPENSA DE RESEÑA) */}
+                {!isQuickLinkMode && (
+                    <div className="space-y-2.5 pt-2">
+                        {appliedCoupon ? (
+                            <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--store-bg)] border border-[var(--store-border)]">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200/60 text-emerald-700 flex items-center justify-center shrink-0">
+                                        <Tag size={13} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-mono font-bold text-[var(--store-text-main)] truncate">
+                                            {appliedCoupon.code}
+                                        </p>
+                                        <p className="text-[10px] font-semibold text-[var(--store-incentive)]">
+                                            {appliedCoupon.discountType === "fixed_usd"
+                                                ? `-$${appliedCoupon.discountValue.toFixed(2)} USD aplicado`
+                                                : `-${appliedCoupon.discountValue}% aplicado (-${formatUSD(couponDiscountList)})`}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleRemoveCoupon}
+                                    className="p-1.5 rounded-lg text-[var(--store-surface-text)] hover:text-red-500 transition-colors shrink-0 cursor-pointer"
+                                    aria-label="Quitar cupón"
+                                >
+                                    <X size={15} />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="space-y-1.5">
+                                <div className="flex items-center gap-2 border-b border-[var(--store-border)] focus-within:border-[var(--store-text-main)] pb-2 transition-colors">
+                                    <Tag size={14} className="text-[var(--store-surface-text)] shrink-0" />
+                                    <input
+                                        type="text"
+                                        maxLength={24}
+                                        value={couponInput}
+                                        onChange={(e) => {
+                                            setCouponInput(e.target.value.toUpperCase().replace(/\s+/g, ""));
+                                            if (couponError) setCouponError(null);
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                                e.preventDefault();
+                                                handleApplyCoupon();
+                                            }
+                                        }}
+                                        placeholder="¿Tienes un código o cupón?"
+                                        className="flex-1 min-w-0 bg-transparent border-0 p-0 text-xs font-mono font-bold uppercase tracking-wider text-[var(--store-text-main)] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:font-medium placeholder:text-[var(--store-surface-text)]/70 outline-none focus:ring-0"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={couponInput.trim().length < 3 || validatingCoupon}
+                                        onClick={handleApplyCoupon}
+                                        className="px-3.5 py-1.5 rounded-lg bg-[var(--store-text-main)] text-[var(--store-surface)] text-[10px] font-bold uppercase tracking-wider disabled:opacity-30 transition-all active:scale-95 shrink-0 cursor-pointer flex items-center gap-1.5"
+                                    >
+                                        {validatingCoupon ? (
+                                            <Loader2 size={12} className="animate-spin" />
+                                        ) : (
+                                            "Aplicar"
+                                        )}
+                                    </button>
+                                </div>
+                                {couponError && (
+                                    <p className="text-[10px] font-bold text-red-500 px-0.5">
+                                        {couponError}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* RESUMEN DE LA ORDEN CON JERARQUÍA CONTABLE EXACTA */}
                 <div className="space-y-4 pt-8 border-t border-[var(--store-border)] mt-4 pb-8">
                     <h2 className="text-[10px] font-black text-[var(--store-surface-text)] uppercase tracking-widest pb-2">
@@ -3539,14 +3747,23 @@ export default function CheckoutProcess({
                             </div>
                         )}
 
+                   
+
+                        {/* 3B. Cupón de Incentivo Aplicado */}
+                        {appliedCoupon && couponDiscountList > 0 && (
+                            <div className="flex justify-between items-center text-sm font-black text-[var(--store-incentive)] animate-in fade-in">
+                                <span>Cupón ({appliedCoupon.code})</span>
+                                <span className="font-mono">-{formatUSD(couponDiscountList)}</span>
+                            </div>
+                        )}
+
                         {/* 4. Subtotal Neto Real */}
-                        {(cartEngine.listPromoDiscounts > 0 || wholesaleDiscountList > 0) && (
+                        {(cartEngine.listPromoDiscounts > 0 || wholesaleDiscountList > 0 || couponDiscountList > 0) && (
                             <div className="flex justify-between items-center text-sm font-black text-[var(--store-text-main)] pt-2 border-t border-[var(--store-border)]/60">
                                 <span>Subtotal Neto</span>
                                 <span className="font-mono">{formatUSD(trueSubtotalNeto)}</span>
                             </div>
                         )}
-
                         {/* 5. Impuestos de Ley (I.V.A.) */}
                         {applyTax && taxAmountListUSD > 0 && (
                             <div className="flex justify-between items-center text-sm font-black text-[var(--store-text-main)] pt-1">

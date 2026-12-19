@@ -3,10 +3,15 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence, type Variants } from 'framer-motion'
-import { X, Plus, Minus, Check, ShoppingBag, AlertCircle, Heart, Clock, ChevronDown } from 'lucide-react'
+import { X, Plus, Minus, Check, ShoppingBag, AlertCircle, Heart, Clock, ChevronDown, Star } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { getOptimizedUrl } from '@/utils/cdn'
 import { useCart, FoodSelectedModifier } from '@/app/store/useCart'
+const ProductReviewsSection = dynamic(
+    () => import('@/components/reviews/ProductReviewsSection'),
+    { ssr: false }
+)
 
 const currencyFormatter = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 2 })
 
@@ -470,6 +475,24 @@ export default function ProductFoodModal({
                                                 Bs. {currencyFormatter.format(basePrice * activeRate)}
                                             </span>
                                         )}
+                                        {Number(product?.rating_count || 0) > 0 && Number(product?.rating_avg || 0) > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    document.getElementById('food-product-reviews')?.scrollIntoView({
+                                                        behavior: 'smooth',
+                                                        block: 'start'
+                                                    })
+                                                }}
+                                                className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--store-bg)] border border-[var(--store-border)]/60 text-[11px] font-mono font-bold text-[var(--store-text-main)] hover:opacity-80 transition-opacity cursor-pointer"
+                                            >
+                                                <Star size={11} className="fill-amber-400 text-amber-400" />
+                                                <span>{Number(product.rating_avg).toFixed(1)}</span>
+                                                <span className="text-[var(--store-surface-text)] font-normal">
+                                                    ({Number(product.rating_count)})
+                                                </span>
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
 
@@ -715,6 +738,17 @@ export default function ProductFoodModal({
                                         className="w-full bg-[var(--store-bg)] border border-[var(--store-border)] focus:border-[var(--store-text-main)] rounded-2xl p-3.5 text-xs font-medium text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/60 outline-none transition-colors resize-none leading-relaxed"
                                     />
                                 </div>
+                                {/* 🌟 RESEÑAS VERIFICADAS DEL PLATO */}
+                                {Number(product?.rating_count || 0) > 0 && product?.id && (
+                                    <div id="food-product-reviews" className="scroll-mt-4">
+                                        <ProductReviewsSection
+                                            productId={Number(product.id)}
+                                            ratingAvg={Number(product.rating_avg || 0)}
+                                            ratingCount={Number(product.rating_count || 0)}
+                                            ratingDistribution={product.rating_distribution}
+                                        />
+                                    </div>
+                                )}
 
                             </div>
 

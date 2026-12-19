@@ -213,3 +213,110 @@ export async function triggerBossPushNotification({
         console.error('🔥 Error enviando Web Push al Boss:', error);
     }
 }
+
+export interface ReviewAlertParams {
+    storeId: string;
+    customerName: string;
+    productName: string;
+    rating: number;
+    status: 'pending' | 'approved' | 'hidden';
+    orderNumber?: number | null;
+    hasPhoto?: boolean;
+    totalItemsReviewed?: number;
+}
+
+/**
+ * Dispara alerta In-App y Web Push al dueño de tienda cuando entra una reseña.
+ * Activa el "Escudo de Recuperación" en reseñas críticas (1★–3★) en cuarentena.
+ */
+export async function triggerReviewNotification({
+    storeId,
+    customerName,
+    productName,
+    rating,
+    status,
+    orderNumber = null,
+    hasPhoto = false,
+    totalItemsReviewed = 1
+}: ReviewAlertParams) {
+    try {
+        const supabase = createClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.SUPABASE_SERVICE_ROLE_KEY!
+        );
+
+        const isCriticalQuarantine = status === 'pending' && rating <= 3;
+        const itemLabel =
+            totalItemsReviewed > 1
+                ? `"${productName}" y ${totalItemsReviewed - 1} artículo(s) más`
+                : `"${productName}"`;
+        const orderSuffix = orderNumber ? ` (Pedido #${orderNumber})` : '';
+
+       let alertTitle = `Nueva reseña publicada (${rating}★)`;
+        let alertMessage = `${customerName} calificó ${itemLabel} con ${rating}★${hasPhoto ? ' y subió una foto' : ''}${orderSuffix}.`;
+        let targetLink = '/admin/reviews';
+
+        if (isCriticalQuarantine) {
+            alertTitle = `Reseña baja por revisar (${rating}★)`;
+            alertMessage = `${customerName} calificó ${itemLabel} con ${rating}★${orderSuffix}. Aún no es pública: puedes escribirle por WhatsApp antes de decidir.`;
+            targetLink = '/admin/reviews?tab=pending';
+        } else if (status === 'pending') {
+            alertTitle = `Nueva reseña por revisar (${rating}★)`;
+            alertMessage = `${customerName} dejó una opinión sobre ${itemLabel}${orderSuffix}. Revísala antes de publicarla.`;
+            targetLink = '/admin/reviews?tab=pending';
+        }
+        // 1. Notificación In-App (Campanita)
+        await supabase.from('notifications').insert({
+            store_id: storeId,
+            title: alertTitle,
+            message: alertMessage,
+            type: 'review_alert',
+            link: targetLink
+        });
+
+        // 2. Web Push a los dispositivos del dueño
+        const { data: subs } = await supabase
+            .from('push_subscriptions')
+            .select('*')
+            .eq('store_id', storeId);
+
+        if (!subs || subs.length === 0) return;
+
+        webpush.setVapidDetails(
+            'mailto:quanzosinc@gmail.com',
+            process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
+            process.env.VAPID_PRIVATE_KEY!
+        );
+
+        const payload = JSON.stringify({
+            title: alertTitle,
+            body: alertMessage,
+            url: targetLink,
+            icon: '/favicon-light.png',
+            badge: '/badge.png'
+        });
+
+        await Promise.all(
+            subs.map((sub) =>
+                webpush
+                    .sendNotification(
+                        {
+                            endpoint: sub.endpoint,
+                            keys: { p256dh: sub.p256dh, auth: sub.auth }
+                        },
+                        payload
+                    )
+                    .catch(async (err) => {
+                        if (err.statusCode === 410 || err.statusCode === 404) {
+                            await supabase
+                                .from('push_subscriptions')
+                                .delete()
+                                .eq('endpoint', sub.endpoint);
+                        }
+                    })
+            )
+        );
+    } catch (error) {
+        console.error('🔥 Error en el disparador de notificación de reseñas:', error);
+    }
+}

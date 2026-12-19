@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import AdminHeader from "@/components/admin/AdminHeader";
+
 import CategorySorter from "@/components/admin/CategorySorter";
 import { Megaphone, Lock, Sparkles, CheckCircle2, ArrowRight, MousePointerClick } from "lucide-react";
 import Link from "next/link";
@@ -35,7 +35,7 @@ export default async function CampaignsPage() {
     if (IS_LOCKED) {
         return (
             <div className="min-h-screen bg-[#FAFAFC] pb-32 font-sans text-neutral-900 selection:bg-neutral-950 selection:text-white antialiased">
-                <AdminHeader store={store} />
+           
 
                 <main className="max-w-xl mx-auto px-4 md:px-8 py-16 text-center flex flex-col items-center">
                     {/* Escudo Flotante */}
@@ -106,7 +106,7 @@ export default async function CampaignsPage() {
 
     return (
         <div className="min-h-screen bg-[#FAFAFC] pb-32 font-sans text-neutral-900 selection:bg-neutral-950 selection:text-white antialiased">
-            <AdminHeader store={store} />
+           
 
             <main className="max-w-6xl mx-auto px-4 md:px-8 py-8 space-y-8">
                 

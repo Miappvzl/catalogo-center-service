@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { X, ShoppingBag, Truck, Store, AlertCircle, Loader2, Check, ChevronLeft, ChevronRight, Minus, Plus, Tag, Sparkles, Flame, Zap, MessageCircle, Heart, Eye, Receipt, ArrowDownRight, ChevronDown, ShoppingCart } from 'lucide-react'
+import { X, ShoppingBag, Truck, Store, AlertCircle, Loader2, Check, ChevronLeft, ChevronRight, Minus, Plus, Tag, Sparkles, Flame, Zap, MessageCircle, Heart, Eye, Receipt, ArrowDownRight, ChevronDown, ShoppingCart, Star } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import { useCart } from '@/app/store/useCart'
 import Image from 'next/image'
 import { AnimatePresence, motion, useAnimation, Variants, useMotionValue, animate } from 'framer-motion'
@@ -13,6 +14,11 @@ import { Icon } from '@iconify/react'
 import { MrwIcon } from '@/components/ui/icons/MrwIcon'
 import { ZoomIcon } from '@/components/ui/icons/ZoomIcon'
 import { TealcaIcon } from '@/components/ui/icons/TealcaIcon'
+
+const ProductReviewsSection = dynamic(
+    () => import('@/components/reviews/ProductReviewsSection'),
+    { ssr: false }
+);
 
 // 🚀 VISOR INMERSIVO HÍBRIDO (Drag Nativo en Desktop, Multi-Touch Pinch en Móvil & Doble Tap)
 interface LightboxViewerProps {
@@ -1399,6 +1405,52 @@ Mi duda es la siguiente: `;
 
     const resolvedCategoryLabel = product?.category?.trim() || storeConfig?.name || 'Catálogo';
 
+
+// 🌟 PRUEBA SOCIAL EDITORIAL (Montaje Lazy únicamente cuando existen reseñas aprobadas)
+    const productRatingCount = Number(product?.rating_count || 0);
+    const productRatingAvg = Number(product?.rating_avg || 0);
+    const hasProductReviews = productRatingCount > 0 && productRatingAvg > 0;
+
+    const renderRatingAnchorPill = (isMono: boolean = false, centered: boolean = false) => {
+        if (!hasProductReviews) return null;
+        return (
+            <button
+                type="button"
+                onClick={() => {
+                    document.getElementById('modal-product-reviews')?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }}
+                className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--store-text-main)] hover:opacity-75 transition-opacity cursor-pointer ${
+                    isMono ? 'font-mono' : ''
+                } ${centered ? 'mx-auto md:mx-0' : ''}`}
+            >
+                <Star size={12} className="fill-amber-400 text-amber-400 shrink-0" />
+                <span className="font-bold tabular-nums">{productRatingAvg.toFixed(1)}</span>
+                <span className="text-[var(--store-surface-text)] underline decoration-[var(--store-border)] underline-offset-4">
+                    ({productRatingCount} {productRatingCount === 1 ? 'reseña' : 'reseñas'})
+                </span>
+            </button>
+        );
+    };
+
+    const renderProductReviewsBlock = (isMono: boolean = false) => {
+        if (!hasProductReviews || !product?.id) return null;
+        return (
+            <div id="modal-product-reviews" className="scroll-mt-6">
+                <ProductReviewsSection
+                    productId={Number(product.id)}
+                    ratingAvg={productRatingAvg}
+                    ratingCount={productRatingCount}
+                    ratingDistribution={product.rating_distribution}
+                    storeName={storeConfig?.name}
+                    isMono={isMono}
+                />
+            </div>
+        );
+    };
+
     // =========================================================================
     // 💎 VARIANTE: TEMA 3 (MINIMAL LUXURY MODAL)
     // =========================================================================
@@ -1473,6 +1525,7 @@ Mi duda es la siguiente: `;
                                                 <h2 className="text-2xl md:text-4xl font-heading text-[var(--store-text-main)] leading-tight mb-4">
                                                     {product?.name}
                                                 </h2>
+                                                {renderRatingAnchorPill(false, true)}
 
                                                 {pricing.promoBadgeText && (
                                                     <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1 bg-[var(--store-text-main)] text-[var(--store-bg)] text-[9px] uppercase tracking-[0.15em] font-bold">
@@ -1633,6 +1686,7 @@ Mi duda es la siguiente: `;
 
                                             {/* Métodos de Pago Reales */}
                                             {renderRealPaymentPills(false)}
+                                            {renderProductReviewsBlock(false)}
 
                                             {/* Botón de Asesoría Directa por WhatsApp */}
                                             <button
@@ -1791,6 +1845,7 @@ Mi duda es la siguiente: `;
                                                 <h2 className="text-xl md:text-2xl lg:text-3xl font-extrabold uppercase tracking-tight text-[var(--store-text-main)] font-sans leading-tight mb-2.5">
                                                     {product?.name}
                                                 </h2>
+                                                 {renderRatingAnchorPill(true, false)}
 
                                                 {pricing.promoBadgeText && (
                                                     <div className="mt-1 mb-2 inline-flex items-center gap-1.5 px-3 py-1 bg-[var(--store-badge-discount-bg)] text-[var(--store-badge-discount-text)] text-[10px] font-mono font-bold uppercase tracking-wider">
@@ -1971,6 +2026,7 @@ Mi duda es la siguiente: `;
 
                                             {/* Métodos de Pago Reales */}
                                             {renderRealPaymentPills(true)}
+                                            {renderProductReviewsBlock(true)}
 
                                             {/* Consulta Directa WhatsApp */}
                                             <button
@@ -2123,6 +2179,7 @@ Mi duda es la siguiente: `;
                                                 <h2 className="text-2xl md:text-3xl font-black text-[var(--store-text-main)] font-heading leading-tight tracking-tight">
                                                     {product?.name}
                                                 </h2>
+                                                {renderRatingAnchorPill(false, false)}
 
                                                 <div className="flex items-baseline gap-3 mt-3">
                                                     {pricing.isPromo && (
@@ -2280,6 +2337,7 @@ Mi duda es la siguiente: `;
 
                                             {/* Métodos de Pago Reales */}
                                             {renderRealPaymentPills(false)}
+                                            {renderProductReviewsBlock(false)}
 
                                             <button
                                                 type="button"
@@ -2432,6 +2490,7 @@ Mi duda es la siguiente: `;
                                                 <h2 className="text-2xl md:text-3xl font-black text-[var(--store-text-main)] leading-tight tracking-tight mb-4">
                                                     {product?.name}
                                                 </h2>
+                                                {renderRatingAnchorPill(false, false)}
 
                                                 {pricing.promoBadgeText && (
                                                     <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--store-badge-discount-bg)]/10 text-[var(--store-badge-discount-bg)] rounded-md border border-[var(--store-badge-discount-bg)]/20 text-[10px] font-bold tracking-wide">
@@ -2571,6 +2630,7 @@ Mi duda es la siguiente: `;
                                             )}
                                             {/* Métodos de Pago Reales */}
                                             {renderRealPaymentPills(false)}
+                                             {renderProductReviewsBlock(false)}
 
                                             {/* Botón de Consulta Directa WhatsApp */}
                                             <button
@@ -2730,6 +2790,7 @@ Mi duda es la siguiente: `;
                                             <h2 className="text-xl md:text-3xl font-black text-[var(--store-text-main)] leading-tight tracking-tight">
                                                 {product?.name}
                                             </h2>
+                                             {renderRatingAnchorPill(activeTheme.layout?.card_style === 'dense_hardware', false)}
 
                                             <AnimatePresence>
                                                 {pricing.promoBadgeText && (
@@ -2997,6 +3058,7 @@ Mi duda es la siguiente: `;
 
                                                 {/* Métodos de Pago Reales */}
                                                 {renderRealPaymentPills(activeTheme.layout?.card_style === 'dense_hardware')}
+                                                {renderProductReviewsBlock(activeTheme.layout?.card_style === 'dense_hardware')}
                                             </div>
                                         )}
                                     </div>
