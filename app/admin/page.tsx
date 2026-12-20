@@ -91,7 +91,11 @@ export default async function AdminDashboard() {
         data: { user },
     } = await supabase.auth.getUser();
 
-    const today = new Date().toISOString().split("T")[0];
+   // 🛡️ Inicio exacto del día en hora Venezuela (America/Caracas UTC-4) para paridad 1:1 con AnalyticsChart
+    const VET_OFFSET_MS = 4 * 60 * 60 * 1000;
+    const vetNow = new Date(Date.now() - VET_OFFSET_MS);
+    const vetTodayKey = `${vetNow.getUTCFullYear()}-${String(vetNow.getUTCMonth() + 1).padStart(2, "0")}-${String(vetNow.getUTCDate()).padStart(2, "0")}`;
+    const todayStartCaracasISO = new Date(`${vetTodayKey}T00:00:00-04:00`).toISOString();
 
     const { data: store } = await supabase
         .from("stores")
@@ -117,7 +121,12 @@ export default async function AdminDashboard() {
         supabase.from("products").select("id", { count: "exact", head: true }).eq("store_id", store.id),
         supabase.from("product_variants").select("stock, products!inner(store_id)").eq("products.store_id", store.id).lte("stock", 3),
         supabase.from("orders").select("id", { count: "exact", head: true }).eq("store_id", store.id).eq("status", "pending"),
-        supabase.from("orders").select("total_usd, total_bs, exchange_rate, payment_method").eq("store_id", store.id).gte("created_at", `${today}T00:00:00Z`).neq("status", "cancelled"),
+        supabase
+            .from("orders")
+            .select("total_usd, liquid_amount_usd, total_bs, exchange_rate, payment_method, split_payments")
+            .eq("store_id", store.id)
+            .gte("created_at", todayStartCaracasISO)
+            .in("status", ["paid", "shipped", "completed"]),
         // 🚀 LECTURA DIRECTA O(1) DE TASAS ACTUALES Y PREVIAS
         supabase.from("app_config").select("usd_rate, eur_rate, previous_usd_rate, previous_eur_rate, updated_at").eq("id", 1).single(),
         supabase.from("orders").select("*").eq("store_id", store.id).order("created_at", { ascending: false }).limit(5),
@@ -145,7 +154,10 @@ export default async function AdminDashboard() {
     const digitalMethodsMap: Record<string, number> = {};
 
     todayOrders.forEach((o: any) => {
-        const orderTotal = Number(o.total_usd || 0);
+       const orderTotal =
+            Number(o.liquid_amount_usd) > 0
+                ? Number(o.liquid_amount_usd)
+                : Number(o.total_usd || 0);
         salesTodayUSD += orderTotal;
 
         if (o.split_payments && Array.isArray(o.split_payments) && o.split_payments.length > 0) {
