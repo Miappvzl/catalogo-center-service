@@ -283,10 +283,12 @@ const CategoryProductAisle = memo(({
   
   const remainingCount = Math.max(0, totalCount - items.length);
 
-  // 🎯 REGLA DE LA LÍNEA DE HORIZONTE: Misma proporción exacta que las fotos de ProductCard
+// 🎯 REGLA DE LA LÍNEA DE HORIZONTE: Misma proporción exacta que las fotos de ProductCard
   const mediaAspectClass =
     mediaConfig?.ratio ||
-    (cardStyle === 'editorial' ? 'aspect-[4/5]' : 'aspect-square');
+    (['dense_hardware', 'food_menu', 'modular_tech'].includes(cardStyle)
+      ? 'aspect-square'
+      : 'aspect-[4/5]');
 
   // Golden Peek Ratio en Mobile (siempre asoma 30-35% de la siguiente carta en pantallas 360px-430px)
   const cardWidthClass =
@@ -370,11 +372,11 @@ const CategoryProductAisle = memo(({
         )}
       </div>
 
-      {/* Carrusel Horizontal alineado en la parte superior (items-start) para una Línea de Horizonte exacta */}
+     {/* Carrusel Horizontal con altura unificada (items-stretch) y Línea de Horizonte exacta */}
       <div
         ref={railRef}
         onScroll={syncScrollMetrics}
-        className={`flex ${trackGapClass} overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:-mx-8 md:px-8 snap-x snap-mandatory scroll-px-4 md:scroll-px-8 scroll-smooth items-start`}
+        className={`flex ${trackGapClass} overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:-mx-8 md:px-8 snap-x snap-mandatory scroll-px-4 md:scroll-px-8 scroll-smooth items-stretch`}
       >
         {/* 💎 ENFOQUE A (CON ESCUDO DE CALIDAD): Solo si hay portada dedicada en category_images, alineada a la Línea de Horizonte */}
         {showAnchorCard && coverUrl && (
@@ -383,8 +385,8 @@ const CategoryProductAisle = memo(({
             onClick={() => onExploreCategory(categoryName)}
             className={`${cardWidthClass} shrink-0 snap-start group flex flex-col text-left active:scale-[0.985] transition-transform duration-300 cursor-pointer`}
           >
-            {/* Banda Superior: Exactamente el mismo aspect ratio que las fotos de ProductCard */}
-            <div className={`relative w-full ${mediaAspectClass} rounded-[var(--radius-card)] overflow-hidden bg-[var(--store-surface)]`}>
+            {/* Banda Superior: shrink-0 preserva el aspect ratio exacto bajo items-stretch */}
+            <div className={`relative w-full ${mediaAspectClass} shrink-0 rounded-[var(--radius-card)] overflow-hidden bg-[var(--store-surface)]`}>
               <Image
                 src={getOptimizedUrl(coverUrl)}
                 alt={categoryName}
@@ -428,7 +430,7 @@ const CategoryProductAisle = memo(({
           const isCritical = totalStock > 0 && totalStock <= 3;
 
           return (
-            <div key={`aisle-${categoryName}-${product.id}`} className={`${cardWidthClass} shrink-0 snap-start flex flex-col`}>
+            <div key={`aisle-${categoryName}-${product.id}`} className={`${cardWidthClass} shrink-0 snap-start flex`}>
               <ProductCard
                 product={product}
                 pricing={pricing}
@@ -453,8 +455,8 @@ const CategoryProductAisle = memo(({
             onClick={() => onExploreCategory(categoryName)}
             className={`${cardWidthClass} shrink-0 snap-start group flex flex-col text-left active:scale-[0.985] transition-transform duration-300 cursor-pointer`}
           >
-            {/* Banda Superior: Caja visual del mismo aspect ratio exacto que las fotos de producto */}
-            <div className={`relative w-full ${mediaAspectClass} rounded-[var(--radius-card)] bg-[var(--store-surface)] border border-[var(--store-border)]/50 group-hover:border-[var(--store-text-main)]/40 overflow-hidden flex items-center justify-center transition-colors duration-300`}>
+          {/* Banda Superior: Caja visual del mismo aspect ratio exacto que las fotos de producto */}
+            <div className={`relative w-full ${mediaAspectClass} shrink-0 rounded-[var(--radius-card)] bg-[var(--store-surface)] border border-[var(--store-border)]/50 group-hover:border-[var(--store-text-main)]/40 overflow-hidden flex items-center justify-center transition-colors duration-300`}>
               {portalPreviewImages.length > 0 ? (
                 <div className="relative h-24 w-40 flex items-center justify-center">
                   {portalPreviewImages.slice(0, 3).map((imgSrc, pIdx, arr) => {
@@ -2128,7 +2130,7 @@ const checkExploreScrollStatus = useCallback(() => {
                       : (product.stock || 0) <= 0;
 
                     return (
-                      <div key={`feat-${product.id}`} className="w-[220px] sm:w-[240px] md:w-[260px] lg:w-[280px] shrink-0 snap-start flex flex-col h-auto">
+                      <div key={`feat-${product.id}`} className="w-[220px] sm:w-[240px] md:w-[260px] lg:w-[280px] shrink-0 snap-start flex">
                         <ProductCard
                           product={product}
                           pricing={pricing}
