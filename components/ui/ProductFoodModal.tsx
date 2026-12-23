@@ -3,13 +3,21 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence, type Variants } from 'framer-motion'
-import { X, Plus, Minus, Check, ShoppingBag, AlertCircle, Heart, Clock, ChevronDown, Star } from 'lucide-react'
+import { X, Plus, Minus, Check, ShoppingBag, AlertCircle, Heart, Clock, ChevronDown, Star, Share2 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { getOptimizedUrl } from '@/utils/cdn'
 import { useCart, FoodSelectedModifier } from '@/app/store/useCart'
+import { buildProductShareUrl, tryNativeShareProduct } from '@/lib/products/share'
+import { feedback } from '@/app/store/useFeedBackStore'
+
 const ProductReviewsSection = dynamic(
     () => import('@/components/reviews/ProductReviewsSection'),
+    { ssr: false }
+)
+
+const StorefrontShareSheet = dynamic(
+    () => import('@/components/StorefrontShareSheet'),
     { ssr: false }
 )
 
@@ -38,6 +46,8 @@ export interface ProductFoodModalProps {
     onClose: () => void
     product: any
     activeRate?: number
+    storeSlug?: string
+    storeName?: string
 }
 
 const QUICK_KITCHEN_TAGS = ['Sin cebolla', 'Salsas aparte', 'Bien cocido', 'Sin salsas', 'Poco condimento']
@@ -67,7 +77,9 @@ export default function ProductFoodModal({
     isOpen,
     onClose,
     product,
-    activeRate = 0
+    activeRate = 0,
+    storeSlug,
+    storeName
 }: ProductFoodModalProps) {
     // 🚀 PERF FIX: Selector atómico estricto. Protege el árbol del Modal de re-renders no deseados.
     const addItem = useCart(state => state.addItem)
@@ -79,6 +91,35 @@ export default function ProductFoodModal({
     const [isDesktop, setIsDesktop] = useState(false)
     const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false)
     const [canOverflow, setCanOverflow] = useState(false)
+    const [isSharedCopied, setIsSharedCopied] = useState(false)
+
+    const [isShareSheetOpen, setIsShareSheetOpen] = useState(false)
+
+    const dishShareUrl = useMemo(() => {
+        if (!product?.id) return ''
+        const resolvedSlug =
+            storeSlug ||
+            (typeof window !== 'undefined' ? window.location.host.split('.')[0] : '')
+        return buildProductShareUrl({
+            storeSlug: resolvedSlug,
+            productId: product.id
+        })
+    }, [product?.id, storeSlug])
+
+    const handleShareDish = useCallback(async (e: React.MouseEvent) => {
+        e.stopPropagation()
+        if (!dishShareUrl) return
+        const dishPrice = Number(product?.usd_cash_price || 0) + Number(product?.usd_penalty || 0)
+        const outcome = await tryNativeShareProduct({
+            productName: product?.name || 'Plato',
+            storeName,
+            priceUsd: dishPrice,
+            shareUrl: dishShareUrl
+        })
+        if (outcome === 'unsupported') {
+            setIsShareSheetOpen(true)
+        }
+    }, [product, storeName, dishShareUrl])
     const modalHeroRef = useRef<HTMLDivElement>(null)
     const descRef = useRef<HTMLParagraphElement>(null)
 
@@ -322,6 +363,7 @@ export default function ProductFoodModal({
     if (!product) return null
 
     return (
+        <>
         <AnimatePresence mode="wait">
             {isOpen && (
                 <motion.div
@@ -366,25 +408,28 @@ export default function ProductFoodModal({
                                 ref={modalHeroRef}
                                 className="col-span-5 h-full relative overflow-hidden bg-[var(--store-bg)] border-r border-[var(--store-border)]/40 flex flex-col justify-between p-6 select-none"
                             >
-                                <div className="relative z-10 flex items-center justify-between">
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation()
-                                            document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product }))
-                                        }}
-                                        className="w-10 h-10 rounded-full bg-[var(--store-surface)]/90 hover:bg-[var(--store-surface)] text-[var(--store-text-main)] flex items-center justify-center shadow-[var(--shadow-ui)] border border-[var(--store-border)]/40 backdrop-blur-md transition-transform active:scale-90"
-                                        aria-label="Añadir a favoritos"
-                                    >
-                                        <Heart size={18} strokeWidth={2.2} />
-                                    </button>
-
-                                    {product.shipping_badge_title && (
-                                        <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold bg-[var(--store-surface)] text-[var(--store-text-main)] px-3 py-1 rounded-full border border-[var(--store-border)]/40 shadow-xs">
-                                            <Clock size={12} /> {product.shipping_badge_title}
-                                        </span>
-                                    )}
-                                </div>
+                              <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation()
+                                                document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product }))
+                                            }}
+                                            className="w-10 h-10 rounded-full bg-[var(--store-surface)]/90 hover:bg-[var(--store-surface)] text-[var(--store-text-main)] flex items-center justify-center shadow-[var(--shadow-ui)] border border-[var(--store-border)]/40 backdrop-blur-md transition-transform active:scale-90 cursor-pointer"
+                                            aria-label="Añadir a favoritos"
+                                        >
+                                            <Heart size={18} strokeWidth={2.2} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={handleShareDish}
+                                            className="w-10 h-10 rounded-full bg-[var(--store-surface)]/90 hover:bg-[var(--store-surface)] text-[var(--store-text-main)] flex items-center justify-center shadow-[var(--shadow-ui)] border border-[var(--store-border)]/40 backdrop-blur-md transition-transform active:scale-90 cursor-pointer"
+                                            aria-label="Compartir plato"
+                                            title="Compartir plato"
+                                        >
+                                            {isSharedCopied ? <Check size={17} strokeWidth={2.5} className="text-emerald-600" /> : <Share2 size={17} strokeWidth={2.2} />}
+                                        </button>
+                                    </div>
 
                                 {/* Contenedor con Transición Cross-Fade */}
                                 <div className="relative w-full flex-1 flex items-center justify-center my-auto min-h-0 p-4 overflow-hidden">
@@ -496,14 +541,27 @@ export default function ProductFoodModal({
                                     </div>
                                 </div>
 
-                                <button
-                                    type="button"
-                                    onClick={onClose}
-                                    aria-label="Cerrar ventana"
-                                    className="w-8 h-8 rounded-full bg-[var(--store-bg)] hover:bg-neutral-200 text-[var(--store-text-main)] flex items-center justify-center transition-transform active:scale-90 shrink-0"
-                                >
-                                    <X size={16} strokeWidth={2.5} />
-                                </button>
+                               <div className="flex items-center gap-1.5 shrink-0">
+                                    {!isDesktop && (
+                                        <button
+                                            type="button"
+                                            onClick={handleShareDish}
+                                            aria-label="Compartir plato"
+                                            title="Compartir plato"
+                                            className="w-8 h-8 rounded-full bg-[var(--store-bg)] hover:bg-neutral-200 text-[var(--store-text-main)] flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
+                                        >
+                                            {isSharedCopied ? <Check size={15} strokeWidth={2.5} className="text-emerald-600" /> : <Share2 size={15} strokeWidth={2.2} />}
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={onClose}
+                                        aria-label="Cerrar ventana"
+                                        className="w-8 h-8 rounded-full bg-[var(--store-bg)] hover:bg-neutral-200 text-[var(--store-text-main)] flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
+                                    >
+                                        <X size={16} strokeWidth={2.5} />
+                                    </button>
+                                </div>
                             </div>
 
                             {/* Cuerpo Scrolleable */}
@@ -837,5 +895,15 @@ export default function ProductFoodModal({
                 </motion.div>
             )}
         </AnimatePresence>
+           <StorefrontShareSheet
+                isOpen={isShareSheetOpen}
+                onClose={() => setIsShareSheetOpen(false)}
+                productName={product?.name || 'Plato'}
+                productImage={activeDisplayImage || product?.image_url || null}
+                priceUsd={basePrice}
+                storeName={storeName}
+                shareUrl={dishShareUrl}
+            />
+        </>
     )
 }

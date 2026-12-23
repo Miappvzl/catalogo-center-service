@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { X, ShoppingBag, Truck, Store, AlertCircle, Loader2, Check, ChevronLeft, ChevronRight, Minus, Plus, Tag, Sparkles, Flame, Zap, MessageCircle, Heart, Eye, Receipt, ArrowDownRight, ChevronDown, ShoppingCart, Star } from 'lucide-react'
+import { X, ShoppingBag, Truck, Store, AlertCircle, Loader2, Share2, Check, ChevronLeft, ChevronRight, Minus, Plus, Tag, Sparkles, Flame, Zap, MessageCircle, Heart, Eye, Receipt, ArrowDownRight, ChevronDown, ShoppingCart, Star } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useCart } from '@/app/store/useCart'
 import Image from 'next/image'
@@ -14,9 +14,16 @@ import { Icon } from '@iconify/react'
 import { MrwIcon } from '@/components/ui/icons/MrwIcon'
 import { ZoomIcon } from '@/components/ui/icons/ZoomIcon'
 import { TealcaIcon } from '@/components/ui/icons/TealcaIcon'
+import { buildProductShareUrl, tryNativeShareProduct } from '@/lib/products/share'
+import { feedback } from '@/app/store/useFeedBackStore'
 
 const ProductReviewsSection = dynamic(
     () => import('@/components/reviews/ProductReviewsSection'),
+    { ssr: false }
+);
+
+const StorefrontShareSheet = dynamic(
+    () => import('@/components/StorefrontShareSheet'),
     { ssr: false }
 );
 
@@ -396,7 +403,7 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
     const [currentGallery, setCurrentGallery] = useState<string[]>([])
     const [galleryIndex, setGalleryIndex] = useState(0)
 
- // 🚀 ESTADOS DEL ZOOM DUAL (Cortocircuito en Móvil + Throttling rAF a 120fps en Desktop)
+    // 🚀 ESTADOS DEL ZOOM DUAL (Cortocircuito en Móvil + Throttling rAF a 120fps en Desktop)
     const [zoomData, setZoomData] = useState({ show: false, mouseX: 0, mouseY: 0, bgX: 0, bgY: 0 })
     const [isLightboxOpen, setIsLightboxOpen] = useState(false)
     const [lightboxIndex, setLightboxIndex] = useState(0)
@@ -432,6 +439,8 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
     const [isHiding, setIsHiding] = useState(false); // 🚀 NUEVO: Controla la invisibilidad inmediata
     const [isDescriptionOpen, setIsDescriptionOpen] = useState(false)
     const [isShippingOpen, setIsShippingOpen] = useState(false)
+    const [isSharedCopied, setIsSharedCopied] = useState(false)
+    const [isShareSheetOpen, setIsShareSheetOpen] = useState(false)
 
     // 🚀 ESTABILIZADOR DE REFERENCIA: Previene que re-renders del padre destruyan el efecto
     const onCloseRef = useRef(onClose);
@@ -460,7 +469,7 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
         };
     }, [isOpen]); // 🚀 Blindado: Ya no se destruye con re-renders de búsqueda
 
-  // 🚀 MOTOR DE ANALÍTICAS DIFERIDO: Cero competencia con los 450ms de la animación de apertura y ahorro de Fluid CPU
+    // 🚀 MOTOR DE ANALÍTICAS DIFERIDO: Cero competencia con los 450ms de la animación de apertura y ahorro de Fluid CPU
     useEffect(() => {
         if (!isOpen || !product || !storeConfig?.id) return;
 
@@ -527,7 +536,9 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
             setQuantity(1);
             setErrorShake(null);
             setIsDescriptionOpen(false);
-            setIsShippingOpen(false);
+            setIsShippingOpen(false)
+            setIsSharedCopied(false);
+            setIsShareSheetOpen(false);
             setZoomData({ show: false, mouseX: 0, mouseY: 0, bgX: 0, bgY: 0 });
 
             const vars = Array.isArray(product.product_variants) ? product.product_variants : [];
@@ -624,7 +635,7 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
         document.addEventListener('cartImpact', handleImpact);
         return () => document.removeEventListener('cartImpact', handleImpact);
     }, [cartControls]);
-   // 🚀 CEREBRO VISUAL (Cortocircuitado para rendimiento)
+    // 🚀 CEREBRO VISUAL (Cortocircuitado para rendimiento)
     const bestPromo = useMemo(() => {
         if (!isOpen || !product || !promotions) return null; // 🚀 EARLY RETURN: Cero RAM si está cerrado
         const applicablePromos = promotions.filter((p: any) =>
@@ -661,15 +672,15 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
         }
 
         let listPrice = targetCashPrice + targetPenalty;
-        if (targetCompareAt < listPrice && targetCompareAt > 0) targetCompareAt = listPrice; 
+        if (targetCompareAt < listPrice && targetCompareAt > 0) targetCompareAt = listPrice;
 
         let promoBadgeText = null;
         if (bestPromo) {
             if (bestPromo.promo_type === 'percentage' && bestPromo.discount_percentage > 0) {
                 const discount = listPrice * (bestPromo.discount_percentage / 100);
-                targetCompareAt = listPrice; 
+                targetCompareAt = listPrice;
                 listPrice = listPrice - discount;
-                targetCashPrice = targetCashPrice - (targetCashPrice * (bestPromo.discount_percentage / 100)); 
+                targetCashPrice = targetCashPrice - (targetCashPrice * (bestPromo.discount_percentage / 100));
                 promoBadgeText = `Campaña ${bestPromo.title} (-${bestPromo.discount_percentage}%)`;
             } else if (bestPromo.promo_type === 'bogo' && bestPromo.bogo_buy > 0) {
                 promoBadgeText = `Campaña ${bestPromo.title}: Lleva ${bestPromo.bogo_buy}, Paga ${bestPromo.bogo_pay}`;
@@ -788,14 +799,34 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
         }, 550);
     }
 
-    const handleInquiryWhatsApp = () => {
-        // 1. EL ENLACE EXACTO (Deep Link)
-        // Como el modal no cambia la URL del navegador, la construimos manualmente.
-        // Agregamos ?p=id_del_producto para tener una referencia exacta.
-        const baseUrl = typeof window !== 'undefined' ? window.location.origin : `https://${storeConfig?.slug}.preziso.shop`;
-        const productUrl = `${baseUrl}?p=${product?.id || ''}`;
+ const productShareUrl = useMemo(() => {
+        if (!product?.id || !storeConfig?.slug) return '';
+        return buildProductShareUrl({
+            storeSlug: storeConfig.slug,
+            productId: product.id
+        });
+    }, [product?.id, storeConfig?.slug]);
 
-       // 2. LAS VARIANTES (Saneado para no enviar "Talla - 32" redundante)
+    const handleShareProduct = async (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!productShareUrl) return;
+        const outcome = await tryNativeShareProduct({
+            productName: product?.name || 'Producto',
+            storeName: storeConfig?.name,
+            priceUsd: pricing.listPrice,
+            shareUrl: productShareUrl
+        });
+        if (outcome === 'unsupported') {
+            setIsShareSheetOpen(true);
+        }
+    }
+
+    const handleInquiryWhatsApp = () => {
+        const productUrl = product?.id && storeConfig?.slug
+            ? buildProductShareUrl({ storeSlug: storeConfig.slug, productId: product.id })
+            : (typeof window !== 'undefined' ? window.location.origin : `https://${storeConfig?.slug}.preziso.shop`);
+
+        // 2. LAS VARIANTES (Saneado para no enviar "Talla - 32" redundante)
         const cleanColorWa = selectedColor && !['talla', 'tallas', 'medida', 'medidas', 'único', 'unico', 'estándar', 'estandar'].includes(selectedColor.trim().toLowerCase()) ? selectedColor.trim() : null;
         const cleanSizeWa = selectedSize && !['única', 'unica'].includes(selectedSize.trim().toLowerCase()) ? selectedSize.trim() : null;
         const variantText = [cleanColorWa, cleanSizeWa ? (cleanColorWa ? cleanSizeWa : `Talla ${cleanSizeWa}`) : null].filter(Boolean).join(' - ');
@@ -824,7 +855,7 @@ Mi duda es la siguiente: `;
     const nextImage = () => setGalleryIndex((prev) => (prev + 1) % currentGallery.length)
     const prevImage = () => setGalleryIndex((prev) => (prev - 1 + currentGallery.length) % currentGallery.length)
 
- // 🚀 CURVAS DE BÉZIER OPTIMIZADAS PARA GPU (Aceleración por Hardware)
+    // 🚀 CURVAS DE BÉZIER OPTIMIZADAS PARA GPU (Aceleración por Hardware)
     const modalVariants: Variants = {
         hidden: {
             opacity: 0,
@@ -874,7 +905,7 @@ Mi duda es la siguiente: `;
             : (variants.length > 0 && !selectedSize) ? (isRestaurantStore ? 'Elige tamaño' : 'Elige una talla')
                 : 'Agregar';
 
-   // 💎 1. MOTOR DE LOGÍSTICA DE 2 NIVELES (SLA Personalizado del Comerciante + Canales Reales con SVGs)
+    // 💎 1. MOTOR DE LOGÍSTICA DE 2 NIVELES (SLA Personalizado del Comerciante + Canales Reales con SVGs)
     const realLogisticsInfo = useMemo(() => {
         if (isCompletelyOutOfStock || storeConfig?.shipping_config?.show_badge === false) return null;
         if (product?.requires_shipping === false) return null;
@@ -1004,7 +1035,7 @@ Mi duda es la siguiente: `;
         );
     };
 
- // 💎 2. MOTOR DE MÉTODOS DE PAGO REALES CON SUS LOGOS OFICIALES (Cero Cajas de Botón)
+    // 💎 2. MOTOR DE MÉTODOS DE PAGO REALES CON SUS LOGOS OFICIALES (Cero Cajas de Botón)
     const activePaymentMethodsList = useMemo(() => {
         const pc = storeConfig?.payment_config || {};
         const list: { label: string; icon: string }[] = [];
@@ -1111,9 +1142,8 @@ Mi duda es la siguiente: `;
         return (
             <div className="space-y-2">
                 <div
-                    className={`grid grid-cols-2 divide-x divide-[var(--store-border)]/60 overflow-hidden border-[length:var(--border-width-ui)] border-[var(--store-border)] bg-[var(--store-bg)] ${
-                        isSharp || isMinimal ? 'rounded-none' : 'rounded-[var(--radius-card)]'
-                    }`}
+                    className={`grid grid-cols-2 divide-x divide-[var(--store-border)]/60 overflow-hidden border-[length:var(--border-width-ui)] border-[var(--store-border)] bg-[var(--store-bg)] ${isSharp || isMinimal ? 'rounded-none' : 'rounded-[var(--radius-card)]'
+                        }`}
                 >
                     {/* Celda Izquierda: Precio Unitario / Detal */}
                     <div className="p-3.5 flex flex-col justify-between gap-1.5 bg-[var(--store-surface)]/40 min-w-0">
@@ -1137,22 +1167,19 @@ Mi duda es la siguiente: `;
                     <button
                         type="button"
                         onClick={handleApplyWholesaleQty}
-                        className={`p-3.5 flex flex-col justify-between gap-1.5 text-left transition-colors cursor-pointer min-w-0 active:scale-[0.99] ${
-                            isWholesaleApplied
+                        className={`p-3.5 flex flex-col justify-between gap-1.5 text-left transition-colors cursor-pointer min-w-0 active:scale-[0.99] ${isWholesaleApplied
                                 ? 'bg-[var(--store-primary)] text-[var(--store-primary-text)]'
                                 : 'bg-[var(--store-surface)] text-[var(--store-text-main)] hover:bg-[var(--store-text-main)]/[0.03]'
-                        }`}
+                            }`}
                     >
                         <div className="w-full flex items-center justify-between gap-1.5 whitespace-nowrap">
-                            <span className={`text-[10px] font-bold uppercase tracking-wider truncate ${
-                                isWholesaleApplied ? 'text-[var(--store-primary-text)]/90' : 'text-[var(--store-text-main)]'
-                            } ${isSharp ? 'font-mono' : ''}`}>
+                            <span className={`text-[10px] font-bold uppercase tracking-wider truncate ${isWholesaleApplied ? 'text-[var(--store-primary-text)]/90' : 'text-[var(--store-text-main)]'
+                                } ${isSharp ? 'font-mono' : ''}`}>
                                 Al Mayor ({minQty}+)
                             </span>
                             <span
-                                className={`text-[10px] font-mono font-black tracking-tight shrink-0 ${
-                                    isWholesaleApplied ? 'text-[var(--store-primary-text)]' : 'text-[var(--store-incentive)]'
-                                }`}
+                                className={`text-[10px] font-mono font-black tracking-tight shrink-0 ${isWholesaleApplied ? 'text-[var(--store-primary-text)]' : 'text-[var(--store-incentive)]'
+                                    }`}
                             >
                                 -{discountPct}%
                             </span>
@@ -1162,19 +1189,17 @@ Mi duda es la siguiente: `;
                             <span className={`text-base md:text-lg font-black tabular-nums tracking-tight leading-none ${isSharp ? 'font-mono' : ''}`}>
                                 {formatUSD(wholesaleUnit)}
                             </span>
-                            <span className={`text-[10px] font-normal ${
-                                isWholesaleApplied ? 'text-[var(--store-primary-text)]/80' : 'text-[var(--store-surface-text)]'
-                            }`}>
+                            <span className={`text-[10px] font-normal ${isWholesaleApplied ? 'text-[var(--store-primary-text)]/80' : 'text-[var(--store-surface-text)]'
+                                }`}>
                                 c/u
                             </span>
                         </div>
 
                         <div className="flex items-center gap-1 whitespace-nowrap">
-                            <span className={`text-[10px] font-semibold tracking-tight truncate ${
-                                isWholesaleApplied
+                            <span className={`text-[10px] font-semibold tracking-tight truncate ${isWholesaleApplied
                                     ? 'text-[var(--store-primary-text)]'
                                     : 'text-[var(--store-text-main)] underline decoration-[var(--store-border)] underline-offset-4'
-                            } ${isSharp ? 'font-mono' : ''}`}>
+                                } ${isSharp ? 'font-mono' : ''}`}>
                                 {isWholesaleApplied ? '✓ Tarifa aplicada' : `Aplicar ${minQty} und →`}
                             </span>
                         </div>
@@ -1347,7 +1372,7 @@ Mi duda es la siguiente: `;
                             <span className="text-base font-bold text-[var(--store-text-main)] tabular-nums tracking-tight">
                                 -{formatUSD(pricing.exactSavings)}
                             </span>
-                          
+
                         </div>
                     </div>
                 </div>
@@ -1373,7 +1398,7 @@ Mi duda es la siguiente: `;
                     >
                         Ahorras {formatUSD(pricing.exactSavings)}
                     </span>
-                   
+
                 </div>
             </div>
         );
@@ -1390,9 +1415,8 @@ Mi duda es la siguiente: `;
                     {activePaymentMethodsList.map((pm) => (
                         <div
                             key={pm.label}
-                            className={`inline-flex items-center gap-1.5 text-xs font-medium text-[var(--store-text-main)] ${
-                                isMono ? 'font-mono text-[11px]' : ''
-                            }`}
+                            className={`inline-flex items-center gap-1.5 text-xs font-medium text-[var(--store-text-main)] ${isMono ? 'font-mono text-[11px]' : ''
+                                }`}
                         >
                             <Icon icon={pm.icon} width={15} height={15} className="text-[var(--store-text-main)] opacity-85 shrink-0" />
                             <span>{pm.label}</span>
@@ -1406,7 +1430,7 @@ Mi duda es la siguiente: `;
     const resolvedCategoryLabel = product?.category?.trim() || storeConfig?.name || 'Catálogo';
 
 
-// 🌟 PRUEBA SOCIAL EDITORIAL (Montaje Lazy únicamente cuando existen reseñas aprobadas)
+    // 🌟 PRUEBA SOCIAL EDITORIAL (Montaje Lazy únicamente cuando existen reseñas aprobadas)
     const productRatingCount = Number(product?.rating_count || 0);
     const productRatingAvg = Number(product?.rating_avg || 0);
     const hasProductReviews = productRatingCount > 0 && productRatingAvg > 0;
@@ -1422,9 +1446,8 @@ Mi duda es la siguiente: `;
                         block: 'start'
                     });
                 }}
-                className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--store-text-main)] hover:opacity-75 transition-opacity cursor-pointer ${
-                    isMono ? 'font-mono' : ''
-                } ${centered ? 'mx-auto md:mx-0' : ''}`}
+                className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--store-text-main)] hover:opacity-75 transition-opacity cursor-pointer ${isMono ? 'font-mono' : ''
+                    } ${centered ? 'mx-auto md:mx-0' : ''}`}
             >
                 <Star size={12} className="fill-amber-400 text-amber-400 shrink-0" />
                 <span className="font-bold tabular-nums">{productRatingAvg.toFixed(1)}</span>
@@ -1451,6 +1474,18 @@ Mi duda es la siguiente: `;
         );
     };
 
+    const shareSheetNode = (
+        <StorefrontShareSheet
+            isOpen={isShareSheetOpen}
+            onClose={() => setIsShareSheetOpen(false)}
+            productName={product?.name || 'Producto'}
+            productImage={currentGallery[0] || product?.image_url || null}
+            priceUsd={pricing.listPrice}
+            storeName={storeConfig?.name}
+            shareUrl={productShareUrl}
+        />
+    );
+
     // =========================================================================
     // 💎 VARIANTE: TEMA 3 (MINIMAL LUXURY MODAL)
     // =========================================================================
@@ -1468,9 +1503,14 @@ Mi duda es la siguiente: `;
                                     <X size={24} strokeWidth={1} />
                                 </button>
 
-                                <button onClick={(e) => { e.stopPropagation(); document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product })); }} className={`absolute top-4 left-4 z-50 p-2 rounded-full transition-colors active:scale-95 ${isFavorite ? 'text-[var(--store-action-favorite)]' : 'text-[var(--store-text-main)] hover:text-[var(--store-action-favorite)]'}`}>
-                                    <Heart size={22} strokeWidth={1.5} className={isFavorite ? "fill-current" : ""} />
-                                </button>
+                                <div className="absolute top-4 left-4 z-50 flex items-center gap-1">
+                                    <button onClick={(e) => { e.stopPropagation(); document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product })); }} className={`p-2 rounded-full transition-colors active:scale-95 ${isFavorite ? 'text-[var(--store-action-favorite)]' : 'text-[var(--store-text-main)] hover:text-[var(--store-action-favorite)]'}`} aria-label="Favorito">
+                                        <Heart size={22} strokeWidth={1.5} className={isFavorite ? "fill-current" : ""} />
+                                    </button>
+                                    <button type="button" onClick={handleShareProduct} className="p-2 rounded-full hover:bg-black/5 transition-colors text-[var(--store-text-main)] active:scale-95 cursor-pointer" aria-label="Compartir producto" title="Compartir producto">
+                                        {isSharedCopied ? <Check size={20} strokeWidth={1.75} className="text-emerald-600" /> : <Share2 size={20} strokeWidth={1.5} />}
+                                    </button>
+                                </div>
 
                                 {/* SCROLL CONTAINER */}
                                 <div className="w-full h-full overflow-y-auto md:overflow-hidden flex flex-col md:flex-row pb-[100px] md:pb-0 no-scrollbar">
@@ -1662,7 +1702,7 @@ Mi duda es la siguiente: `;
                                                     </div>
                                                 )}
 
-                                             {realLogisticsInfo && (
+                                                {realLogisticsInfo && (
                                                     <div className="border-y border-[var(--store-border)]/30 py-4">
                                                         {activeTheme.shapes.info_layout === 'expanded' ? (
                                                             <div>
@@ -1743,6 +1783,7 @@ Mi duda es la siguiente: `;
                     setIndex={setLightboxIndex}
                     cardStyle={activeTheme.layout?.card_style}
                 />
+                 {shareSheetNode}
             </>
         );
     }
@@ -1778,12 +1819,24 @@ Mi duda es la siguiente: `;
                                     <X size={20} strokeWidth={1.5} />
                                 </button>
 
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product })); }}
-                                    className={`absolute top-4 left-4 z-50 p-2.5 rounded-full transition-colors active:scale-95 ${isFavorite ? 'text-[var(--store-action-favorite)]' : 'text-[var(--store-text-main)] hover:text-[var(--store-action-favorite)] hover:bg-black/5'}`}
-                                >
-                                    <Heart size={20} strokeWidth={1.5} className={isFavorite ? "fill-current" : ""} />
-                                </button>
+                                <div className="absolute top-4 left-4 z-50 flex items-center gap-1">
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product })); }}
+                                        className={`p-2.5 rounded-full transition-colors active:scale-95 ${isFavorite ? 'text-[var(--store-action-favorite)]' : 'text-[var(--store-text-main)] hover:text-[var(--store-action-favorite)] hover:bg-black/5'}`}
+                                        aria-label="Favorito"
+                                    >
+                                        <Heart size={20} strokeWidth={1.5} className={isFavorite ? "fill-current" : ""} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleShareProduct}
+                                        className="p-2.5 rounded-full hover:bg-black/5 transition-colors text-[var(--store-text-main)] active:scale-95 cursor-pointer"
+                                        aria-label="Compartir producto"
+                                        title="Compartir producto"
+                                    >
+                                        {isSharedCopied ? <Check size={19} strokeWidth={1.75} className="text-emerald-600" /> : <Share2 size={19} strokeWidth={1.5} />}
+                                    </button>
+                                </div>
 
                                 <div className="w-full h-full overflow-y-auto md:overflow-hidden flex flex-col md:flex-row pb-[110px] md:pb-0 no-scrollbar">
 
@@ -1839,13 +1892,13 @@ Mi duda es la siguiente: `;
                                                     <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--store-surface-text)] block">
                                                         {resolvedCategoryLabel}
                                                     </span>
-                                                  
+
                                                 </div>
 
                                                 <h2 className="text-xl md:text-2xl lg:text-3xl font-extrabold uppercase tracking-tight text-[var(--store-text-main)] font-sans leading-tight mb-2.5">
                                                     {product?.name}
                                                 </h2>
-                                                 {renderRatingAnchorPill(true, false)}
+                                                {renderRatingAnchorPill(true, false)}
 
                                                 {pricing.promoBadgeText && (
                                                     <div className="mt-1 mb-2 inline-flex items-center gap-1.5 px-3 py-1 bg-[var(--store-badge-discount-bg)] text-[var(--store-badge-discount-text)] text-[10px] font-mono font-bold uppercase tracking-wider">
@@ -2000,7 +2053,7 @@ Mi duda es la siguiente: `;
                                                     </div>
                                                 )}
 
-                                               {realLogisticsInfo && (
+                                                {realLogisticsInfo && (
                                                     <div className="border-t border-[var(--store-border)]/20 pt-4">
                                                         {activeTheme.shapes.info_layout === 'expanded' ? (
                                                             <div>
@@ -2064,13 +2117,12 @@ Mi duda es la siguiente: `;
                                         whileTap={!isCompletelyOutOfStock && (variants.length === 0 || (selectedColor && selectedSize)) ? { scale: 0.98 } : {}}
                                         onClick={handleAddToCart}
                                         disabled={isCompletelyOutOfStock || isAdding}
-                                        className={`flex-1 h-12 rounded-[var(--radius-btn)] font-mono text-[10px] font-bold uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-all mt-1 ${
-                                            isCompletelyOutOfStock 
-                                                ? 'bg-[var(--store-badge-soldout-bg)] text-[var(--store-badge-soldout-text)] cursor-not-allowed' 
+                                        className={`flex-1 h-12 rounded-[var(--radius-btn)] font-mono text-[10px] font-bold uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-all mt-1 ${isCompletelyOutOfStock
+                                                ? 'bg-[var(--store-badge-soldout-bg)] text-[var(--store-badge-soldout-text)] cursor-not-allowed'
                                                 : (variants.length > 0 && (!selectedColor || !selectedSize))
                                                     ? 'bg-[var(--store-surface)] text-[var(--store-text-main)] border border-[var(--store-border)]'
                                                     : 'bg-[var(--store-primary)] text-[var(--store-primary-text)] hover:opacity-90'
-                                        }`}
+                                            }`}
                                     >
                                         {isAdding ? (
                                             <Loader2 size={16} className="animate-spin" />
@@ -2092,6 +2144,7 @@ Mi duda es la siguiente: `;
                     setIndex={setLightboxIndex}
                     cardStyle={activeTheme.layout?.card_style}
                 />
+                 {shareSheetNode}
             </>
         );
     }
@@ -2125,6 +2178,16 @@ Mi duda es la siguiente: `;
                                     className="absolute top-4 right-4 z-50 p-2.5 bg-[var(--store-surface)]/90 border border-[var(--store-border)]/50 rounded-full shadow-sm text-[var(--store-text-main)] hover:bg-[var(--store-surface)] active:scale-90 transition-all"
                                 >
                                     <X size={18} strokeWidth={2.5} />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={handleShareProduct}
+                                    className="absolute top-4 left-4 z-50 p-2.5 bg-[var(--store-surface)]/90 border border-[var(--store-border)]/50 rounded-full shadow-sm text-[var(--store-text-main)] hover:bg-[var(--store-surface)] active:scale-90 transition-all cursor-pointer"
+                                    aria-label="Compartir producto"
+                                    title="Compartir producto"
+                                >
+                                    {isSharedCopied ? <Check size={18} strokeWidth={2.5} className="text-emerald-600" /> : <Share2 size={18} strokeWidth={2.2} />}
                                 </button>
 
                                 <div className="w-full h-full overflow-y-auto md:overflow-hidden flex flex-col md:flex-row pb-[110px] md:pb-0 no-scrollbar">
@@ -2308,7 +2371,7 @@ Mi duda es la siguiente: `;
                                                     </div>
                                                 )}
 
-                                              {realLogisticsInfo && (
+                                                {realLogisticsInfo && (
                                                     <div className="bg-[var(--store-bg)] rounded-2xl p-1 border border-[var(--store-border)]/40">
                                                         {activeTheme.shapes.info_layout === 'expanded' ? (
                                                             <div className="p-4">
@@ -2390,6 +2453,7 @@ Mi duda es la siguiente: `;
                     setIndex={setLightboxIndex}
                     cardStyle={activeTheme.layout?.card_style}
                 />
+                 {shareSheetNode}
             </>
         );
     }
@@ -2414,9 +2478,14 @@ Mi duda es la siguiente: `;
                                 <button onClick={onClose} className="absolute top-4 right-4 z-50 p-2.5 bg-[var(--store-surface)] border border-[var(--store-border)]/60 rounded-full hover:bg-[var(--store-border)]/20 transition-all text-[var(--store-text-main)] shadow-sm active:scale-95">
                                     <X size={18} strokeWidth={2.5} />
                                 </button>
-                                <button onClick={(e) => { e.stopPropagation(); document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product })); }} className={`absolute top-4 left-4 z-50 p-2.5 bg-[var(--store-surface)] border border-[var(--store-border)]/60 rounded-full transition-all active:scale-95 shadow-sm ${isFavorite ? 'text-[var(--store-action-favorite)] border-[var(--store-action-favorite)]/30' : 'text-[var(--store-surface-text)] hover:text-[var(--store-action-favorite)]'}`}>
-                                    <Heart size={18} strokeWidth={2.5} className={isFavorite ? "fill-current" : ""} />
-                                </button>
+                                <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
+                                    <button onClick={(e) => { e.stopPropagation(); document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product })); }} className={`p-2.5 bg-[var(--store-surface)] border border-[var(--store-border)]/60 rounded-full transition-all active:scale-95 shadow-sm ${isFavorite ? 'text-[var(--store-action-favorite)] border-[var(--store-action-favorite)]/30' : 'text-[var(--store-surface-text)] hover:text-[var(--store-action-favorite)]'}`} aria-label="Favorito">
+                                        <Heart size={18} strokeWidth={2.5} className={isFavorite ? "fill-current" : ""} />
+                                    </button>
+                                    <button type="button" onClick={handleShareProduct} className="p-2.5 bg-[var(--store-surface)] border border-[var(--store-border)]/60 rounded-full hover:bg-[var(--store-border)]/20 transition-all text-[var(--store-text-main)] shadow-sm active:scale-95 cursor-pointer" aria-label="Compartir producto" title="Compartir producto">
+                                        {isSharedCopied ? <Check size={18} strokeWidth={2.5} className="text-emerald-600" /> : <Share2 size={18} strokeWidth={2.2} />}
+                                    </button>
+                                </div>
 
                                 <div className="w-full h-full overflow-y-auto md:overflow-hidden flex flex-col md:flex-row pb-[100px] md:pb-0 no-scrollbar">
 
@@ -2630,7 +2699,7 @@ Mi duda es la siguiente: `;
                                             )}
                                             {/* Métodos de Pago Reales */}
                                             {renderRealPaymentPills(false)}
-                                             {renderProductReviewsBlock(false)}
+                                            {renderProductReviewsBlock(false)}
 
                                             {/* Botón de Consulta Directa WhatsApp */}
                                             <button
@@ -2684,6 +2753,7 @@ Mi duda es la siguiente: `;
                     setIndex={setLightboxIndex}
                     cardStyle={activeTheme.layout?.card_style}
                 />
+                {shareSheetNode}
             </>
         );
     }
@@ -2715,19 +2785,31 @@ Mi duda es la siguiente: `;
                                 <X size={20} strokeWidth={2} />
                             </button>
 
-                            <button
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product }));
-                                }}
-                                className={`absolute top-4 left-4 z-50 p-2 rounded-full transition-colors backdrop-blur border active:scale-95 ${isFavorite
-                                    ? 'text-[var(--store-action-favorite)] border-transparent'
-                                    : 'bg-[var(--store-surface)]/90 border-[var(--store-border)] text-[var(--store-surface-text)] hover:bg-[var(--store-bg)] hover:text-[var(--store-action-favorite)]'
-                                    }`}
-                                style={isFavorite ? { backgroundColor: 'color-mix(in srgb, var(--store-action-favorite) 15%, transparent)', borderColor: 'color-mix(in srgb, var(--store-action-favorite) 30%, transparent)' } : {}}
-                            >
-                                <Heart size={20} strokeWidth={2} className={isFavorite ? "fill-current" : ""} />
-                            </button>
+                            <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        document.dispatchEvent(new CustomEvent('toggleFavorite', { detail: product }));
+                                    }}
+                                    className={`p-2 rounded-full transition-colors backdrop-blur border active:scale-95 ${isFavorite
+                                        ? 'text-[var(--store-action-favorite)] border-transparent'
+                                        : 'bg-[var(--store-surface)]/90 border-[var(--store-border)] text-[var(--store-surface-text)] hover:bg-[var(--store-bg)] hover:text-[var(--store-action-favorite)]'
+                                        }`}
+                                    style={isFavorite ? { backgroundColor: 'color-mix(in srgb, var(--store-action-favorite) 15%, transparent)', borderColor: 'color-mix(in srgb, var(--store-action-favorite) 30%, transparent)' } : {}}
+                                    aria-label="Favorito"
+                                >
+                                    <Heart size={20} strokeWidth={2} className={isFavorite ? "fill-current" : ""} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleShareProduct}
+                                    className="bg-[var(--store-surface)]/90 p-2 rounded-full hover:bg-[var(--store-bg)] transition-colors backdrop-blur border border-[var(--store-border)] text-[var(--store-text-main)] active:scale-95 cursor-pointer"
+                                    aria-label="Compartir producto"
+                                    title="Compartir producto"
+                                >
+                                    {isSharedCopied ? <Check size={19} strokeWidth={2.2} className="text-emerald-600" /> : <Share2 size={19} strokeWidth={2} />}
+                                </button>
+                            </div>
 
                             {/* SCROLL CONTAINER */}
                             <div className="w-full h-full overflow-y-auto md:overflow-hidden flex flex-col md:flex-row pb-[140px] md:pb-0 no-scrollbar">
@@ -2784,13 +2866,13 @@ Mi duda es la siguiente: `;
                                                 <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-widest leading-none block">
                                                     {resolvedCategoryLabel}
                                                 </span>
-                                              
+
                                             </div>
 
                                             <h2 className="text-xl md:text-3xl font-black text-[var(--store-text-main)] leading-tight tracking-tight">
                                                 {product?.name}
                                             </h2>
-                                             {renderRatingAnchorPill(activeTheme.layout?.card_style === 'dense_hardware', false)}
+                                            {renderRatingAnchorPill(activeTheme.layout?.card_style === 'dense_hardware', false)}
 
                                             <AnimatePresence>
                                                 {pricing.promoBadgeText && (
@@ -2820,7 +2902,7 @@ Mi duda es la siguiente: `;
                                                     {formatVES(pricing.priceInBs)}
                                                 </span>
                                             </div>
-{renderForeignCurrencyIncentive(
+                                            {renderForeignCurrencyIncentive(
                                                 activeTheme.layout?.card_style === 'dense_hardware'
                                                     ? 'dense_hardware'
                                                     : 'universal'
@@ -3013,7 +3095,7 @@ Mi duda es la siguiente: `;
                                                     </div>
                                                 )}
 
-                                          {realLogisticsInfo && (
+                                                {realLogisticsInfo && (
                                                     <div className="border-t border-[var(--store-border)]/40 pt-4">
                                                         {activeTheme.shapes.info_layout === 'expanded' ? (
                                                             <div>
@@ -3150,6 +3232,7 @@ Mi duda es la siguiente: `;
                 setIndex={setLightboxIndex}
                 cardStyle={activeTheme.layout?.card_style}
             />
+             {shareSheetNode}
         </>
     );
 }

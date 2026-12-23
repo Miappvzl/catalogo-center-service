@@ -19,6 +19,7 @@ import { TEMPLATES_REGISTRY } from '@/lib/templates-registry'
 import Image from 'next/image'
 import { AnimatePresence, motion, useAnimation } from 'framer-motion'
 import { getSupabase } from '@/lib/supabase-client'
+import { feedback } from '@/app/store/useFeedBackStore'
 
 // 🚀 ELITE: Carga Diferida (Lazy Loading). Los modales pesados no consumen RAM hasta ser abiertos
 const ProductModal = dynamic(() => import('./ProductModal'), { ssr: false })
@@ -603,9 +604,12 @@ interface Props {
   rates: any;
   promotions?: any[];
   collections?: any[]; // 🚀 PROPS DE COLECCIONES ACTIVAS
+  initialProductId?: string | null;
 }
 
-export default function StoreInterface({ store: initialStore, products: initialProducts, rates, promotions = [], collections = [] }: Props) {
+export default function StoreInterface({ store: initialStore, products: initialProducts, rates, promotions = [], collections = [], initialProductId = null }: Props) {
+
+
   const router = useRouter()
   const searchParams = useSearchParams()
   const pathname = usePathname() // 👈 1. Inyecta este nuevo hook
@@ -1408,6 +1412,52 @@ const checkExploreScrollStatus = useCallback(() => {
       setIsModalOpen(true);
     }
   }, [store?.store_type]);
+
+  // 🔗 DEEP-LINK DE PRODUCTO COMPARTIDO (/p/[id] o ?p=[id]) CON LIMPIEZA SILENCIOSA DE URL
+  const hasHandledDeepLinkRef = useRef<string | null>(null)
+
+  const cleanSharedProductUrl = useCallback(() => {
+    setTimeout(() => {
+      if (typeof window === 'undefined') return
+      const url = new URL(window.location.href)
+      const isPathShare = /\/p\/\d+\/?$/.test(url.pathname)
+      const hasQueryShare = url.searchParams.has('p')
+
+      if (isPathShare) {
+        const cleanPath = url.pathname.replace(/\/p\/\d+\/?$/, '') || '/'
+        window.history.replaceState(null, '', cleanPath + url.search)
+      } else if (hasQueryShare) {
+        url.searchParams.delete('p')
+        window.history.replaceState(null, '', url.pathname + (url.search || ''))
+      }
+    }, 80)
+  }, [])
+
+  const handleCloseProductModal = useCallback(() => {
+    setIsModalOpen(false)
+    cleanSharedProductUrl()
+  }, [cleanSharedProductUrl])
+
+  const handleCloseFoodModal = useCallback(() => {
+    setIsFoodModalOpen(false)
+    cleanSharedProductUrl()
+  }, [cleanSharedProductUrl])
+
+  useEffect(() => {
+    const targetId = initialProductId || searchParams?.get('p') || null
+    if (!targetId || hasHandledDeepLinkRef.current === String(targetId)) return
+    if (!products || products.length === 0) return
+
+    hasHandledDeepLinkRef.current = String(targetId)
+    const found = products.find((p: any) => String(p.id) === String(targetId))
+
+    if (found) {
+      handleOpenProduct(found)
+    } else {
+      feedback.toast.info('Artículo no disponible', 'Este producto ya no está activo en el catálogo.')
+      cleanSharedProductUrl()
+    }
+  }, [initialProductId, searchParams, products, handleOpenProduct, cleanSharedProductUrl])
 
   // 🚀 MAPA O(1) DE LA MEJOR CAMPAÑA ACTIVA POR PRODUCTO (Sincroniza el Catálogo con el Modal y el Carrito)
   const productBestPromoMap = useMemo(() => {
@@ -3161,9 +3211,9 @@ const checkExploreScrollStatus = useCallback(() => {
         favoriteIds={favoriteIds}
         campaignContext={campaignContext}
       />
-      <ProductModal
+   <ProductModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={handleCloseProductModal}
         product={selectedProductForModal}
         currency={isEur ? 'eur' : 'usd'}
         rates={normalizedRates}
@@ -3175,8 +3225,11 @@ const checkExploreScrollStatus = useCallback(() => {
 
       <ProductFoodModal
         isOpen={isFoodModalOpen}
-        onClose={() => setIsFoodModalOpen(false)}
+        onClose={handleCloseFoodModal}
         product={selectedProductForModal}
+        activeRate={activeRate}
+        storeSlug={store?.slug}
+        storeName={store?.name}
       />
 
       {/* 🚀 MODAL DE HISTORIAL DE PEDIDOS (CLEAN LOOK) */}

@@ -4,7 +4,8 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { AnimatePresence, motion, useScroll, useTransform, useAnimation } from 'framer-motion'
 import Image from 'next/image'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { feedback } from '@/app/store/useFeedBackStore'
 import { getSupabase } from '@/lib/supabase-client'
 import CustomerAuth from '@/components/passport/CustomerAuth'
 import { getTenantHref } from '@/utils/navigation'
@@ -80,6 +81,7 @@ interface RestaurantInterfaceProps {
     rates: { usd_rate: number; eur_rate: number }
     promotions?: any[]
     collections?: any[] // 🚀 INYECCIÓN DE COMBOS & ESPECIALES
+    initialProductId?: string | null
 }
 
 export default function RestaurantInterface({
@@ -87,7 +89,8 @@ export default function RestaurantInterface({
     products,
     rates,
     promotions = [],
-    collections = []
+    collections = [],
+    initialProductId = null
 }: RestaurantInterfaceProps) {
 
     // 1. Sincronización en vivo con el Customizador
@@ -323,6 +326,7 @@ export default function RestaurantInterface({
     const isManualScrolling = useRef(false)
     // Router y Supabase
     const router = useRouter()
+    const searchParams = useSearchParams()
     const supabase = useMemo(() => getSupabase(), [])
 
     // Estados de Passport y Usuario
@@ -599,6 +603,47 @@ export default function RestaurantInterface({
         setSelectedProductForModal(foodProduct)
         setIsFoodModalOpen(true)
     }, [])
+
+    // 🔗 DEEP-LINK DE PLATO COMPARTIDO (/p/[id] o ?p=[id]) EN MODO RESTAURANTE
+    const hasHandledDeepLinkRef = useRef<string | null>(null)
+
+    const cleanSharedDishUrl = useCallback(() => {
+        setTimeout(() => {
+            if (typeof window === 'undefined') return
+            const url = new URL(window.location.href)
+            const isPathShare = /\/p\/\d+\/?$/.test(url.pathname)
+            const hasQueryShare = url.searchParams.has('p')
+
+            if (isPathShare) {
+                const cleanPath = url.pathname.replace(/\/p\/\d+\/?$/, '') || '/'
+                window.history.replaceState(null, '', cleanPath + url.search)
+            } else if (hasQueryShare) {
+                url.searchParams.delete('p')
+                window.history.replaceState(null, '', url.pathname + (url.search || ''))
+            }
+        }, 80)
+    }, [])
+
+    const handleCloseDishModal = useCallback(() => {
+        setIsFoodModalOpen(false)
+        cleanSharedDishUrl()
+    }, [cleanSharedDishUrl])
+
+    useEffect(() => {
+        const targetId = initialProductId || searchParams?.get('p') || null
+        if (!targetId || hasHandledDeepLinkRef.current === String(targetId)) return
+        if (!products || products.length === 0) return
+
+        hasHandledDeepLinkRef.current = String(targetId)
+        const foundDish = products.find((p: any) => String(p.id) === String(targetId))
+
+        if (foundDish) {
+            handleOpenDishModal(foundDish)
+        } else {
+            feedback.toast.info('Plato no disponible', 'Este plato ya no está activo en el menú.')
+            cleanSharedDishUrl()
+        }
+    }, [initialProductId, searchParams, products, handleOpenDishModal, cleanSharedDishUrl])
 
     // 🛡️ CANDADO DE INVENTARIO: Evalúa si todos los componentes de un combo tienen stock disponible
     const isComboOutOfStock = useCallback((collection: any) => {
@@ -2537,13 +2582,14 @@ export default function RestaurantInterface({
             })()}
 
            {/* MODALES GLOBALES */}
-            <ProductFoodModal
+        <ProductFoodModal
                 isOpen={isFoodModalOpen}
-                onClose={() => setIsFoodModalOpen(false)}
+                onClose={handleCloseDishModal}
                 product={selectedProductForModal}
                 activeRate={activeRate}
+                storeSlug={store?.slug}
+                storeName={store?.name}
             />
-
           {/* 💎 ASISTENTE DE COMBOS CON EXTRAS Y MODIFICADORES (100% DINÁMICO) */}
             <ComboCustomizerModal
                 isOpen={isComboCustomizerOpen}

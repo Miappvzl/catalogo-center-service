@@ -170,7 +170,8 @@ export async function proxy(request: NextRequest) {
 
   if (isSubdomain && subdomain) {
     if (!pathname.startsWith('/_next') && !pathname.startsWith('/api') && !pathname.includes('.')) {
-        const rewriteResponse = NextResponse.rewrite(new URL(`/${subdomain}${pathname === '/' ? '' : pathname}`, request.url))
+        const targetPath = `/${subdomain}${pathname === '/' ? '' : pathname}${request.nextUrl.search}`
+        const rewriteResponse = NextResponse.rewrite(new URL(targetPath, request.url))
         
         if (ref) {
           rewriteResponse.cookies.set('preziso_ref', ref, {

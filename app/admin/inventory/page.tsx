@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { ArrowLeft, Search, AlertTriangle, CheckCircle2, XCircle, Package, Save, Loader2, ArrowUpRight, Receipt, Star, GripVertical, X, Zap, ChevronRight, Barcode, ArrowUpDown, ChevronDown, Check, Eye, EyeOff, Trash2, Tag, ArrowUp, Megaphone, Layers, DollarSign } from 'lucide-react'
+import { ArrowLeft, Search, AlertTriangle, CheckCircle2, XCircle, Package, Save, Loader2, ArrowUpRight, Receipt, Star, GripVertical, X, Zap, ChevronRight, Barcode, ArrowUpDown, ChevronDown, Check, Eye, EyeOff, Trash2, Tag, ArrowUp, Megaphone, Layers, DollarSign, Share2 } from 'lucide-react'
 import { AnimatePresence, motion, Reorder } from 'framer-motion'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase-client'
@@ -14,6 +14,7 @@ import { getVariantSwatchStyle } from '@/utils/ColorUtils'
 import { deleteStoreDemoProducts } from '@/app/admin/orders/action'
 import { formatUSD } from '@/utils/currency'
 import QuickPricingModal, { QuickPricingProductPayload, QuickPricingStoreContext, QuickPricingSaveResult } from '@/components/admin/QuickPricingModal'
+import ProductShareModal, { ShareableAdminProduct } from '@/components/admin/ProductShareModal'
 
 type InventorySortOption = 'recent' | 'price_asc' | 'price_desc' | 'stock_asc' | 'stock_desc' | 'margin_asc' | 'margin_desc';
 type InventoryFilterStatus = 'all' | 'active' | 'draft' | 'featured' | 'discounted' | 'below_cost' | 'campaign' | 'collection' | 'low' | 'out';
@@ -328,6 +329,8 @@ export default function InventoryPage() {
     const [pricingStoreContext, setPricingStoreContext] = useState<QuickPricingStoreContext | null>(null)
     const [productActiveCampaignMap, setProductActiveCampaignMap] = useState<Record<string, QuickPricingProductPayload['activeCampaign']>>({})
     const [pricingModalTarget, setPricingModalTarget] = useState<{ productId: string; variantId: string | null } | null>(null)
+    const [storeName, setStoreName] = useState<string>('')
+    const [shareModalTarget, setShareModalTarget] = useState<ShareableAdminProduct | null>(null)
 
     useEffect(() => {
         if (!isSortOpen) return
@@ -355,14 +358,15 @@ export default function InventoryPage() {
                 const { data: { user } } = await supabase.auth.getUser()
                 if (!user) return
 
-                const { data: store } = await supabase
+             const { data: store } = await supabase
                     .from('stores')
-                    .select('id, slug, currency_type, fiscal_profile, default_tax_percentage, show_tax_in_catalog, store_type, onboarding_missions, wholesale_config, affiliate_config')
+                    .select('id, slug, name, currency_type, fiscal_profile, default_tax_percentage, show_tax_in_catalog, store_type, onboarding_missions, wholesale_config, affiliate_config')
                     .eq('user_id', user.id)
                     .single();
                 if (!store) return
 
                 setStoreId(store.id)
+                setStoreName(store.name || '')
                 setFiscalProfile(store.fiscal_profile)
                 setShowTaxInCatalog(store.show_tax_in_catalog || false)
                 setStoreType(store.store_type || 'retail')
@@ -862,7 +866,7 @@ export default function InventoryPage() {
     }, [collectionsList, selectedCollectionId]);
 
     // Bloqueo de scroll de fondo cuando cualquier modal está abierto
-    const isAnyModalOpen = Boolean(isReordering || visibilityModalTarget || selectorModalType || isCategoryMenuOpen || pricingModalTarget);
+   const isAnyModalOpen = Boolean(isReordering || visibilityModalTarget || selectorModalType || isCategoryMenuOpen || pricingModalTarget || shareModalTarget);
 
     // Construye el payload completo del producto y todas sus variantes desde la memoria RAM en 0ms
     const activePricingProductPayload = useMemo<QuickPricingProductPayload | null>(() => {
@@ -2061,10 +2065,40 @@ export default function InventoryPage() {
 
                                                         {/* CELDA: ESTADO */}
                                                         <td className="px-4 py-3 md:px-6 md:py-4 text-right align-middle">
-                                                            <div className="flex justify-end items-center gap-3">
+                                                           <div className="flex justify-end items-center gap-2">
                                                                 <div className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[9px] font-bold uppercase tracking-wider shrink-0 ${statusColor}`}>
                                                                     <StatusIcon size={10} strokeWidth={2.5} /> <span className="hidden sm:inline">{statusText}</span>
                                                                 </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        const isGenericColor = !item.color || ['talla', 'tallas', 'medida', 'medidas', 'único', 'unico', 'estándar', 'estandar'].includes(item.color.trim().toLowerCase())
+                                                                        const isGenericSize = !item.size || ['única', 'unica', 'u'].includes(item.size.trim().toLowerCase())
+                                                                        const cleanVar = !item.variantId
+                                                                            ? null
+                                                                            : [
+                                                                                !isGenericColor ? item.color : null,
+                                                                                !isGenericSize ? `Talla ${item.size}` : null
+                                                                            ].filter(Boolean).join(' · ') || null
+
+                                                                        setShareModalTarget({
+                                                                            productId: String(item.productId),
+                                                                            name: item.name,
+                                                                            image: item.image,
+                                                                            listPrice: item.listPrice,
+                                                                            cashPrice: item.cashPrice,
+                                                                            compareAtPrice: item.compareAtPrice,
+                                                                            status: item.status,
+                                                                            stock: item.stock,
+                                                                            variantLabel: cleanVar
+                                                                        })
+                                                                    }}
+                                                                    className="flex text-neutral-500 hover:text-neutral-950 transition-colors bg-white border border-neutral-200/70 hover:border-neutral-400 hover:bg-neutral-50 p-1.5 rounded-md shrink-0 shadow-xs active:scale-95 cursor-pointer"
+                                                                    title="Compartir enlace o ficha de este producto"
+                                                                    aria-label={`Compartir ${item.name}`}
+                                                                >
+                                                                    <Share2 size={14} />
+                                                                </button>
                                                                 <Link
                                                                     href={`/admin/product/edit/${item.productId}`}
                                                                     prefetch={false}
@@ -2736,6 +2770,20 @@ export default function InventoryPage() {
                         storeContext={pricingStoreContext}
                         onClose={() => setPricingModalTarget(null)}
                         onSaved={handleQuickPricingSaved}
+                    />
+                )}
+            </AnimatePresence>
+
+            {/* 🔗 MODAL EJECUTIVO DE COMPARTIDO RÁPIDO DE PRODUCTO */}
+            <AnimatePresence>
+                {shareModalTarget && pricingStoreContext?.storeSlug && (
+                    <ProductShareModal
+                        product={shareModalTarget}
+                        storeSlug={pricingStoreContext.storeSlug}
+                        storeName={storeName}
+                        activeRate={pricingStoreContext.activeRate}
+                        rateLabel={pricingStoreContext.rateLabel}
+                        onClose={() => setShareModalTarget(null)}
                     />
                 )}
             </AnimatePresence>
