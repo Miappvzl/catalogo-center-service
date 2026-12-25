@@ -219,9 +219,7 @@ export default function NavidadMiguelPage() {
                                   
                                 </p>
 
-                                <p className="text-xs text-neutral-500 leading-relaxed max-w-[270px] mx-auto">
-                                    Pero sí hay una muy buena razón por la que la bolsa es iviana...
-                                </p>
+                               
                             </div>
 
                             <div className="pt-2">
