@@ -272,7 +272,7 @@ export default function NavidadMiguelPage() {
                                     {
                                         date: 'Hace unos días',
                                         title: 'Comprado en secreto',
-                                        desc: 'Por Gabriel que esta Yuca',
+                                        desc: 'Por mi ps',
                                         status: 'done',
                                     },
                                     {
