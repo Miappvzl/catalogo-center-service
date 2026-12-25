@@ -253,11 +253,10 @@ export default function NavidadMiguelPage() {
                                     <span>Reporte de Incidente · Caso #2412</span>
                                 </p>
                                 <h2 className="text-2xl font-black tracking-tight text-white leading-tight">
-                                    Tu regalo está secuestrado.
+                                    Uuu no tienes regalo.
                                 </h2>
                                 <p className="text-xs text-neutral-400 leading-relaxed">
-                                    Aquí tienes las pruebas de que sí me acordé, pero la logística
-                                    venezolana decidió complicarme la vida.
+                                  No mentira.
                                 </p>
                             </div>
 
@@ -273,7 +272,7 @@ export default function NavidadMiguelPage() {
                                     {
                                         date: 'Hace unos días',
                                         title: 'Comprado en secreto',
-                                        desc: 'Por tu hermano que esta Yuca',
+                                        desc: 'Por Gabriel que esta Yuca',
                                         status: 'done',
                                     },
                                     {
