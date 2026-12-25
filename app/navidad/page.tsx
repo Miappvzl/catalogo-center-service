@@ -228,7 +228,7 @@ export default function NavidadMiguelPage() {
                                     onClick={() => setStep(1)}
                                     className="w-full h-13 rounded-2xl bg-[#D4BE9B] hover:bg-[#e0ccb0] text-[#070605] font-bold text-xs uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-all active:scale-[0.97] cursor-pointer shadow-[0_0_30px_rgba(212,190,155,0.18)]"
                                 >
-                                    <span>¿Entonces qué pasó?</span>
+                                    <span>Habla claro, mi regalo</span>
                                     <ArrowRight size={15} strokeWidth={2.5} />
                                 </button>
                             </div>
