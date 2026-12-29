@@ -412,6 +412,7 @@ export default function CheckoutProcess({
                         phone: cust.phone || prev.phone,
                         identityCard: cust.dni || prev.identityCard,
                         fiscalAddress: details.fiscalAddress || details.addressDetail || prev.fiscalAddress,
+                        email: user.email || prev.email,
                         deliveryType: details.deliveryType || prev.deliveryType,
                         courier: details.courier || prev.courier,
                         state: details.state || prev.state,
@@ -420,8 +421,8 @@ export default function CheckoutProcess({
                         reference: details.reference || prev.reference,
                     }));
 
-                
-                  // Sincronización del delivery zone y metadatos ZOOM si aplican
+
+                    // Sincronización del delivery zone y metadatos ZOOM si aplican
                     if (details.deliveryZone) {
                         setSelectedDeliveryZone(details.deliveryZone);
                     }
@@ -581,6 +582,7 @@ export default function CheckoutProcess({
         addressDetail: "",
         reference: "",
         fiscalAddress: "",
+        email: "",
     });
 
     const isHydratedStorageRef = useRef(false);
@@ -613,6 +615,11 @@ export default function CheckoutProcess({
     const fiscalProfile = storeConfig?.fiscal_profile || "informal";
     const isStrictTax =
         fiscalProfile === "ordinary" || fiscalProfile === "special";
+    const isDigitalInvoicingActive = Boolean(storeConfig?.digital_invoicing_active);
+    const isIgtfActive =
+        fiscalProfile === "special" &&
+        isDigitalInvoicingActive &&
+        Boolean(storeConfig?.igtf_active);
 
     const [documentType] = useState<"invoice" | "note">(
         isStrictTax ? "invoice" : "note",
@@ -624,7 +631,7 @@ export default function CheckoutProcess({
         return items.some(item => item.requiresShipping !== false);
     }, [items]);
 
-const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
+    const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
     // [ZOOM WIP]
     // const [zoomShippingCostUsd, setZoomShippingCostUsd] = useState<number>(0);
     // const [zoomDestinationMeta, setZoomDestinationMeta] = useState<ZoomDestinationMeta | null>(null);
@@ -676,7 +683,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
         });
     }, [isFoodTech, needsShipping, shipping]);
     // 🚀 CÁLCULO ADAPTATIVO (RADAR INTELIGENTE VS LISTA MANUAL CLÁSICA)
-   const deliveryCost = useMemo(() => {
+    const deliveryCost = useMemo(() => {
         if (clientData.deliveryType === "local_delivery") {
             // Si la tienda usa el Radar de Google Maps y el cliente ubicó su pin
             if (deliveryConfig.mode === 'radar' && deliveryConfig.store_location) {
@@ -694,7 +701,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
             }
             return 0;
         }
-   // [ZOOM WIP]
+        // [ZOOM WIP]
         // if (clientData.deliveryType === "courier" && clientData.courier === "Zoom") {
         //     return Number(zoomShippingCostUsd) || 0;
         // }
@@ -704,7 +711,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
     // --- MOTOR LIQUID-SPLIT (CON AFILIADOS E IVA) ---
     const taxPercentage = storeConfig?.default_tax_percentage ?? 16;
 
-// 🎟️ MOTOR DE CUPONES DE INCENTIVO (USO ÚNICO)
+    // 🎟️ MOTOR DE CUPONES DE INCENTIVO (USO ÚNICO)
     const [couponInput, setCouponInput] = useState("");
     const [appliedCoupon, setAppliedCoupon] = useState<ValidatedStoreCoupon | null>(null);
     const [validatingCoupon, setValidatingCoupon] = useState(false);
@@ -774,22 +781,18 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
     const totalDiscountsCash =
         wholesaleDiscountCash + (affiliateDiscountCash || 0) + couponDiscountList;
 
-    // 1. Neto de Lista sin delivery (Base real a cobrar antes de impuestos)
-    const netListWithoutDelivery = Math.max(
-        0,
-        cartEngine.finalBsModeUSD - totalDiscountsList
-    );
+ // 1. Netos exactos Lista y Divisa desde cartEngine (incluye promos por ítem + mayorista + afiliado + cupón)
+    const afterItemDiscountsList = Math.max(0, cartEngine.finalBsModeUSD - wholesaleDiscountList);
+    const afterItemDiscountsCash = Math.max(0, cartEngine.finalCashModeUSD - wholesaleDiscountCash);
 
-    // 2. Cálculo del spread cambiario proporcional (Margen de divisa)
-    const nominalList = cartEngine.totalListNominal || 1;
-    const nominalCash = cartEngine.totalCashNominal || 1;
-    const fxSpreadRatio = nominalList > 0 ? (nominalList - nominalCash) / nominalList : 0;
+    const orderLevelDiscountsList = (affiliateDiscountList || 0) + couponDiscountList;
+    const orderLevelDiscountsCash = (affiliateDiscountCash || 0) + couponDiscountList;
 
-    // 3. El descuento en divisa se aplica proporcionalmente sobre el neto ($30 * 4% = $1.20)
-    const proportionalCashDiscount = Number((netListWithoutDelivery * fxSpreadRatio).toFixed(2));
+    const netListWithoutDelivery = Math.max(0, afterItemDiscountsList - orderLevelDiscountsList);
+    const netCashWithoutDelivery = Math.max(0, afterItemDiscountsCash - orderLevelDiscountsCash);
 
     const totalListUSD_base = netListWithoutDelivery + deliveryCost;
-    const totalCashUSD_base = Math.max(0, netListWithoutDelivery - proportionalCashDiscount + deliveryCost);
+    const totalCashUSD_base = netCashWithoutDelivery + deliveryCost;
 
     // Subtotal Neto contable para la UI
     const trueSubtotalNeto = netListWithoutDelivery;
@@ -798,37 +801,36 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
     const subtotalForTip = netListWithoutDelivery;
     const tipAmountUSD = isFoodTech ? Number((subtotalForTip * (tipPercentage / 100)).toFixed(2)) : 0;
 
-    // 🚀 CÁLCULO O(1) DIRECTO: processedItem ya porta isTaxExempt desde cartLogic.ts
-    const safeTaxableSubtotalList = useMemo(() => {
-        return cartEngine.processedItems.reduce((acc: number, processedItem: any) => {
-            const isExempt = processedItem?.isTaxExempt === true;
-            return isExempt ? acc : acc + (processedItem.finalListPrice * processedItem.quantity);
-        }, 0);
+    // 🚀 BASES IMPONIBLES EXACTAS (promos y mayorista ya vienen descontados en finalListPrice / finalCashPrice)
+    const { safeTaxableSubtotalList, safeTaxableSubtotalCash } = useMemo(() => {
+        return cartEngine.processedItems.reduce(
+            (acc: { safeTaxableSubtotalList: number; safeTaxableSubtotalCash: number }, item: any) => {
+                if (item?.isTaxExempt === true) return acc;
+                return {
+                    safeTaxableSubtotalList: acc.safeTaxableSubtotalList + item.finalListPrice * item.quantity,
+                    safeTaxableSubtotalCash: acc.safeTaxableSubtotalCash + item.finalCashPrice * item.quantity,
+                };
+            },
+            { safeTaxableSubtotalList: 0, safeTaxableSubtotalCash: 0 }
+        );
     }, [cartEngine.processedItems]);
 
-    // 🚀 LÓGICA FISCAL ESTRICTA (Base Imponible Proporcional Segura)
-    const listDiscountMultiplier =
-        cartEngine.totalListNominal > 0
-            ? 1 - totalDiscountsList / cartEngine.totalListNominal
+    // Prorrateo exclusivo de descuentos a nivel de orden (afiliados y cupones)
+    const orderLevelMultList =
+        afterItemDiscountsList > 0
+            ? Math.max(0, 1 - orderLevelDiscountsList / afterItemDiscountsList)
             : 1;
-    const cashDiscountMultiplier =
-        cartEngine.totalCashNominal > 0
-            ? 1 - totalDiscountsCash / cartEngine.totalCashNominal
+    const orderLevelMultCash =
+        afterItemDiscountsCash > 0
+            ? Math.max(0, 1 - orderLevelDiscountsCash / afterItemDiscountsCash)
             : 1;
 
-    // Inferimos la base imponible Cash usando la misma proporción que la de Lista
-    const taxableRatio =
-        cartEngine.totalListNominal > 0
-            ? safeTaxableSubtotalList / cartEngine.totalListNominal
-            : 0;
-    const taxableCashNominal = cartEngine.totalCashNominal * taxableRatio;
-
-    // El IVA se calcula EXCLUSIVAMENTE sobre la porción gravable segura
+    // El IVA se calcula EXCLUSIVAMENTE sobre la porción gravable exacta en cada moneda
     const taxAmountListUSD = applyTax
-        ? Number((safeTaxableSubtotalList * listDiscountMultiplier * (taxPercentage / 100)).toFixed(2))
+        ? Number((safeTaxableSubtotalList * orderLevelMultList * (taxPercentage / 100)).toFixed(2))
         : 0;
     const taxAmountCashUSD = applyTax
-        ? Number((taxableCashNominal * cashDiscountMultiplier * (taxPercentage / 100)).toFixed(2))
+        ? Number((safeTaxableSubtotalCash * orderLevelMultCash * (taxPercentage / 100)).toFixed(2))
         : 0;
 
     const totalListUSD = totalListUSD_base + taxAmountListUSD + tipAmountUSD;
@@ -874,11 +876,14 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
             !p.receiptFile,
     );
 
-    // 🚀 Alias Dinámicos y Matemática Contable de Crédito
+  // 🚀 Alias Dinámicos y Matemática Contable de Crédito + IGTF (3% Contribuyente Especial)
     const exactFxSavings = actualFxSavings;
     const grandTotalUSD_before_credit = Math.max(0, totalListUSD - exactFxSavings);
     const appliedCreditUSD = applyCredit ? Math.min(availableCredit, grandTotalUSD_before_credit) : 0;
-    const grandTotalUSD = Math.max(0, grandTotalUSD_before_credit - appliedCreditUSD);
+    const grandTotalBeforeIgtfUSD = Math.max(0, grandTotalUSD_before_credit - appliedCreditUSD);
+    const igtfBaseUSD = isIgtfActive && paidHardUSD > 0 ? Number(paidHardUSD.toFixed(2)) : 0;
+    const igtfAmountUSD = isIgtfActive && igtfBaseUSD > 0 ? Number((igtfBaseUSD * 0.03).toFixed(2)) : 0;
+    const grandTotalUSD = Number((grandTotalBeforeIgtfUSD + igtfAmountUSD).toFixed(2));
     const grandTotalBs = grandTotalUSD * activeRate;
     const isHardCurrencyPayment = paidHardUSD > 0 || appliedCreditUSD > 0;
 
@@ -1076,6 +1081,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
 
     const targetCashAmount = Math.round(Math.max(0, totalCashUSD - appliedCreditUSD) * 100) / 100;
     const targetListAmount = Math.round(Math.max(0, totalListUSD - appliedCreditUSD) * 100) / 100;
+    const targetCashWithIgtfAmount = Math.round((targetCashAmount + igtfAmountUSD) * 100) / 100;
 
     // Parseo a prueba de balas (Soporta comas y puntos)
     const cleanTenderedStr = tenderedAmountStr.replace(',', '.').replace(/[^0-9.]/g, '');
@@ -1351,8 +1357,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                 }
             }
 
-       // Payload estructurado para orders.shipping_details (Incluye vector oficial Canguro Azul para ZOOM)
-          const structuredShippingDetails = clientData.deliveryType === "local_delivery" && deliveryPayload ? {
+            // Payload estructurado para orders.shipping_details (Incluye vector oficial Canguro Azul para ZOOM)
+            const structuredShippingDetails = clientData.deliveryType === "local_delivery" && deliveryPayload ? {
                 ...deliveryPayload,
                 address_line: effectiveAddress,
                 reference_point: effectiveReference,
@@ -1516,7 +1522,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                         tip_amount_usd: isFoodTech ? Number(tipAmountUSD.toFixed(2)) : 0,
                         delivery_info: deliveryInfoFull,
                         shipping_cost: Number(deliveryCost.toFixed(2)),
-                       discount_amount: Number((wholesaleDiscountList + cartEngine.listPromoDiscounts + (affiliateDiscountList || 0) + couponDiscountList).toFixed(2)),
+                        discount_amount: Number((wholesaleDiscountList + cartEngine.listPromoDiscounts + (affiliateDiscountList || 0) + couponDiscountList).toFixed(2)),
                         affiliate_code: affiliateCode || null,
                         coupon_code: appliedCoupon && couponDiscountList > 0 ? appliedCoupon.code : null,
                         coupon_discount_usd: Number(couponDiscountList.toFixed(2)),
@@ -1525,6 +1531,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                         tax_percentage: applyTax ? taxPercentage : 0,
                         subtotal_usd: Number(totalListUSD_base.toFixed(2)),
                         tax_amount_usd: Number(taxAmountListUSD.toFixed(2)),
+                        igtf_base_usd: Number(igtfBaseUSD.toFixed(2)),
+                        igtf_amount_usd: Number(igtfAmountUSD.toFixed(2)),
                         promo_discount_usd: Number(cartEngine.listPromoDiscounts.toFixed(2)),
                         wholesale_discount_usd: Number(wholesaleDiscountList.toFixed(2)),
                         affiliate_discount_usd: Number((affiliateDiscountList || 0).toFixed(2)),
@@ -1536,6 +1544,10 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                         customer_address: isStrictTax
                             ? clientData.fiscalAddress.trim() || null
                             : null,
+                            customer_email:
+                            clientData.email?.trim().toLowerCase() ||
+                            currentUser?.email ||
+                            null,
                         shipping_details: isStrictTax
                             ? {
                                 ...structuredShippingDetails,
@@ -1547,7 +1559,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                 order = insertedOrder;
             }
 
-            const orderItemsPayload = items.map((item) => {
+           const orderItemsPayload = items.map((item) => {
                 const numericProductId = item.productId && !isNaN(Number(item.productId)) && Number(item.productId) > 0
                     ? Number(item.productId)
                     : null;
@@ -1561,6 +1573,12 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                         : comboTag)
                     : (item.variantInfo && item.variantInfo !== 'N/A' ? item.variantInfo : null);
 
+                const processed = cartEngine.processedItems?.find((p: any) => p.id === item.id);
+                const unitListPrice = Number(processed?.listPrice ?? item.basePrice ?? 0);
+                const finalUnitPrice = Number(processed?.finalListPrice ?? item.basePrice ?? 0);
+                const itemDiscountUsd = Math.max(0, (unitListPrice - finalUnitPrice) * Number(item.quantity || 1));
+                const itemIsExempt = Boolean(item.isTaxExempt);
+
                 return {
                     order_id: order.id,
                     product_id: numericProductId,
@@ -1571,7 +1589,12 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                     variant_id: item.variantId && item.variantId.length === 36 ? item.variantId : null,
                     sku: item.sku || null,
                     modifiers_selected: item.foodModifiers || [],
-                    customer_notes: item.foodNotes || null
+                    customer_notes: item.foodNotes || null,
+                    is_tax_exempt: itemIsExempt,
+                    tax_rate: applyTax && !itemIsExempt ? taxPercentage : 0,
+                    unit_list_price_usd: Number(unitListPrice.toFixed(2)),
+                    final_unit_price_usd: Number(finalUnitPrice.toFixed(2)),
+                    discount_usd: Number(itemDiscountUsd.toFixed(2)),
                 };
             });
 
@@ -1684,6 +1707,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
             if (appliedCoupon && couponDiscountList > 0) message += `Cupón (${appliedCoupon.code}): -$${couponDiscountList.toFixed(2)}\n`;
             if (actualFxSavings > 0) message += `Beneficio Divisa: -$${actualFxSavings.toFixed(2)}\n`;
             if (applyTax && taxAmountListUSD > 0) message += `I.V.A (${taxPercentage}%): +$${taxAmountListUSD.toFixed(2)}\n`;
+            if (igtfAmountUSD > 0) message += `IGTF (3% Divisas): +$${igtfAmountUSD.toFixed(2)}\n`;
             if (deliveryCost > 0) message += `Delivery: +$${deliveryCost.toFixed(2)}\n`;
             if (isFoodTech && tipAmountUSD > 0) message += `Propina (${tipPercentage}%): +$${tipAmountUSD.toFixed(2)}\n`;
             if (appliedCreditUSD > 0) message += `Crédito de Tienda: -$${appliedCreditUSD.toFixed(2)}\n`;
@@ -1787,7 +1811,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                     storeId,
                     code: appliedCoupon.code,
                     orderId: pfTransaction.orderId,
-                }).catch(() => {});
+                }).catch(() => { });
             }
 
             if (appliedCreditUSD > 0 && currentUser) {
@@ -1862,8 +1886,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                 if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
                             }}
                             className={`w-full bg-transparent border-0 border-b-2 py-3 text-base font-normal outline-none focus:ring-0 focus:shadow-none transition-colors rounded-none placeholder:text-[var(--store-surface-text)]/70 ${errors.name
-                                    ? "border-red-500 text-red-600 focus:border-red-500"
-                                    : "border-[var(--store-text-main)]/30 text-[var(--store-text-main)] focus:border-[var(--store-text-main)]"
+                                ? "border-red-500 text-red-600 focus:border-red-500"
+                                : "border-[var(--store-text-main)]/30 text-[var(--store-text-main)] focus:border-[var(--store-text-main)]"
                                 }`}
                             placeholder={
                                 isStrictTax
@@ -1920,11 +1944,11 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                     ref={dniDropdownRef}
                                     className="w-full relative"
                                 >
-                                   
+
                                     <div
                                         className={`w-full flex items-center border-0 border-b-2 py-3 transition-colors ${errors.identityCard
-                                                ? "border-red-500"
-                                                : "border-[var(--store-text-main)]/30 focus-within:border-[var(--store-text-main)]"
+                                            ? "border-red-500"
+                                            : "border-[var(--store-text-main)]/30 focus-within:border-[var(--store-text-main)]"
                                             }`}
                                     >
                                         {/* Desplegador Izquierdo: Letra + Chevron (Sin fondo ni bordes) */}
@@ -1987,8 +2011,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                                                 setIsDniDropdownOpen(false);
                                                             }}
                                                             className={`w-full px-3 py-2 rounded-lg text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${isSelected
-                                                                    ? "bg-[var(--store-text-main)] text-[var(--store-surface)] font-bold"
-                                                                    : "text-[var(--store-text-main)] hover:bg-[var(--store-text-main)]/5 font-medium"
+                                                                ? "bg-[var(--store-text-main)] text-[var(--store-surface)] font-bold"
+                                                                : "text-[var(--store-text-main)] hover:bg-[var(--store-text-main)]/5 font-medium"
                                                                 }`}
                                                         >
                                                             <div className="flex items-center gap-2.5">
@@ -2055,8 +2079,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                     }
                                 }}
                                 className={`w-full bg-transparent border-0 border-b-2 py-2.5 text-sm sm:text-base font-normal outline-none focus:ring-0 transition-colors rounded-none placeholder:text-[var(--store-surface-text)]/65 ${errors.fiscalAddress
-                                        ? "border-red-500 text-red-600 focus:border-red-500"
-                                        : "border-[var(--store-text-main)]/30 text-[var(--store-text-main)] focus:border-[var(--store-text-main)]"
+                                    ? "border-red-500 text-red-600 focus:border-red-500"
+                                    : "border-[var(--store-text-main)]/30 text-[var(--store-text-main)] focus:border-[var(--store-text-main)]"
                                     }`}
                                 placeholder="Ej: Av. Bolívar, Edif. Centro, Valencia"
                             />
@@ -2075,19 +2099,44 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                         </div>
                     )}
 
-                    {/* Aviso Informativo SENIAT cuando la tienda es Contribuyente Ordinario/Especial */}
-                    {isStrictTax && (
+                   {/* Correo electrónico para recepción automática de Factura Digital */}
+                    {isDigitalInvoicingActive && (
+                        <div id="field-email" className="w-full relative pt-1">
+                            <label className="text-[10px] font-bold uppercase tracking-widest text-[var(--store-surface-text)] block mb-1">
+                                Correo Electrónico (Para recibir tu Factura Digital)
+                            </label>
+                            <input
+                                type="email"
+                                maxLength={80}
+                                value={clientData.email || ""}
+                                onChange={(e) =>
+                                    setClientData({
+                                        ...clientData,
+                                        email: e.target.value.replace(/\s+/g, "").toLowerCase(),
+                                    })
+                                }
+                                className="w-full bg-transparent border-0 border-b-2 border-[var(--store-text-main)]/30 focus:border-[var(--store-text-main)] py-2.5 text-sm sm:text-base font-normal outline-none focus:ring-0 transition-colors rounded-none text-[var(--store-text-main)] placeholder:text-[var(--store-surface-text)]/65"
+                                placeholder="tu-correo@ejemplo.com (Opcional)"
+                            />
+                        </div>
+                    )}
+
+                    {/* Aviso Informativo SENIAT / Sello de Confianza Facturación Digital */}
+                    {(isStrictTax || isDigitalInvoicingActive) && (
                         <div className="flex items-start gap-3 p-4 bg-[var(--store-bg)] rounded-xl border border-[var(--store-border)]">
                             <div className="mt-0.5 w-4 h-4 rounded-full border-2 border-[var(--store-primary)] flex items-center justify-center shrink-0">
                                 <div className="w-2 h-2 rounded-full bg-[var(--store-primary)]" />
                             </div>
                             <div>
                                 <p className="text-xs font-black text-[var(--store-text-main)] uppercase tracking-widest leading-none mb-1">
-                                    Impuesto de Ley Aplicado
+                                    {isDigitalInvoicingActive
+                                        ? "Facturación Digital Homologada SENIAT"
+                                        : "Impuesto de Ley Aplicado"}
                                 </p>
                                 <p className="text-[10px] font-medium text-[var(--store-surface-text)] leading-relaxed">
-                                    Por normativa del SENIAT, esta orden incluye el cálculo del{" "}
-                                    {taxPercentage}% de I.V.A. y se emitirá con tus datos de facturación.
+                                    {isDigitalInvoicingActive
+                                        ? `Esta tienda emite facturas fiscales digitales con número de control y QR verificable${isStrictTax ? ` (incluye ${taxPercentage}% de I.V.A.)` : ""}.`
+                                        : `Por normativa del SENIAT, esta orden incluye el cálculo del ${taxPercentage}% de I.V.A. y se emitirá con tus datos de facturación.`}
                                 </p>
                             </div>
                         </div>
@@ -2496,9 +2545,9 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                     </div>
                                 </div>
 
-                              {clientData.courier && (
+                                {clientData.courier && (
                                     <div className="space-y-6 animate-in fade-in pt-2">
-                                     {/* [ZOOM WIP]
+                                        {/* [ZOOM WIP]
                                         {clientData.courier === "Zoom" ? (
                                             <ZoomShippingSelector
                                                 mode="checkout"
@@ -2583,7 +2632,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                             </div>
                                         </>
                                         {/* [ZOOM WIP] )} */}
-                                        
+
 
                                         {/* 🚀 Cédula justo debajo de Dirección exacta (Solo en tiendas Informales, ya que las Fiscales la piden arriba) */}
                                         {!isStrictTax &&
@@ -2634,8 +2683,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                                     >
                                                         <div
                                                             className={`w-full flex items-center border-0 border-b py-3 transition-colors ${errors.identityCard
-                                                                    ? "border-red-500"
-                                                                    : "border-[var(--store-text-main)] focus-within:border-[var(--store-primary)]"
+                                                                ? "border-red-500"
+                                                                : "border-[var(--store-text-main)] focus-within:border-[var(--store-primary)]"
                                                                 }`}
                                                         >
                                                             <button
@@ -2652,8 +2701,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                                                     size={14}
                                                                     strokeWidth={2.2}
                                                                     className={`text-[var(--store-surface-text)] transition-transform duration-200 ${isDniDropdownOpen
-                                                                            ? "rotate-180"
-                                                                            : ""
+                                                                        ? "rotate-180"
+                                                                        : ""
                                                                         }`}
                                                                 />
                                                             </button>
@@ -2718,8 +2767,8 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                                                                     );
                                                                                 }}
                                                                                 className={`w-full px-3 py-2 rounded-lg text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${isSelected
-                                                                                        ? "bg-[var(--store-text-main)] text-[var(--store-surface)] font-bold"
-                                                                                        : "text-[var(--store-text-main)] hover:bg-[var(--store-text-main)]/5 font-medium"
+                                                                                    ? "bg-[var(--store-text-main)] text-[var(--store-surface)] font-bold"
+                                                                                    : "text-[var(--store-text-main)] hover:bg-[var(--store-text-main)]/5 font-medium"
                                                                                     }`}
                                                                             >
                                                                                 <div className="flex items-center gap-2.5">
@@ -3257,9 +3306,9 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                                                             <p className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-widest mb-1">
                                                                                 Total a cancelar
                                                                             </p>
-                                                                            <p className="font-black text-3xl md:text-4xl text-[var(--store-text-main)] leading-none tracking-tighter">
+                                                                          <p className="font-black text-3xl md:text-4xl text-[var(--store-text-main)] leading-none tracking-tighter">
                                                                                 {hardCurrencyMethods.includes(activePaymentInput)
-                                                                                    ? `$${targetCashAmount.toFixed(2)}`
+                                                                                    ? `$${targetCashWithIgtfAmount.toFixed(2)}`
                                                                                     : `Bs ${(targetListAmount * activeRate).toLocaleString("es-VE", { maximumFractionDigits: 2 })}`}
                                                                             </p>
                                                                         </div>
@@ -3476,12 +3525,12 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                                         <div className="bg-[var(--store-surface)] border-2 border-[var(--store-text-main)]/20 rounded-2xl p-3 sm:p-3.5 shadow-none mt-3 animate-in fade-in space-y-2">
                                                             {(() => {
                                                                 const isHardCurrency = hardCurrencyMethods.includes(activePaymentInput);
-                                                                const formattedTotal = isHardCurrency
-                                                                    ? `$ ${targetCashAmount.toFixed(2)}`
+                                                             const formattedTotal = isHardCurrency
+                                                                    ? `$ ${targetCashWithIgtfAmount.toFixed(2)}`
                                                                     : `Bs ${(targetListAmount * activeRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
                                                                 const rawNumericAmount = isHardCurrency
-                                                                    ? targetCashAmount.toFixed(2)
+                                                                    ? targetCashWithIgtfAmount.toFixed(2)
                                                                     : (targetListAmount * activeRate).toFixed(2);
 
                                                                 const rawText: string = payments[paymentKeysMap[activePaymentInput]]?.details || '';
@@ -3652,7 +3701,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                     )}
                 </div>
 
-{/* 🎟️ CUPÓN DE DESCUENTO (USO ÚNICO / RECOMPENSA DE RESEÑA) */}
+                {/* 🎟️ CUPÓN DE DESCUENTO (USO ÚNICO / RECOMPENSA DE RESEÑA) */}
                 {!isQuickLinkMode && (
                     <div className="space-y-2.5 pt-2">
                         {appliedCoupon ? (
@@ -3756,7 +3805,7 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                             </div>
                         )}
 
-                   
+
 
                         {/* 3B. Cupón de Incentivo Aplicado */}
                         {appliedCoupon && couponDiscountList > 0 && (
@@ -3773,11 +3822,19 @@ const [selectedDeliveryZone, setSelectedDeliveryZone] = useState<string>("");
                                 <span className="font-mono">{formatUSD(trueSubtotalNeto)}</span>
                             </div>
                         )}
-                        {/* 5. Impuestos de Ley (I.V.A.) */}
+                       {/* 5. Impuestos de Ley (I.V.A.) */}
                         {applyTax && taxAmountListUSD > 0 && (
                             <div className="flex justify-between items-center text-sm font-black text-[var(--store-text-main)] pt-1">
                                 <span>I.V.A ({taxPercentage}%)</span>
                                 <span className="font-mono">+{formatUSD(taxAmountListUSD)}</span>
+                            </div>
+                        )}
+
+                        {/* 5B. IGTF 3% por Pago en Divisas (Contribuyente Especial) */}
+                        {igtfAmountUSD > 0 && (
+                            <div className="flex justify-between items-center text-sm font-black text-amber-700 animate-in fade-in pt-1">
+                                <span>IGTF (3% Pago en Divisas)</span>
+                                <span className="font-mono">+{formatUSD(igtfAmountUSD)}</span>
                             </div>
                         )}
 

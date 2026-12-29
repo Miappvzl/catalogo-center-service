@@ -22,6 +22,7 @@ import {
     PenSquare,
     FileText,
     ChevronDown,
+    Mail,
 } from 'lucide-react'
 import Swal from 'sweetalert2'
 import { getOptimizedUrl } from '@/utils/cdn'
@@ -78,7 +79,7 @@ export default function QuotePublicPage() {
     const isQuoteActive = order?.status === 'quote'
     const isPaymentVerified = ['paid', 'shipped', 'completed'].includes(order?.status)
 
-  const [selectedMethod, setSelectedMethod] = useState<string>('')
+    const [selectedMethod, setSelectedMethod] = useState<string>('')
     const [reference, setReference] = useState('')
     const [receiptFile, setReceiptFile] = useState<File | null>(null)
 
@@ -87,8 +88,9 @@ export default function QuotePublicPage() {
     const [fiscalName, setFiscalName] = useState('')
     const [dniPrefix, setDniPrefix] = useState('V')
     const [fiscalDniNumber, setFiscalDniNumber] = useState('')
-  const [fiscalPhone, setFiscalPhone] = useState('')
+    const [fiscalPhone, setFiscalPhone] = useState('')
     const [fiscalAddress, setFiscalAddress] = useState('')
+    const [fiscalEmail, setFiscalEmail] = useState('')
     const [isEditingFiscal, setIsEditingFiscal] = useState(false)
     const [isDniPrefixOpen, setIsDniPrefixOpen] = useState(false)
 
@@ -148,7 +150,7 @@ export default function QuotePublicPage() {
                 // Hidratar campos fiscales con lo que ya exista en la orden
                 const initialName =
                     orderData.customer_name &&
-                    orderData.customer_name !== 'Cliente Mostrador'
+                        orderData.customer_name !== 'Cliente Mostrador'
                         ? String(orderData.customer_name).trim()
                         : ''
                 setFiscalName(initialName)
@@ -176,6 +178,11 @@ export default function QuotePublicPage() {
                     ? String(orderData.customer_address).trim()
                     : ''
                 setFiscalAddress(initialAddress)
+
+                const initialEmail = orderData.customer_email
+                    ? String(orderData.customer_email).trim()
+                    : ''
+                setFiscalEmail(initialEmail)
 
                 const hasMissingFiscalField =
                     !initialName ||
@@ -313,7 +320,7 @@ export default function QuotePublicPage() {
     // =========================================================================
     // MOTOR DE PRECISIÓN FINANCIERA Y DESCUENTO EN DIVISAS PARA PROFORMAS
     // =========================================================================
-  // Detecta exactamente qué métodos en divisas están habilitados en esta proforma específica
+    // Detecta exactamente qué métodos en divisas están habilitados en esta proforma específica
     const availableHardCurrencyMethods = useMemo(
         () => activePaymentMethods.filter((m) => HARD_CURRENCY_METHODS.includes(m)),
         [activePaymentMethods]
@@ -336,18 +343,25 @@ export default function QuotePublicPage() {
     const isSelectingHardCurrency =
         isQuoteActive && Boolean(selectedMethod) && HARD_CURRENCY_METHODS.includes(selectedMethod)
 
-    // Calcula el ahorro potencial en divisas de una Proforma activa analizando cada ítem
+   const isQuoteIgtfApplicable =
+        store?.fiscal_profile === 'special' && Boolean(store?.igtf_active)
+
+    // Calcula con precisión por ítem (Exento vs Gravado) + IGTF 3% para Contribuyente Especial
     const quoteFinancials = useMemo(() => {
         if (!order) {
             return {
                 potentialFxSavingsUSD: 0,
+                netBenefitAfterIgtfUSD: 0,
                 cashSubtotalUSD: 0,
                 cashTaxUSD: 0,
+                cashBeforeIgtfUSD: 0,
+                cashIgtfUSD: 0,
                 cashTotalUSD: 0,
                 grossNominalSubtotalUSD: 0,
                 effectiveSubtotalUSD: 0,
                 effectiveTaxUSD: 0,
                 effectiveFxSavingsUSD: 0,
+                effectiveIgtfUSD: 0,
                 effectiveTotalUSD: 0,
             }
         }
@@ -358,6 +372,7 @@ export default function QuotePublicPage() {
         const savedWholesale = Number(order.wholesale_discount_usd || 0)
         const savedAffiliate = Number(order.affiliate_discount_usd || 0)
         const savedFxSavings = Number(order.fx_savings_usd || 0)
+        const savedIgtf = Number(order.igtf_amount_usd || 0)
         const shippingCost = Number(order.shipping_cost || order.delivery_cost || 0)
         const tipAmount = Number(order.tip_amount_usd || 0)
 
@@ -367,30 +382,43 @@ export default function QuotePublicPage() {
                 savedSubtotal + savedPromo + savedWholesale + savedAffiliate + savedFxSavings
             return {
                 potentialFxSavingsUSD: savedFxSavings,
+                netBenefitAfterIgtfUSD: savedFxSavings,
                 cashSubtotalUSD: savedSubtotal,
                 cashTaxUSD: savedTax,
+                cashBeforeIgtfUSD: Number(order.total_usd || 0) - savedIgtf,
+                cashIgtfUSD: savedIgtf,
                 cashTotalUSD: Number(order.total_usd || 0),
                 grossNominalSubtotalUSD: grossNominal,
                 effectiveSubtotalUSD: savedSubtotal,
                 effectiveTaxUSD: savedTax,
                 effectiveFxSavingsUSD: savedFxSavings,
+                effectiveIgtfUSD: savedIgtf,
                 effectiveTotalUSD: Number(order.total_usd || 0),
             }
         }
 
-        // Si es una Proforma activa ('quote'), calculamos cuánto ahorraría el cliente pagando en divisas
+        // Proforma activa: separamos ítems gravados vs exentos para IVA exacto en divisas
         let rawListSum = 0
         let rawCashSum = 0
+        let rawTaxableCashSum = 0
 
         items.forEach((item: any) => {
             const qty = Number(item.quantity) || 0
             const lineListUnit = Number(item.price_at_purchase) || 0
+            const itemIsExempt =
+                item.is_tax_exempt !== null && item.is_tax_exempt !== undefined
+                    ? Boolean(item.is_tax_exempt)
+                    : Boolean(item.product?.is_tax_exempt)
+
             rawListSum += lineListUnit * qty
 
+            let lineCashUnit = lineListUnit
             if (item.product) {
                 const baseCash = item.variant_id
                     ? Number(
-                          item.variant?.override_usd_price ?? item.product?.usd_cash_price ?? lineListUnit
+                          item.variant?.override_usd_price ??
+                              item.product?.usd_cash_price ??
+                              lineListUnit
                       )
                     : Number(item.product?.usd_cash_price ?? lineListUnit)
                 const penalty = item.variant_id
@@ -401,17 +429,17 @@ export default function QuotePublicPage() {
                 const catalogList = baseCash + penalty
 
                 if (catalogList > 0 && penalty > 0) {
-                    const ratio = baseCash / catalogList
-                    rawCashSum += lineListUnit * ratio * qty
-                } else {
-                    rawCashSum += lineListUnit * qty
+                    lineCashUnit = lineListUnit * (baseCash / catalogList)
                 }
-            } else {
-                rawCashSum += lineListUnit * qty
+            }
+
+            rawCashSum += lineCashUnit * qty
+            if (!itemIsExempt) {
+                rawTaxableCashSum += lineCashUnit * qty
             }
         })
 
-        // Si la proforma ya tenía descuento mayorista aplicado sobre la lista, conservamos la proporción
+        // Conservamos la proporción si hubo descuento global/mayorista en la proforma
         const listToSubtotalFactor = rawListSum > 0 ? savedSubtotal / rawListSum : 1
         const computedCashSubtotal = Number((rawCashSum * listToSubtotalFactor).toFixed(2))
         const potentialFxSavings = Math.max(
@@ -419,30 +447,43 @@ export default function QuotePublicPage() {
             Number((savedSubtotal - computedCashSubtotal).toFixed(2))
         )
 
-        const taxRatio = savedSubtotal > 0 ? computedCashSubtotal / savedSubtotal : 1
+        const taxPct = Number(order.tax_percentage ?? store?.default_tax_percentage ?? 16)
         const computedCashTax = order.is_tax_applied
-            ? Number((savedTax * taxRatio).toFixed(2))
+            ? Number((rawTaxableCashSum * listToSubtotalFactor * (taxPct / 100)).toFixed(2))
             : 0
-        const computedCashTotal = Number(
+
+        const computedCashBeforeIgtf = Number(
             (computedCashSubtotal + computedCashTax + shippingCost + tipAmount).toFixed(2)
+        )
+        const computedCashIgtf = isQuoteIgtfApplicable
+            ? Number((computedCashBeforeIgtf * 0.03).toFixed(2))
+            : 0
+        const computedCashTotal = Number((computedCashBeforeIgtf + computedCashIgtf).toFixed(2))
+        const netBenefitAfterIgtf = Math.max(
+            0,
+            Number((Number(order.total_usd || 0) - computedCashTotal).toFixed(2))
         )
 
         const grossNominal = savedSubtotal + savedPromo + savedWholesale + savedAffiliate
 
         return {
             potentialFxSavingsUSD: potentialFxSavings,
+            netBenefitAfterIgtfUSD: netBenefitAfterIgtf,
             cashSubtotalUSD: computedCashSubtotal,
             cashTaxUSD: computedCashTax,
+            cashBeforeIgtfUSD: computedCashBeforeIgtf,
+            cashIgtfUSD: computedCashIgtf,
             cashTotalUSD: computedCashTotal,
             grossNominalSubtotalUSD: grossNominal,
             effectiveSubtotalUSD: isSelectingHardCurrency ? computedCashSubtotal : savedSubtotal,
             effectiveTaxUSD: isSelectingHardCurrency ? computedCashTax : savedTax,
             effectiveFxSavingsUSD: isSelectingHardCurrency ? potentialFxSavings : 0,
+            effectiveIgtfUSD: isSelectingHardCurrency ? computedCashIgtf : 0,
             effectiveTotalUSD: isSelectingHardCurrency
                 ? computedCashTotal
                 : Number(order.total_usd || 0),
         }
-    }, [order, items, isQuoteActive, isSelectingHardCurrency])
+    }, [order, items, store, isQuoteActive, isSelectingHardCurrency, isQuoteIgtfApplicable])
 
     // El equivalente oficial en Bolívares siempre se calcula sobre el monto base BCV (sin descuento de divisas)
     const totalBs = useMemo(() => {
@@ -452,7 +493,7 @@ export default function QuotePublicPage() {
         return Number(order?.total_usd || 0) * activeRate
     }, [order, activeRate])
 
-   const handleProcessPayment = async () => {
+    const handleProcessPayment = async () => {
         if (!isFiscalDataComplete) {
             setIsEditingFiscal(true)
             const missingList: string[] = []
@@ -508,22 +549,43 @@ export default function QuotePublicPage() {
                 receiptPublicUrl = publicUrl
             }
 
-            const paidInHardCurrency = HARD_CURRENCY_METHODS.includes(selectedMethod)
+          const paidInHardCurrency = HARD_CURRENCY_METHODS.includes(selectedMethod)
             const finalSubtotalUSD = paidInHardCurrency
                 ? quoteFinancials.cashSubtotalUSD
                 : Number(order.subtotal_usd || order.total_usd)
             const finalTaxUSD = paidInHardCurrency
                 ? quoteFinancials.cashTaxUSD
                 : Number(order.tax_amount_usd || 0)
+            const finalIgtfBaseUSD =
+                paidInHardCurrency && quoteFinancials.cashIgtfUSD > 0
+                    ? quoteFinancials.cashBeforeIgtfUSD
+                    : 0
+            const finalIgtfAmountUSD = paidInHardCurrency ? quoteFinancials.cashIgtfUSD : 0
             const finalTotalUSD = paidInHardCurrency
                 ? quoteFinancials.cashTotalUSD
                 : Number(order.total_usd)
             const finalFxSavingsUSD = paidInHardCurrency
                 ? quoteFinancials.potentialFxSavingsUSD
                 : 0
+            const finalTotalBs = Number((finalTotalUSD * activeRate).toFixed(2))
+            const basePaymentAmountUsd = paidInHardCurrency
+                ? quoteFinancials.cashBeforeIgtfUSD
+                : finalTotalUSD
 
             const formattedFullDni = `${dniPrefix}-${fiscalDniNumber.trim()}`
+            const normalizedEmail = fiscalEmail.trim().toLowerCase() || null
             const convertedTimestamp = new Date().toISOString()
+
+            const structuredSplitPayments = [
+                {
+                    method: selectedMethod,
+                    amount_usd: Number(basePaymentAmountUsd.toFixed(2)),
+                    amount_bs: Number((basePaymentAmountUsd * activeRate).toFixed(2)),
+                    currency: paidInHardCurrency ? 'usd' : 'ves',
+                    receipt_url: receiptPublicUrl,
+                    reference: reference.trim() || null,
+                },
+            ]
 
             const { error: updateError } = await supabase
                 .from('orders')
@@ -533,14 +595,18 @@ export default function QuotePublicPage() {
                     customer_dni: formattedFullDni,
                     customer_phone: fiscalPhone.trim(),
                     customer_address: fiscalAddress.trim(),
+                    customer_email: normalizedEmail,
                     converted_at: convertedTimestamp,
                     payment_method: selectedMethod,
+                    split_payments: structuredSplitPayments,
                     subtotal_usd: finalSubtotalUSD,
                     tax_amount_usd: finalTaxUSD,
+                    igtf_base_usd: finalIgtfBaseUSD,
+                    igtf_amount_usd: finalIgtfAmountUSD,
                     total_usd: finalTotalUSD,
                     liquid_amount_usd: finalTotalUSD,
                     fx_savings_usd: finalFxSavingsUSD,
-                    total_bs: totalBs,
+                    total_bs: finalTotalBs,
                     exchange_rate: activeRate,
                     receipt_url: receiptPublicUrl,
                     delivery_info:
@@ -568,13 +634,17 @@ export default function QuotePublicPage() {
                 customer_dni: formattedFullDni,
                 customer_phone: fiscalPhone.trim(),
                 customer_address: fiscalAddress.trim(),
+                customer_email: normalizedEmail,
                 converted_at: convertedTimestamp,
                 payment_method: selectedMethod,
+                split_payments: structuredSplitPayments,
                 subtotal_usd: finalSubtotalUSD,
                 tax_amount_usd: finalTaxUSD,
+                igtf_base_usd: finalIgtfBaseUSD,
+                igtf_amount_usd: finalIgtfAmountUSD,
                 total_usd: finalTotalUSD,
                 fx_savings_usd: finalFxSavingsUSD,
-                total_bs: totalBs,
+                total_bs: finalTotalBs,
                 exchange_rate: activeRate,
             })
 
@@ -666,33 +736,31 @@ export default function QuotePublicPage() {
 
             <div className="min-h-screen bg-[#FAFAFC] font-sans text-neutral-900 py-6 md:py-12 px-3 flex justify-center selection:bg-neutral-950 selection:text-white antialiased">
                 <div className="w-full max-w-[840px] flex flex-col gap-5">
-               {/* ACTION BAR MINIMALISTA EDITORIAL (Solo en pantalla) */}
+                    {/* ACTION BAR MINIMALISTA EDITORIAL (Solo en pantalla) */}
                     <div className="flex items-center justify-between gap-3 print-hidden px-0.5">
                         {/* 💎 ETIQUETA CON DESVANECIDO DE IZQUIERDA A DERECHA (Sin bordes, sin sombras, sin rounded-full) */}
                         <div
-                            className={`inline-flex items-center gap-2 pl-2.5 pr-8 py-1.5 rounded-[.4rem] text-[10px] font-mono font-bold uppercase tracking-widest border-0 shadow-none select-none ${
-                                order.status === 'quote'
+                            className={`inline-flex items-center gap-2 pl-2.5 pr-8 py-1.5 rounded-[.4rem] text-[10px] font-mono font-bold uppercase tracking-widest border-0 shadow-none select-none ${order.status === 'quote'
                                     ? 'bg-gradient-to-r from-neutral-200/80 via-neutral-100/40 to-transparent text-neutral-800'
                                     : !isPaymentVerified
-                                      ? 'bg-gradient-to-r from-amber-200/80 via-amber-100/40 to-transparent text-amber-900'
-                                      : 'bg-gradient-to-r from-emerald-200/80 via-emerald-100/40 to-transparent text-emerald-900'
-                            }`}
+                                        ? 'bg-gradient-to-r from-amber-200/80 via-amber-100/40 to-transparent text-amber-900'
+                                        : 'bg-gradient-to-r from-emerald-200/80 via-emerald-100/40 to-transparent text-emerald-900'
+                                }`}
                         >
                             <span
-                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                    order.status === 'quote'
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${order.status === 'quote'
                                         ? 'bg-neutral-500'
                                         : !isPaymentVerified
-                                          ? 'bg-amber-600 animate-pulse'
-                                          : 'bg-emerald-600'
-                                }`}
+                                            ? 'bg-amber-600 animate-pulse'
+                                            : 'bg-emerald-600'
+                                    }`}
                             />
                             <span>
                                 {order.status === 'quote'
                                     ? 'Proforma Activa'
                                     : !isPaymentVerified
-                                      ? 'Pago en Verificación'
-                                      : 'Pedido Procesado'}
+                                        ? 'Pago en Verificación'
+                                        : 'Pedido Procesado'}
                             </span>
                         </div>
 
@@ -777,7 +845,7 @@ export default function QuotePublicPage() {
 
                         {/* SECCIÓN CLIENTE Y ENVÍO */}
                         <div className="flex flex-col md:flex-row print:flex-row justify-between gap-6 mb-8 text-xs">
-                         <div className="flex-1 print:w-1/2 space-y-1">
+                            <div className="flex-1 print:w-1/2 space-y-1">
                                 <p className="text-[10px] font-mono font-bold uppercase tracking-[0.12em] text-neutral-400 mb-1.5">
                                     Cliente:
                                 </p>
@@ -806,49 +874,49 @@ export default function QuotePublicPage() {
 
                             {(store.store_type === 'restaurant' ||
                                 order.shipping_method !== 'pickup') && (
-                                <div className="flex-1 md:text-right print:text-right print:w-1/2 space-y-1">
-                                    <p className="text-[10px] font-mono font-bold uppercase tracking-[0.12em] text-neutral-400 mb-1.5">
-                                        {store.store_type === 'restaurant'
-                                            ? 'Modalidad de Servicio:'
-                                            : 'Dirección de Despacho:'}
-                                    </p>
-                                    <div className="text-neutral-600 font-medium leading-relaxed md:ml-auto max-w-[280px] text-[11px] bg-neutral-50/70 p-2.5 rounded-lg border border-neutral-200/50 text-left md:text-right">
-                                        {store.store_type === 'restaurant' ? (
-                                            <>
-                                                {order.fulfillment_type === 'dine_in' && (
-                                                    <p>
-                                                        <span className="font-bold text-neutral-900">
-                                                            Comer en el Local
-                                                        </span>
-                                                        <br />
-                                                        Mesa:{' '}
-                                                        <strong className="font-mono">
-                                                            {order.table_number || 'N/A'}
-                                                        </strong>
-                                                    </p>
-                                                )}
-                                                {order.fulfillment_type === 'pickup' && (
-                                                    <p className="font-bold text-neutral-900">
-                                                        Para Llevar (Retiro en Barra)
-                                                    </p>
-                                                )}
-                                                {(order.fulfillment_type === 'local_delivery' ||
-                                                    order.fulfillment_type === 'delivery') && (
-                                                    <p>
-                                                        {order.delivery_info?.split(' | ⚠️ ')[0] ||
-                                                            'Delivery Local'}
-                                                    </p>
-                                                )}
-                                            </>
-                                        ) : (
-                                            <p>
-                                                {order.delivery_info?.split(' | ⚠️ ')[0] ||
-                                                    order.delivery_info}
-                                            </p>
-                                        )}
+                                    <div className="flex-1 md:text-right print:text-right print:w-1/2 space-y-1">
+                                        <p className="text-[10px] font-mono font-bold uppercase tracking-[0.12em] text-neutral-400 mb-1.5">
+                                            {store.store_type === 'restaurant'
+                                                ? 'Modalidad de Servicio:'
+                                                : 'Dirección de Despacho:'}
+                                        </p>
+                                        <div className="text-neutral-600 font-medium leading-relaxed md:ml-auto max-w-[280px] text-[11px] bg-neutral-50/70 p-2.5 rounded-lg border border-neutral-200/50 text-left md:text-right">
+                                            {store.store_type === 'restaurant' ? (
+                                                <>
+                                                    {order.fulfillment_type === 'dine_in' && (
+                                                        <p>
+                                                            <span className="font-bold text-neutral-900">
+                                                                Comer en el Local
+                                                            </span>
+                                                            <br />
+                                                            Mesa:{' '}
+                                                            <strong className="font-mono">
+                                                                {order.table_number || 'N/A'}
+                                                            </strong>
+                                                        </p>
+                                                    )}
+                                                    {order.fulfillment_type === 'pickup' && (
+                                                        <p className="font-bold text-neutral-900">
+                                                            Para Llevar (Retiro en Barra)
+                                                        </p>
+                                                    )}
+                                                    {(order.fulfillment_type === 'local_delivery' ||
+                                                        order.fulfillment_type === 'delivery') && (
+                                                            <p>
+                                                                {order.delivery_info?.split(' | ⚠️ ')[0] ||
+                                                                    'Delivery Local'}
+                                                            </p>
+                                                        )}
+                                                </>
+                                            ) : (
+                                                <p>
+                                                    {order.delivery_info?.split(' | ⚠️ ')[0] ||
+                                                        order.delivery_info}
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                            )}
+                                )}
                         </div>
 
                         {/* ALERTA DE STOCK (Solo pantalla) */}
@@ -893,8 +961,8 @@ export default function QuotePublicPage() {
                                                 </p>
 
                                                 {item.modifiers_selected &&
-                                                Array.isArray(item.modifiers_selected) &&
-                                                item.modifiers_selected.length > 0 ? (
+                                                    Array.isArray(item.modifiers_selected) &&
+                                                    item.modifiers_selected.length > 0 ? (
                                                     <div className="mt-1 pl-1.5 border-l border-neutral-200 space-y-0.5">
                                                         {item.modifiers_selected.map(
                                                             (mod: any, mIdx: number) => (
@@ -905,13 +973,13 @@ export default function QuotePublicPage() {
                                                                     <span>+ {mod.name}</span>
                                                                     {Number(mod.priceAdjustment) >
                                                                         0 && (
-                                                                        <span className="font-mono tabular-nums text-neutral-400">
-                                                                            +
-                                                                            {Number(
-                                                                                mod.priceAdjustment
-                                                                            ).toFixed(2)}
-                                                                        </span>
-                                                                    )}
+                                                                            <span className="font-mono tabular-nums text-neutral-400">
+                                                                                +
+                                                                                {Number(
+                                                                                    mod.priceAdjustment
+                                                                                ).toFixed(2)}
+                                                                            </span>
+                                                                        )}
                                                                 </p>
                                                             )
                                                         )}
@@ -953,8 +1021,8 @@ export default function QuotePublicPage() {
                                                 <p className="text-[10px] font-mono tabular-nums text-neutral-400 mt-0.5">
                                                     {formatVES(
                                                         item.price_at_purchase *
-                                                            item.quantity *
-                                                            activeRate
+                                                        item.quantity *
+                                                        activeRate
                                                     )}
                                                 </p>
                                             </div>
@@ -968,9 +1036,9 @@ export default function QuotePublicPage() {
                         <div className="avoid-break flex flex-col md:flex-row print:flex-row justify-between items-stretch md:items-start print:items-start pt-4 border-t border-neutral-200/60 gap-6">
                             {/* Columna Izquierda: Nota Legal + Aviso Estético Discreto de Incentivo en Divisas */}
                             <div className="w-full md:w-[48%] print:w-[48%] space-y-3">
-                              {isQuoteActive &&
+                               {isQuoteActive &&
                                     hasHardCurrencyAvailableInQuote &&
-                                    quoteFinancials.potentialFxSavingsUSD > 0 && (
+                                    (quoteFinancials.netBenefitAfterIgtfUSD > 0 ? (
                                         <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70 print-hidden">
                                             <div className="flex items-center justify-between gap-2 mb-1">
                                                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-950">
@@ -983,12 +1051,11 @@ export default function QuotePublicPage() {
                                                 </span>
                                                 <span className="text-[11px] font-mono font-bold tabular-nums text-emerald-800 bg-white/90 px-2 py-0.5 rounded border border-emerald-200/60">
                                                     Ahorras{' '}
-                                                    {formatUSD(quoteFinancials.potentialFxSavingsUSD)}
+                                                    {formatUSD(quoteFinancials.netBenefitAfterIgtfUSD)}
                                                 </span>
                                             </div>
                                             <p className="text-[11px] text-emerald-900/80 leading-relaxed">
-                                                Esta proforma incluye artículos con descuento en
-                                                divisas. Si seleccionas{' '}
+                                                Si seleccionas{' '}
                                                 <strong className="font-semibold text-emerald-950">
                                                     {formattedHardCurrencyList}
                                                 </strong>{' '}
@@ -997,10 +1064,28 @@ export default function QuotePublicPage() {
                                                 <strong className="font-mono font-semibold text-emerald-950 tabular-nums">
                                                     {formatUSD(quoteFinancials.cashTotalUSD)}
                                                 </strong>
-                                                .
+                                                {isQuoteIgtfApplicable ? ' (incluye 3% IGTF).' : '.'}
                                             </p>
                                         </div>
-                                    )}
+                                    ) : isQuoteIgtfApplicable && quoteFinancials.cashIgtfUSD > 0 ? (
+                                        <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/70 print-hidden">
+                                            <p className="text-[11px] font-semibold text-amber-950 mb-0.5">
+                                                Información IGTF (3% en Divisas)
+                                            </p>
+                                            <p className="text-[11px] text-amber-900/85 leading-relaxed">
+                                                Si cancelas con{' '}
+                                                <strong className="font-semibold">
+                                                    {formattedHardCurrencyList}
+                                                </strong>
+                                                , se aplicará el 3% de IGTF (+
+                                                {formatUSD(quoteFinancials.cashIgtfUSD)} → total{' '}
+                                                <strong className="font-mono">
+                                                    {formatUSD(quoteFinancials.cashTotalUSD)}
+                                                </strong>
+                                                ). En Bolívares no aplica IGTF.
+                                            </p>
+                                        </div>
+                                    ) : null)}
 
                                 {!isPaymentVerified && (
                                     <div className="p-3.5 rounded-xl bg-neutral-50/80 border border-neutral-200/50">
@@ -1038,50 +1123,59 @@ export default function QuotePublicPage() {
                                         Number(order.wholesale_discount_usd) > 0 ||
                                         Number(order.affiliate_discount_usd) > 0 ||
                                         quoteFinancials.effectiveFxSavingsUSD > 0) && (
-                                        <div className="py-1.5 my-1 border-y border-neutral-100 space-y-1 text-[11px]">
-                                            {Number(order.promo_discount_usd) > 0 && (
-                                                <div className="flex justify-between items-center text-emerald-700 font-medium">
-                                                    <span>Descuento promocional</span>
-                                                    <span className="font-mono tabular-nums">
-                                                        -{formatUSD(order.promo_discount_usd)}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {Number(order.wholesale_discount_usd) > 0 && (
-                                                <div className="flex justify-between items-center text-emerald-700 font-medium">
-                                                    <span>Descuento mayorista</span>
-                                                    <span className="font-mono tabular-nums">
-                                                        -{formatUSD(order.wholesale_discount_usd)}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {Number(order.affiliate_discount_usd) > 0 && (
-                                                <div className="flex justify-between items-center text-emerald-700 font-medium">
-                                                    <span>Código promocional</span>
-                                                    <span className="font-mono tabular-nums">
-                                                        -{formatUSD(order.affiliate_discount_usd)}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {quoteFinancials.effectiveFxSavingsUSD > 0 && (
-                                                <div className="flex justify-between items-center text-emerald-700 font-semibold">
-                                                    <span>Ahorro pago en divisas</span>
-                                                    <span className="font-mono tabular-nums">
-                                                        -
-                                                        {formatUSD(
-                                                            quoteFinancials.effectiveFxSavingsUSD
-                                                        )}
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
+                                            <div className="py-1.5 my-1 border-y border-neutral-100 space-y-1 text-[11px]">
+                                                {Number(order.promo_discount_usd) > 0 && (
+                                                    <div className="flex justify-between items-center text-emerald-700 font-medium">
+                                                        <span>Descuento promocional</span>
+                                                        <span className="font-mono tabular-nums">
+                                                            -{formatUSD(order.promo_discount_usd)}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                {Number(order.wholesale_discount_usd) > 0 && (
+                                                    <div className="flex justify-between items-center text-emerald-700 font-medium">
+                                                        <span>Descuento mayorista</span>
+                                                        <span className="font-mono tabular-nums">
+                                                            -{formatUSD(order.wholesale_discount_usd)}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                {Number(order.affiliate_discount_usd) > 0 && (
+                                                    <div className="flex justify-between items-center text-emerald-700 font-medium">
+                                                        <span>Código promocional</span>
+                                                        <span className="font-mono tabular-nums">
+                                                            -{formatUSD(order.affiliate_discount_usd)}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                {quoteFinancials.effectiveFxSavingsUSD > 0 && (
+                                                    <div className="flex justify-between items-center text-emerald-700 font-semibold">
+                                                        <span>Ahorro pago en divisas</span>
+                                                        <span className="font-mono tabular-nums">
+                                                            -
+                                                            {formatUSD(
+                                                                quoteFinancials.effectiveFxSavingsUSD
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
 
                                     {order.is_tax_applied && (
                                         <div className="flex justify-between text-neutral-700 pt-1">
                                             <span>I.V.A. ({order.tax_percentage}%)</span>
                                             <span className="font-mono tabular-nums">
                                                 +{formatUSD(quoteFinancials.effectiveTaxUSD)}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {quoteFinancials.effectiveIgtfUSD > 0 && (
+                                        <div className="flex justify-between text-amber-700 font-semibold pt-0.5">
+                                            <span>IGTF (3% Pago en Divisas)</span>
+                                            <span className="font-mono tabular-nums">
+                                                +{formatUSD(quoteFinancials.effectiveIgtfUSD)}
                                             </span>
                                         </div>
                                     )}
@@ -1125,7 +1219,7 @@ export default function QuotePublicPage() {
                         </div>
                     </div>
 
-                  {/* MÓDULO DE REPORTE DE PAGO (Solo visible en proformas activas) */}
+                    {/* MÓDULO DE REPORTE DE PAGO (Solo visible en proformas activas) */}
                     {isQuoteActive && stockIssues.length === 0 && (
                         <div className="bg-white rounded-xl p-5 md:p-8 border border-neutral-200/70 print-hidden space-y-6">
                             {/* PASO 1: COMPUERTA DE DATOS FISCALES DE FACTURACIÓN */}
@@ -1218,27 +1312,25 @@ export default function QuotePublicPage() {
                                                     value={fiscalName}
                                                     onChange={(e) => setFiscalName(e.target.value)}
                                                     placeholder="Ej. Inversiones Preziso C.A."
-                                                    className={`w-full h-10 pl-8 pr-3 bg-white rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none transition-colors border ${
-                                                        fiscalName.trim().length < 2
+                                                    className={`w-full h-10 pl-8 pr-3 bg-white rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none transition-colors border ${fiscalName.trim().length < 2
                                                             ? 'border-amber-300 focus:border-neutral-900'
                                                             : 'border-neutral-200 focus:border-neutral-900'
-                                                    }`}
+                                                        }`}
                                                 />
                                             </div>
                                         </div>
 
-                                       {/* Cédula o RIF con Desplegable Integrado */}
+                                        {/* Cédula o RIF con Desplegable Integrado */}
                                         <div className="relative">
                                             <label className="text-[11px] font-medium text-neutral-700 mb-1 block">
                                                 Cédula de Identidad o RIF{' '}
                                                 <span className="text-amber-600">*</span>
                                             </label>
                                             <div
-                                                className={`flex items-center h-10 px-3 bg-white rounded-lg transition-colors border ${
-                                                    !/^\d{5,10}$/.test(fiscalDniNumber.trim())
+                                                className={`flex items-center h-10 px-3 bg-white rounded-lg transition-colors border ${!/^\d{5,10}$/.test(fiscalDniNumber.trim())
                                                         ? 'border-amber-300 focus-within:border-neutral-900'
                                                         : 'border-neutral-200 focus-within:border-neutral-900'
-                                                }`}
+                                                    }`}
                                             >
                                                 <button
                                                     type="button"
@@ -1250,9 +1342,8 @@ export default function QuotePublicPage() {
                                                     <span>{dniPrefix}</span>
                                                     <ChevronDown
                                                         size={13}
-                                                        className={`text-neutral-400 transition-transform ${
-                                                            isDniPrefixOpen ? 'rotate-180' : ''
-                                                        }`}
+                                                        className={`text-neutral-400 transition-transform ${isDniPrefixOpen ? 'rotate-180' : ''
+                                                            }`}
                                                     />
                                                 </button>
                                                 <div className="h-4 w-[1px] bg-neutral-200 mr-2.5 shrink-0" />
@@ -1282,11 +1373,10 @@ export default function QuotePublicPage() {
                                                                 setDniPrefix(pref)
                                                                 setIsDniPrefixOpen(false)
                                                             }}
-                                                            className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
-                                                                dniPrefix === pref
+                                                            className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${dniPrefix === pref
                                                                     ? 'bg-neutral-950 text-white font-semibold'
                                                                     : 'text-neutral-800 hover:bg-neutral-100'
-                                                            }`}
+                                                                }`}
                                                         >
                                                             <span>{pref}-</span>
                                                             {dniPrefix === pref && (
@@ -1297,6 +1387,78 @@ export default function QuotePublicPage() {
                                                 </div>
                                             )}
                                         </div>
+
+                                       {/* Teléfono / WhatsApp Obligatorio */}
+                                        <div>
+                                            <label className="text-[11px] font-medium text-neutral-700 mb-1 block">
+                                                Teléfono / WhatsApp{' '}
+                                                <span className="text-amber-600">*</span>
+                                            </label>
+                                            <PhoneInput
+                                                variant="boxed"
+                                                required={false}
+                                                value={fiscalPhone}
+                                                onChange={(fullPhone) => setFiscalPhone(fullPhone)}
+                                            />
+                                        </div>
+
+                                        {/* Dirección Fiscal Obligatoria */}
+                                        <div>
+                                            <label className="text-[11px] font-medium text-neutral-700 mb-1 block">
+                                                Dirección Fiscal{' '}
+                                                <span className="text-amber-600">*</span>
+                                            </label>
+                                            <div className="relative">
+                                                <MapPin
+                                                    size={13}
+                                                    className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    value={fiscalAddress}
+                                                    onChange={(e) =>
+                                                        setFiscalAddress(e.target.value)
+                                                    }
+                                                    placeholder="Av. / Calle, Ciudad, Estado"
+                                                    className={`w-full h-10 pl-8 pr-3 bg-white rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none transition-colors border ${
+                                                        fiscalAddress.trim().length < 5
+                                                            ? 'border-amber-300 focus:border-neutral-900'
+                                                            : 'border-neutral-200 focus:border-neutral-900'
+                                                    }`}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Correo Electrónico para Factura Digital (cuando la tienda tiene Facturación Digital activa) */}
+                                        {store?.digital_invoicing_active && (
+                                            <div className="sm:col-span-2">
+                                                <label className="text-[11px] font-medium text-neutral-700 mb-1 block">
+                                                    Correo Electrónico{' '}
+                                                    <span className="text-[10px] font-normal text-neutral-400">
+                                                        (Para recibir tu Factura Digital SENIAT)
+                                                    </span>
+                                                </label>
+                                                <div className="relative">
+                                                    <Mail
+                                                        size={13}
+                                                        className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+                                                    />
+                                                    <input
+                                                        type="email"
+                                                        value={fiscalEmail}
+                                                        onChange={(e) =>
+                                                            setFiscalEmail(
+                                                                e.target.value
+                                                                    .replace(/\s+/g, '')
+                                                                    .toLowerCase()
+                                                            )
+                                                        }
+                                                        placeholder="tu-correo@ejemplo.com (Opcional)"
+                                                        className="w-full h-10 pl-8 pr-3 bg-white border border-neutral-200 focus:border-neutral-900 rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none transition-colors"
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
 
                                         {isFiscalDataComplete && (
                                             <div className="sm:col-span-2 flex justify-end pt-1">
@@ -1326,7 +1488,7 @@ export default function QuotePublicPage() {
                                     </p>
                                 </div>
 
-                                {quoteFinancials.potentialFxSavingsUSD > 0 &&
+                              {quoteFinancials.netBenefitAfterIgtfUSD > 0 &&
                                     hasHardCurrencyAvailableInQuote && (
                                         <span
                                             className={`self-start sm:self-auto text-[11px] font-mono tabular-nums px-2.5 py-1 rounded-lg border transition-colors ${
@@ -1336,8 +1498,8 @@ export default function QuotePublicPage() {
                                             }`}
                                         >
                                             {isSelectingHardCurrency
-                                                ? `Descuento en divisas activo (-${formatUSD(quoteFinancials.potentialFxSavingsUSD)})`
-                                                : `Ahorra ${formatUSD(quoteFinancials.potentialFxSavingsUSD)} pagando en divisas`}
+                                                ? `Tarifa divisas activa (-${formatUSD(quoteFinancials.netBenefitAfterIgtfUSD)})`
+                                                : `Ahorra ${formatUSD(quoteFinancials.netBenefitAfterIgtfUSD)} pagando en divisas`}
                                         </span>
                                     )}
                             </div>
@@ -1352,11 +1514,10 @@ export default function QuotePublicPage() {
                                             key={pm}
                                             type="button"
                                             onClick={() => setSelectedMethod(pm)}
-                                            className={`flex items-center justify-center gap-2 h-10 px-3.5 rounded-lg text-xs font-medium transition-all border cursor-pointer active:scale-[0.98] ${
-                                                selectedMethod === pm
+                                            className={`flex items-center justify-center gap-2 h-10 px-3.5 rounded-lg text-xs font-medium transition-all border cursor-pointer active:scale-[0.98] ${selectedMethod === pm
                                                     ? config.btnSelected
                                                     : config.btnIdle
-                                            }`}
+                                                }`}
                                         >
                                             <config.icon
                                                 size={14}
@@ -1370,11 +1531,10 @@ export default function QuotePublicPage() {
                                             {isHard &&
                                                 quoteFinancials.potentialFxSavingsUSD > 0 && (
                                                     <span
-                                                        className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded ${
-                                                            selectedMethod === pm
+                                                        className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded ${selectedMethod === pm
                                                                 ? 'bg-emerald-500/20 text-emerald-300'
                                                                 : 'bg-emerald-50 text-emerald-700'
-                                                        }`}
+                                                            }`}
                                                     >
                                                         {formatUSD(quoteFinancials.cashTotalUSD)}
                                                     </span>
@@ -1514,11 +1674,10 @@ export default function QuotePublicPage() {
                                                                         'all'
                                                                     )
                                                                 }
-                                                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-semibold transition-all active:scale-95 cursor-pointer ${
-                                                                    copiedKey === 'all'
+                                                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-semibold transition-all active:scale-95 cursor-pointer ${copiedKey === 'all'
                                                                         ? 'bg-neutral-950 text-white border-neutral-950'
                                                                         : 'bg-white text-neutral-700 border-neutral-200/80 hover:border-neutral-900'
-                                                                }`}
+                                                                    }`}
                                                             >
                                                                 {copiedKey === 'all' ? (
                                                                     <Check
@@ -1548,7 +1707,7 @@ export default function QuotePublicPage() {
                                                                 <span className="text-[10px] font-medium text-neutral-400 leading-none mb-1">
                                                                     Monto exacto a pagar
                                                                     {isHardCurrency &&
-                                                                    quoteFinancials.potentialFxSavingsUSD >
+                                                                        quoteFinancials.potentialFxSavingsUSD >
                                                                         0
                                                                         ? ' (Con descuento en divisas)'
                                                                         : ''}
@@ -1567,11 +1726,10 @@ export default function QuotePublicPage() {
                                                                             'amount'
                                                                         )
                                                                     }
-                                                                    className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold transition-all shrink-0 flex items-center gap-1.5 active:scale-95 cursor-pointer ${
-                                                                        copiedKey === 'amount'
+                                                                    className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold transition-all shrink-0 flex items-center gap-1.5 active:scale-95 cursor-pointer ${copiedKey === 'amount'
                                                                             ? 'bg-neutral-950 text-white border-neutral-950'
                                                                             : 'bg-[#FAFAFC] text-neutral-700 border-neutral-200 hover:border-neutral-900'
-                                                                    }`}
+                                                                        }`}
                                                                 >
                                                                     {copiedKey === 'amount' ? (
                                                                         <Check
@@ -1621,43 +1779,42 @@ export default function QuotePublicPage() {
 
                                                                         {selectedMethod !==
                                                                             'Efectivo' && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    handleCopyItem(
-                                                                                        item.textToCopy,
-                                                                                        `item-${idx}`
-                                                                                    )
-                                                                                }
-                                                                                className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold transition-all shrink-0 flex items-center gap-1.5 active:scale-95 cursor-pointer ${
-                                                                                    isItemCopied
-                                                                                        ? 'bg-neutral-950 text-white border-neutral-950'
-                                                                                        : 'bg-[#FAFAFC] text-neutral-700 border-neutral-200 hover:border-neutral-900'
-                                                                                }`}
-                                                                            >
-                                                                                {isItemCopied ? (
-                                                                                    <Check
-                                                                                        size={11}
-                                                                                        strokeWidth={
-                                                                                            2.5
-                                                                                        }
-                                                                                        className="text-emerald-400"
-                                                                                    />
-                                                                                ) : (
-                                                                                    <Copy
-                                                                                        size={11}
-                                                                                        strokeWidth={
-                                                                                            2
-                                                                                        }
-                                                                                    />
-                                                                                )}
-                                                                                <span>
-                                                                                    {isItemCopied
-                                                                                        ? 'Copiado'
-                                                                                        : 'Copiar'}
-                                                                                </span>
-                                                                            </button>
-                                                                        )}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        handleCopyItem(
+                                                                                            item.textToCopy,
+                                                                                            `item-${idx}`
+                                                                                        )
+                                                                                    }
+                                                                                    className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-semibold transition-all shrink-0 flex items-center gap-1.5 active:scale-95 cursor-pointer ${isItemCopied
+                                                                                            ? 'bg-neutral-950 text-white border-neutral-950'
+                                                                                            : 'bg-[#FAFAFC] text-neutral-700 border-neutral-200 hover:border-neutral-900'
+                                                                                        }`}
+                                                                                >
+                                                                                    {isItemCopied ? (
+                                                                                        <Check
+                                                                                            size={11}
+                                                                                            strokeWidth={
+                                                                                                2.5
+                                                                                            }
+                                                                                            className="text-emerald-400"
+                                                                                        />
+                                                                                    ) : (
+                                                                                        <Copy
+                                                                                            size={11}
+                                                                                            strokeWidth={
+                                                                                                2
+                                                                                            }
+                                                                                        />
+                                                                                    )}
+                                                                                    <span>
+                                                                                        {isItemCopied
+                                                                                            ? 'Copiado'
+                                                                                            : 'Copiar'}
+                                                                                    </span>
+                                                                                </button>
+                                                                            )}
                                                                     </div>
                                                                 )
                                                             }
@@ -1698,11 +1855,10 @@ export default function QuotePublicPage() {
                                                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                                                 />
                                                 <div
-                                                    className={`w-full h-10 flex items-center justify-center gap-2 px-3.5 rounded-lg border transition-colors text-xs font-medium ${
-                                                        receiptFile
+                                                    className={`w-full h-10 flex items-center justify-center gap-2 px-3.5 rounded-lg border transition-colors text-xs font-medium ${receiptFile
                                                             ? 'bg-neutral-950 text-white border-neutral-950'
                                                             : 'bg-[#FAFAFC] text-neutral-600 border-neutral-200 hover:border-neutral-400 hover:text-neutral-950'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {receiptFile ? (
                                                         <>
@@ -1725,7 +1881,7 @@ export default function QuotePublicPage() {
                                         </div>
                                     </div>
 
-                                 <button
+                                    <button
                                         type="button"
                                         onClick={handleProcessPayment}
                                         disabled={submitting || !isFiscalDataComplete}
@@ -1743,8 +1899,8 @@ export default function QuotePublicPage() {
                                                     Confirmar pago por{' '}
                                                     {isSelectingHardCurrency
                                                         ? formatUSD(
-                                                              quoteFinancials.effectiveTotalUSD
-                                                          )
+                                                            quoteFinancials.effectiveTotalUSD
+                                                        )
                                                         : formatVES(totalBs)}
                                                 </span>
                                                 <ArrowRight size={14} />

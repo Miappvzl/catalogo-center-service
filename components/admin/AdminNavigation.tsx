@@ -31,7 +31,8 @@ import {
   Layers,
   UtensilsCrossed,
   Download,
-  Star
+  Star,
+  FileCheck2
 } from 'lucide-react'
 import { getSupabase } from '@/lib/supabase-client'
 import { motion, AnimatePresence, Variants } from 'framer-motion'
@@ -42,6 +43,7 @@ import { getOptimizedUrl } from '@/utils/cdn'
 import VueltoPromoModal from '@/components/admin/VueltoPromoModal';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { PwaInstallGuideModal } from '@/components/pwa/PwaInstallGuideModal';
+import { PREZISO_FISCAL_ADDON } from '@/lib/config/billing';
 
 
 // Definimos los tipos de planes
@@ -54,6 +56,7 @@ interface NavItem {
   category: string;
   hasPulse?: boolean;
   isLocked?: boolean;
+  comingSoonBadge?: boolean;
   hideOnBottomBar?: boolean;
   isAction?: boolean;
   allowedPlans: PlanType[];
@@ -67,11 +70,12 @@ const NAV_LINKS: NavItem[] = [
   { name: 'Clientes', href: '/admin/customers', icon: User, hasPulse: true, category: 'General', allowedPlans: ['retail', 'digital', 'pro'] }, // 🚀 PULSE ACTIVO
   { name: 'Reseñas', href: '/admin/reviews', icon: Star, hasPulse: true, hideOnBottomBar: true, category: 'General', allowedPlans: ['retail', 'digital', 'pro'] },
 
-  // 📌 Punto de Venta
+ // 📌 Punto de Venta
   { name: 'Campañas', href: '/admin/campaigns', icon: Megaphone, isLocked: true, category: 'Ventas', allowedPlans: ['retail', 'digital', 'pro'] },
   { name: 'POS / Cotizar', href: '/admin/pos', icon: Calculator, hideOnBottomBar: true, category: 'Ventas', allowedPlans: ['retail', 'pro'] },
   { name: 'Presupuestos', href: '/admin/quotes', icon: FileText, hideOnBottomBar: true, category: 'Ventas', allowedPlans: ['retail', 'pro'] },
   { name: 'Caja', href: '/admin/cash', icon: Wallet, hideOnBottomBar: true, category: 'Ventas', allowedPlans: ['retail', 'pro'] },
+ { name: 'Facturación', href: '/admin/fiscal', icon: FileCheck2, hasPulse: !PREZISO_FISCAL_ADDON.isComingSoon, comingSoonBadge: PREZISO_FISCAL_ADDON.isComingSoon, hideOnBottomBar: true, category: 'Ventas', allowedPlans: ['retail', 'digital', 'pro'] },
 
   // 📌 Catálogo
   { name: 'Inventario', href: '/admin/inventory', icon: Package, category: 'Catálogo', allowedPlans: ['retail', 'pro'] },
@@ -349,6 +353,12 @@ const DesktopSidebar = ({
                             {badgeCount > 0 ? (
                               <div className="ml-auto pr-2 opacity-0 transition-opacity duration-300 group-hover/sidebar:opacity-100 flex-shrink-0 flex items-center">
                                 <NavRowBadge count={badgeCount} isActive={isActive} />
+                              </div>
+                            ) : link.comingSoonBadge && !store?.digital_invoicing_active ? (
+                              <div className="ml-auto pr-2 opacity-0 transition-opacity duration-300 group-hover/sidebar:opacity-100 flex-shrink-0 flex items-center">
+                                <span className="bg-neutral-100 text-neutral-500 border border-neutral-200/70 text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">
+                                  Pronto
+                                </span>
                               </div>
                             ) : showIndicator ? (
                               <div className="ml-auto pr-3 opacity-0 transition-opacity duration-300 group-hover/sidebar:opacity-100 flex-shrink-0 flex items-center">
@@ -679,10 +689,9 @@ const MobileSidebar = ({
                                       <span className="ml-auto mr-1 w-2 h-2 bg-rose-500 rounded-full shadow-[0_0_6px_rgba(244,63,94,0.6)] shrink-0" />
                                     ) : null}
 
-                                    {link.isLocked && (
-                                      <span className="ml-auto bg-neutral-100 text-neutral-500 border border-neutral-200/50 text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0 flex items-center gap-1">
-                                        <Lock size={10} className="text-neutral-400" />
-                                        <span>PRONTO</span>
+                                   {link.comingSoonBadge && !store?.digital_invoicing_active && (
+                                      <span className="ml-auto bg-neutral-100 text-neutral-500 border border-neutral-200/70 text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0">
+                                        PRONTO
                                       </span>
                                     )}
                                   </>

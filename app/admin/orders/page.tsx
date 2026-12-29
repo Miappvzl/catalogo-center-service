@@ -16,6 +16,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import Image from 'next/image'
 import { getOptimizedUrl } from '@/utils/cdn'
 import IssueVirtualChangeModal from '@/components/admin/IssueVirtualChangeModal'
+import FiscalOrderPanel from '@/components/admin/FiscalOrderPanel'
 import WhatsAppIcon from '@/components/icons/WhatsAppIcon'
 import { formatUSD, formatVES } from '@/utils/currency'
 import {
@@ -90,6 +91,9 @@ interface Order {
     fulfillment_type?: string | null
     table_number?: string | null
     tip_amount_usd?: number
+    customer_email?: string | null
+    fiscal_status?: string | null
+    igtf_amount_usd?: number
 }
 
 // ============================================================================
@@ -289,7 +293,9 @@ export default function OrdersPage() {
 
     const [storeId, setStoreId] = useState<string | null>(null)
     const [storeSlug, setStoreSlug] = useState<string | null>(null)
+    const [storeName, setStoreName] = useState<string>('Mi Tienda')
     const [storeType, setStoreType] = useState<string>('retail')
+    const [digitalInvoicingActive, setDigitalInvoicingActive] = useState<boolean>(false)
 
     useEffect(() => {
         const initStore = async () => {
@@ -299,13 +305,15 @@ export default function OrdersPage() {
             if (user) {
                 const { data: store } = await supabase
                     .from('stores')
-                    .select('id, slug, store_type')
+                    .select('id, name, slug, store_type, digital_invoicing_active')
                     .eq('user_id', user.id)
                     .single()
                 if (store) {
                     setStoreId(store.id)
                     setStoreSlug(store.slug)
+                    setStoreName(store.name || store.slug || 'Mi Tienda')
                     setStoreType(store.store_type || 'retail')
+                    setDigitalInvoicingActive(Boolean(store.digital_invoicing_active))
                 }
             }
         }
@@ -1217,6 +1225,16 @@ export default function OrdersPage() {
                                                                     Vuelto Pendiente
                                                                 </span>
                                                             ))}
+                                                        {order.fiscal_status === 'issued' && (
+                                                            <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
+                                                                Fiscal SENIAT
+                                                            </span>
+                                                        )}
+                                                        {(order.fiscal_status === 'credit_note_full' || order.fiscal_status === 'credit_note_partial') && (
+                                                            <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
+                                                                Nota Crédito
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-1.5 shrink-0">
@@ -1345,6 +1363,16 @@ export default function OrdersPage() {
                                                                             Vuelto Pendiente
                                                                         </span>
                                                                     ))}
+                                                                {order.fiscal_status === 'issued' && (
+                                                                    <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
+                                                                        Fiscal SENIAT
+                                                                    </span>
+                                                                )}
+                                                                {(order.fiscal_status === 'credit_note_full' || order.fiscal_status === 'credit_note_partial') && (
+                                                                    <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
+                                                                        Nota Crédito
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-4 whitespace-nowrap font-mono text-neutral-500 text-[11px]">
@@ -1584,6 +1612,27 @@ export default function OrdersPage() {
                                             </button>
                                         </div>
                                     </div>
+
+                                    {storeId && (
+                                        <FiscalOrderPanel
+                                            storeId={storeId}
+                                            storeName={storeName}
+                                            digitalInvoicingActive={digitalInvoicingActive}
+                                            order={selectedOrder}
+                                            onFiscalStatusChange={(newStatus) => {
+                                                setOrders((prev) =>
+                                                    prev.map((o) =>
+                                                        o.id === selectedOrder.id
+                                                            ? { ...o, fiscal_status: newStatus }
+                                                            : o
+                                                    )
+                                                )
+                                                setSelectedOrder((prev) =>
+                                                    prev ? { ...prev, fiscal_status: newStatus } : null
+                                                )
+                                            }}
+                                        />
+                                    )}
 
                                     {/* Desglose de Pagos */}
                                     {selectedOrder.status !== 'quote' && (
@@ -1906,8 +1955,8 @@ export default function OrdersPage() {
 
                                             return (
                                                 <div className="pt-3 border-t border-neutral-100 space-y-3">
-                                                    
-                                                   {/* {ENABLE_ZOOM_LOGISTICS_SUITE && courierBrand === 'Zoom' && (
+
+                                                    {/* {ENABLE_ZOOM_LOGISTICS_SUITE && courierBrand === 'Zoom' && (
                                                         <div className="flex flex-wrap gap-2">
                                                             <Link
                                                                 href={`/admin/orders/zoom-print?orders=${selectedOrder.id}`}
@@ -1964,7 +2013,7 @@ export default function OrdersPage() {
                                                                         <PenSquare size={11} />
                                                                         <span>Editar</span>
                                                                     </button>
-{/* ENABLE_ZOOM_LOGISTICS_SUITE && courierBrand === 'Zoom' && (
+                                                                    {/* ENABLE_ZOOM_LOGISTICS_SUITE && courierBrand === 'Zoom' && (
     <button
         type="button"
         onClick={() =>
@@ -2223,9 +2272,8 @@ export default function OrdersPage() {
                                                             type="button"
                                                             disabled={generatingReviewLink}
                                                             onClick={() => handleCopyReviewLink(selectedOrder)}
-                                                            className={`${
-                                                                selectedOrder.customer_phone ? 'shrink-0 px-3' : 'flex-1'
-                                                            } h-9 rounded-lg bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer`}
+                                                            className={`${selectedOrder.customer_phone ? 'shrink-0 px-3' : 'flex-1'
+                                                                } h-9 rounded-lg bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer`}
                                                             title="Copiar enlace mágico de reseña"
                                                         >
                                                             {copiedReviewLink ? (
@@ -2839,6 +2887,11 @@ export default function OrdersPage() {
                                     <p className="text-xs text-neutral-500 leading-relaxed">
                                         El pedido de <strong className="text-neutral-800">{cancelModal.order.customer_name}</strong> pasará a estado Cancelado y su inventario se devolverá automáticamente al catálogo.
                                     </p>
+                                    {cancelModal.order.fiscal_status === 'issued' && (
+                                        <div className="mt-2.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 leading-snug">
+                                            <strong>Aviso SENIAT:</strong> Este pedido ya posee una Factura Fiscal emitida. Cancelarlo aquí solo devuelve stock; recuerda emitir una <strong>Nota de Crédito (02)</strong> en el panel fiscal.
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -2890,7 +2943,7 @@ export default function OrdersPage() {
                     }}
                 />
             )}
-{/* 
+            {/* 
             {/* SUITE ESCÁNER ZOOM (Protegida bajo Feature Flag hasta despliegue final)
             {ENABLE_ZOOM_LOGISTICS_SUITE && storeId && (
                 <ZoomTicketScannerModal

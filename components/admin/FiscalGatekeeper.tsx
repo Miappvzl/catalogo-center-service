@@ -86,8 +86,8 @@ export default function FiscalGatekeeper({ store }: { store: any }) {
                                 <CheckCircle2 size={14} className="text-white opacity-0 peer-checked:opacity-100 transition-opacity" />
                             </div>
                         </div>
-                        <div className="text-xs text-zinc-600 leading-relaxed font-medium">
-                            Confirmo que PREZISO es un software administrativo y <strong className="text-zinc-900 font-bold">NO</strong> una máquina fiscal homologada. Entiendo que la emisión de facturas definitivas ante el SENIAT es responsabilidad única y exclusiva de mi comercio.
+                       <div className="text-xs text-zinc-600 leading-relaxed font-medium">
+                            Confirmo que PREZISO es un software administrativo y que la emisión de facturas fiscales válidas ante el SENIAT requiere activar el Add-on de <strong className="text-zinc-900 font-bold">Imprenta Digital Homologada (ABC Digital Printing)</strong>. Entiendo que la veracidad de los datos y las declaraciones tributarias son responsabilidad exclusiva de mi comercio.
                         </div>
                     </label>
                 </div>

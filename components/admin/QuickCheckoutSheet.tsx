@@ -96,6 +96,10 @@ export function QuickCheckoutSheet({ storeId }: QuickCheckoutSheetProps) {
     // Estados para reglas de negocio (Mayorista y Promociones)
     const [promotions, setPromotions] = useState<any[]>([]);
     const [wholesaleConfig, setWholesaleConfig] = useState<any>({ active: false, min_items: 6, discount_percentage: 0 });
+    const [storeFiscal, setStoreFiscal] = useState<{ profile: string; taxPct: number }>({
+        profile: 'informal',
+        taxPct: 16,
+    });
     const [requiresShippingCustom, setRequiresShippingCustom] = useState<boolean>(true);
 
     // Estados para el Modal de Variantes y Modificadores
@@ -179,13 +183,23 @@ export function QuickCheckoutSheet({ storeId }: QuickCheckoutSheetProps) {
                 .eq('store_id', targetStoreId)
                 .eq('status', 'active')
                 .order('name', { ascending: true }),
-              supabase.from('promotions').select('*').eq('store_id', targetStoreId).eq('is_active', true),
-              supabase.from('stores').select('wholesale_config, store_type').eq('id', targetStoreId).single()
+             supabase.from('promotions').select('*').eq('store_id', targetStoreId).eq('is_active', true),
+              supabase
+                .from('stores')
+                .select('wholesale_config, store_type, fiscal_profile, default_tax_percentage')
+                .eq('id', targetStoreId)
+                .single()
             ]);
 
             if (productsRes.data) setProducts(productsRes.data);
             if (promosRes.data) setPromotions(promosRes.data);
             if (storeRes.data?.wholesale_config) setWholesaleConfig(storeRes.data.wholesale_config);
+            if (storeRes.data) {
+              setStoreFiscal({
+                profile: storeRes.data.fiscal_profile || 'informal',
+                taxPct: Number(storeRes.data.default_tax_percentage ?? 16),
+              });
+            }
             if (storeRes.data?.store_type === 'services') setRequiresShippingCustom(false);
           } catch {
             // Fallback silencioso
@@ -242,14 +256,21 @@ export function QuickCheckoutSheet({ storeId }: QuickCheckoutSheetProps) {
         });
     }, [selectedItems, products]);
 
-    // Ejecución del motor contable oficial
+   const isStrictTaxQuick =
+        storeFiscal.profile === 'ordinary' || storeFiscal.profile === 'special';
+
+    // Ejecución del motor contable oficial (sincronizado con IVA de la tienda)
     const catalogEngineResult = useMemo(() => {
         if (selectedItems.length === 0) return null;
-        return calculateCartEngine(mappedCartItems, promotions, false, wholesaleConfig);
-    }, [mappedCartItems, promotions, wholesaleConfig, selectedItems.length]);
+        return calculateCartEngine(mappedCartItems, promotions, isStrictTaxQuick, wholesaleConfig);
+    }, [mappedCartItems, promotions, isStrictTaxQuick, wholesaleConfig, selectedItems.length]);
 
-    // Total exacto: Se rige estrictamente por el Precio de Lista oficial
-    // El beneficio en divisa se calcula después en el checkout del comprador
+    const catalogTaxListUsd = useMemo(() => {
+        if (!isStrictTaxQuick || !catalogEngineResult) return 0;
+        return Number((catalogEngineResult.taxableSubtotalList * (storeFiscal.taxPct / 100)).toFixed(2));
+    }, [isStrictTaxQuick, catalogEngineResult, storeFiscal.taxPct]);
+
+    // Total exacto: Precio de Lista menos promociones/mayorista + IVA (idéntico a /pay/[token])
     const totalCalculated = useMemo(() => {
         if (mode === 'custom_amount') {
             const parsed = parseFloat(amountInput);
@@ -257,10 +278,12 @@ export function QuickCheckoutSheet({ storeId }: QuickCheckoutSheetProps) {
         }
         if (!catalogEngineResult) return 0;
 
-        // FÓRMULA OFICIAL: Total de Lista menos promociones y descuentos al mayor
-        const listTotal = catalogEngineResult.finalBsModeUSD - catalogEngineResult.wholesaleDiscountList;
-        return Number(Math.max(0, listTotal).toFixed(2));
-    }, [mode, amountInput, catalogEngineResult]);
+        const netBeforeTax = Math.max(
+            0,
+            catalogEngineResult.finalBsModeUSD - catalogEngineResult.wholesaleDiscountList
+        );
+        return Number((netBeforeTax + catalogTaxListUsd).toFixed(2));
+    }, [mode, amountInput, catalogEngineResult, catalogTaxListUsd]);
 
 
     // Formateador de moneda sobrio
@@ -588,10 +611,12 @@ export function QuickCheckoutSheet({ storeId }: QuickCheckoutSheetProps) {
                                     </div>
                                 )}
 
-                                <div className="pt-1.5 border-t border-neutral-150 flex justify-between items-center text-neutral-950 font-semibold">
-                                    <span>Total oficial</span>
-                                    <span className="text-sm">{formatUSD(totalCalculated)}</span>
-                                </div>
+                             {isStrictTaxQuick && catalogTaxListUsd > 0 && (
+                                    <div className="flex justify-between items-center text-neutral-700 font-medium">
+                                        <span>I.V.A. ({storeFiscal.taxPct}%)</span>
+                                        <span>+{formatUSD(catalogTaxListUsd)}</span>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -815,9 +840,10 @@ export function QuickCheckoutSheet({ storeId }: QuickCheckoutSheetProps) {
       `*DETALLE DE ARTÍCULOS:*\n` +
       `${itemsDetailText}\n\n` +
       `*RESUMEN FINANCIERO:*\n` +
-      `${subtotalNominalText}` +
+    `${subtotalNominalText}` +
       `${promoDiscountText}` +
       `${wholesaleDiscountText}` +
+      `${isStrictTaxQuick && catalogTaxListUsd > 0 ? `I.V.A. (${storeFiscal.taxPct}%): +${formatUSD(catalogTaxListUsd)}\n` : ''}` +
       `*TOTAL OFICIAL:* ${formatUSD(generatedLink.totalUsd)} USD\n` +
       `_(Descuento adicional disponible si pagas en divisas / efectivo)_\n\n` +
       `*ENLACE DIRECTO PARA COMPLETAR TU PAGO:*\n` +

@@ -46,6 +46,7 @@ import { getOptimizedUrl } from '@/utils/cdn'
 import { NumberInput } from '@/components/NumberInput'
 import StoreHoursSettings from '@/components/admin/StoreHoursSettings'
 import PayPalSetupCard from '@/components/admin/PayPalSetupCard'
+import DigitalInvoicingSetupCard from '@/components/admin/DigitalInvoicingSetupCard'
 import SwitchStoreTypeModal from '@/components/admin/SwitchStoreTypeModal' // 🚀 NUEVO MODAL NATIVO
 import { toast } from 'sonner' // Para notificaciones limpias
 
@@ -1044,9 +1045,11 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-neutral-400 font-semibold pointer-events-none">%</span>
                                             </div>
                                         </div>
-                                    )}
+                                   )}
                                 </div>
                             </section>
+
+                            <DigitalInvoicingSetupCard store={store} />
                         </div>
 
                         {/* PESTAÑA 3: LOGÍSTICA Y OPERACIONES */}

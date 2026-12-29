@@ -26,6 +26,8 @@ import {
     Receipt,
     Check,
     ArrowLeft,
+    Mail,
+    FileCheck2,
 } from 'lucide-react'
 import Image from 'next/image'
 import { calculateCartEngine } from '@/utils/cartLogic'
@@ -105,13 +107,15 @@ export default function POSPage() {
     // CARRITO
     const [cart, setCart] = useState<CartItem[]>([])
 
-// DATOS FISCALES Y DE CONTACTO DEL CLIENTE
+    // DATOS FISCALES Y DE CONTACTO DEL CLIENTE
     const [customerName, setCustomerName] = useState('')
     const [customerPhone, setCustomerPhone] = useState('')
     const [dniPrefix, setDniPrefix] = useState('V')
     const [isDniPrefixOpen, setIsDniPrefixOpen] = useState(false)
     const [customerDNI, setCustomerDNI] = useState('')
     const [customerAddress, setCustomerAddress] = useState('')
+    const [customerEmail, setCustomerEmail] = useState('')
+    const [emitFiscalOnPosSale, setEmitFiscalOnPosSale] = useState(false)
 
     // Sanitizador de CI / RIF: solo números limpios sin duplicar la letra
     const handleDniChange = (rawValue: string) => {
@@ -119,11 +123,11 @@ export default function POSPage() {
         setCustomerDNI(cleaned.slice(0, 10))
     }
 
- 
+
     const [shippingMethod, setShippingMethod] = useState<'pickup' | 'local_delivery' | 'courier'>('pickup')
     const [shippingAddress, setShippingAddress] = useState('')
 
-     // MODO DE OPERACIÓN, EDICIÓN DE PRESUPUESTO E IMPUESTOS
+    // MODO DE OPERACIÓN, EDICIÓN DE PRESUPUESTO E IMPUESTOS
     const [operationMode, setOperationMode] = useState<'paid' | 'quote'>('paid')
     const [editingQuote, setEditingQuote] = useState<{
         id: string
@@ -167,7 +171,7 @@ export default function POSPage() {
                 supabase
                     .from('stores')
                     .select(
-                        'id, slug, name, payment_config, shipping_config, wholesale_config, currency_type, default_tax_active, default_tax_percentage, fiscal_profile, legal_name, legal_id, fiscal_address'
+                        'id, slug, name, payment_config, shipping_config, wholesale_config, currency_type, default_tax_active, default_tax_percentage, fiscal_profile, legal_name, legal_id, fiscal_address, digital_invoicing_active, igtf_active'
                     )
                     .eq('user_id', user.id)
                     .single(),
@@ -342,15 +346,15 @@ export default function POSPage() {
                             const hydratedCart: CartItem[] = quoteItems.map((item: any, idx: number) => {
                                 const matchedProduct = item.product_id
                                     ? catalogProducts.find(
-                                          (p) => Number(p.id) === Number(item.product_id)
-                                      )
+                                        (p) => Number(p.id) === Number(item.product_id)
+                                    )
                                     : undefined
 
                                 if (matchedProduct) {
                                     const matchedVariant = item.variant_id
                                         ? matchedProduct.product_variants?.find(
-                                              (v) => String(v.id) === String(item.variant_id)
-                                          )
+                                            (v) => String(v.id) === String(item.variant_id)
+                                        )
                                         : undefined
 
                                     const cartId = matchedVariant
@@ -422,7 +426,7 @@ export default function POSPage() {
             setLoading(false)
         }
         initPOS()
-    }, [supabase]) 
+    }, [supabase])
 
     // Guarda los métodos seleccionados actualmente como predeterminados para todas las proformas futuras
     const handleSaveQuoteDefaults = async () => {
@@ -521,27 +525,45 @@ export default function POSPage() {
     const subtotalListUSD = Math.max(0, cartEngine.finalBsModeUSD - wholesaleDiscountList)
     const subtotalCashUSD = Math.max(0, cartEngine.finalCashModeUSD - wholesaleDiscountCash)
 
-    // CÁLCULO ESTRICTO DE IVA (Separado por modo Lista vs Divisas)
-    const discountMultiplier = isWholesaleActive ? 1 - wholesale.discount_percentage / 100 : 1
+  // CÁLCULO ESTRICTO DE IVA (taxableSubtotalList/Cash ya incluyen promos y mayorista desde cartLogic.ts)
     const taxListUSD = applyTax
-        ? cartEngine.taxableSubtotalList * discountMultiplier * (taxPercentage / 100)
+        ? Number((cartEngine.taxableSubtotalList * (taxPercentage / 100)).toFixed(2))
         : 0
     const taxCashUSD = applyTax
-        ? cartEngine.taxableSubtotalCash * discountMultiplier * (taxPercentage / 100)
+        ? Number((cartEngine.taxableSubtotalCash * (taxPercentage / 100)).toFixed(2))
         : 0
     const taxAmountUSD = isHardCurrency ? taxCashUSD : taxListUSD
 
-    // TOTALES FINALES
-    const totalUSD = (isHardCurrency ? subtotalCashUSD : subtotalListUSD) + taxAmountUSD
-    const totalCashWithTaxUSD = subtotalCashUSD + taxCashUSD
-    const totalBS = (subtotalListUSD + taxListUSD) * activeRate
+   // TOTALES FINALES (+ IGTF 3% si es Contribuyente Especial cobrando en divisas)
+    const isPosIgtfApplicable =
+        operationMode === 'paid' &&
+        isHardCurrency &&
+        store?.fiscal_profile === 'special' &&
+        Boolean(store?.igtf_active)
+    const baseTotalBeforeIgtfUSD = (isHardCurrency ? subtotalCashUSD : subtotalListUSD) + taxAmountUSD
+    const posIgtfBaseUSD = isPosIgtfApplicable ? Number(baseTotalBeforeIgtfUSD.toFixed(2)) : 0
+    const posIgtfAmountUSD = isPosIgtfApplicable ? Number((posIgtfBaseUSD * 0.03).toFixed(2)) : 0
+    const totalUSD = Number((baseTotalBeforeIgtfUSD + posIgtfAmountUSD).toFixed(2))
+   const totalCashWithTaxUSD = Number((subtotalCashUSD + taxCashUSD).toFixed(2))
+    const totalBS = isHardCurrency
+        ? totalUSD * activeRate
+        : (subtotalListUSD + taxListUSD) * activeRate
 
+    const isQuoteIgtfApplicable =
+        store?.fiscal_profile === 'special' && Boolean(store?.igtf_active)
+    const quoteCashIgtfUSD = isQuoteIgtfApplicable
+        ? Number((totalCashWithTaxUSD * 0.03).toFixed(2))
+        : 0
+    const totalCashQuoteFinalUSD = Number((totalCashWithTaxUSD + quoteCashIgtfUSD).toFixed(2))
     const actualFxSavings = Math.max(0, subtotalListUSD - subtotalCashUSD)
+    const netQuoteFxBenefitUSD = Math.max(
+        0,
+        Number((totalUSD - totalCashQuoteFinalUSD).toFixed(2))
+    )
     const hasQuoteHardCurrencyOption = quoteAllowedMethods.some((m) =>
         ['Zelle', 'Binance', 'Zinli', 'WallyTech', 'Efectivo'].includes(m)
     )
-
- // En Proforma ('quote') SOLO el nombre/referencia es obligatorio.
+    // En Proforma ('quote') SOLO el nombre/referencia es obligatorio.
     // En Venta Directa ('paid') con Factura Fiscal ('invoice'), todos los datos fiscales son obligatorios.
     const isFullFiscalRequired = operationMode === 'paid' && documentType === 'invoice'
     const isCustomerRequired = operationMode === 'quote' || isFullFiscalRequired
@@ -677,7 +699,7 @@ export default function POSPage() {
         )
     }
 
-      // --- TRANSACT ENGINE (100% Nativo con PrezisoFeedbackProvider) ---
+    // --- TRANSACT ENGINE (100% Nativo con PrezisoFeedbackProvider) ---
     const handleCheckout = async (type: 'paid' | 'quote') => {
         // 1. En modo Presupuesto ('quote'), ÚNICAMENTE el Nombre o Referencia del cliente es obligatorio
         if (type === 'quote') {
@@ -697,7 +719,10 @@ export default function POSPage() {
         }
 
         // 2. En modo Venta Directa ('paid') con Factura Fiscal ('invoice'), se mantiene la validación fiscal formal completa
-        const requiresFullLegalData = type === 'paid' && documentType === 'invoice'
+        const willEmitDigitalInvoice =
+            type === 'paid' && Boolean(store?.digital_invoicing_active) && emitFiscalOnPosSale
+        const requiresFullLegalData =
+            type === 'paid' && (documentType === 'invoice' || willEmitDigitalInvoice)
 
         if (requiresFullLegalData) {
             const missingFields: string[] = []
@@ -753,8 +778,8 @@ export default function POSPage() {
                 type === 'quote'
                     ? quoteAllowedMethods.join(',')
                     : selectedPayment === 'Otro'
-                      ? customPayment.trim()
-                      : selectedPayment
+                        ? customPayment.trim()
+                        : selectedPayment
 
             let deliveryInfoFull =
                 shippingMethod === 'pickup'
@@ -767,8 +792,8 @@ export default function POSPage() {
                 shippingMethod === 'courier'
                     ? 'shipping'
                     : shippingMethod === 'local_delivery'
-                      ? 'delivery'
-                      : 'pickup'
+                        ? 'delivery'
+                        : 'pickup'
 
             const formattedFullPhone =
                 customerPhone.trim().replace(/\D/g, '').length >= 7 ? customerPhone.trim() : null
@@ -835,15 +860,26 @@ export default function POSPage() {
                     )
                 }
 
-                const updatedItemsPayload = cartEngine.processedItems.map((item) => ({
-                    order_id: editingQuote.id,
-                    product_id: item.productId,
-                    variant_id: item.variantId || null,
-                    product_name: item.name,
-                    variant_info: item.variantInfo || null,
-                    quantity: item.qty,
-                    price_at_purchase: item.finalListPrice,
-                }))
+                const updatedItemsPayload = cartEngine.processedItems.map((item) => {
+                    const unitList = Number(item.listPrice ?? item.basePrice ?? 0)
+                    const finalUnit = Number(item.finalListPrice ?? item.basePrice ?? 0)
+                    const discUsd = Math.max(0, (unitList - finalUnit) * Number(item.qty || 1))
+                    const exempt = Boolean(item.isTaxExempt)
+                    return {
+                        order_id: editingQuote.id,
+                        product_id: item.productId,
+                        variant_id: item.variantId || null,
+                        product_name: item.name,
+                        variant_info: item.variantInfo || null,
+                        quantity: item.qty,
+                        price_at_purchase: finalUnit,
+                        is_tax_exempt: exempt,
+                        tax_rate: applyTax && !exempt ? taxPercentage : 0,
+                        unit_list_price_usd: Number(unitList.toFixed(2)),
+                        final_unit_price_usd: Number(finalUnit.toFixed(2)),
+                        discount_usd: Number(discUsd.toFixed(2)),
+                    }
+                })
 
                 const { error: insertUpdatedItemsError } = await supabase
                     .from('order_items')
@@ -862,6 +898,7 @@ export default function POSPage() {
                         customer_phone: formattedFullPhone,
                         customer_dni: formattedFullDNI,
                         customer_address: customerAddress.trim() || null,
+                        customer_email: customerEmail.trim().toLowerCase() || null,
                         document_type: type === 'quote' ? 'quote' : documentType,
                         is_tax_applied: applyTax,
                         tax_percentage: taxPercentage,
@@ -869,6 +906,8 @@ export default function POSPage() {
                             (isHardCurrency ? subtotalCashUSD : subtotalListUSD).toFixed(2)
                         ),
                         tax_amount_usd: Number(taxAmountUSD.toFixed(2)),
+                        igtf_base_usd: posIgtfBaseUSD,
+                        igtf_amount_usd: posIgtfAmountUSD,
                         discount_amount: totalDiscountAmountUSD,
                         total_usd: Number(totalUSD.toFixed(2)),
                         total_bs: type === 'paid' ? Number(totalBS.toFixed(2)) : null,
@@ -896,15 +935,30 @@ export default function POSPage() {
                 if (orderError) throw orderError
                 order = insertedOrder
 
-                const orderItemsPayload = cartEngine.processedItems.map((item) => ({
-                    order_id: order.id,
-                    product_id: item.productId,
-                    variant_id: item.variantId || null,
-                    product_name: item.name,
-                    variant_info: item.variantInfo || null,
-                    quantity: item.qty,
-                    price_at_purchase: isHardCurrency ? item.finalCashPrice : item.finalListPrice,
-                }))
+                const orderItemsPayload = cartEngine.processedItems.map((item) => {
+                    const unitList = Number(item.listPrice ?? item.basePrice ?? 0)
+                    const finalUnit = Number(
+                        (isHardCurrency ? item.finalCashPrice : item.finalListPrice) ??
+                        item.basePrice ??
+                        0
+                    )
+                    const discUsd = Math.max(0, (unitList - finalUnit) * Number(item.qty || 1))
+                    const exempt = Boolean(item.isTaxExempt)
+                    return {
+                        order_id: order.id,
+                        product_id: item.productId,
+                        variant_id: item.variantId || null,
+                        product_name: item.name,
+                        variant_info: item.variantInfo || null,
+                        quantity: item.qty,
+                        price_at_purchase: finalUnit,
+                        is_tax_exempt: exempt,
+                        tax_rate: applyTax && !exempt ? taxPercentage : 0,
+                        unit_list_price_usd: Number(unitList.toFixed(2)),
+                        final_unit_price_usd: Number(finalUnit.toFixed(2)),
+                        discount_usd: Number(discUsd.toFixed(2)),
+                    }
+                })
 
                 const { error: itemsError } = await supabase
                     .from('order_items')
@@ -975,19 +1029,76 @@ export default function POSPage() {
                     })
                 )
 
-                const shouldOpenReceipt = await feedback.confirm({
-                    eyebrow: '[ VENTA PROCESADA ]',
-                    title: `Orden #${order.order_number} registrada`,
-                    description:
-                        'El cobro y el ajuste de inventario se guardaron correctamente. ¿Deseas abrir el recibo imprimible?',
-                    confirmText: 'Ver recibo',
-                    cancelText: 'Nueva venta',
-                    variant: 'default',
-                    icon: 'dollar',
-                })
+                // 🚀 Timbrado SENIAT en POS (Desacoplado: si ABC Digital falla, la venta POS jamás se pierde)
+                let emittedFiscalDoc: { id: string; numero_control_dig?: string } | null = null
+                if (willEmitDigitalInvoice) {
+                    try {
+                        const emitRes = await fetch('/api/admin/fiscal/emit', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                storeId: store.id,
+                                orderId: order.id,
+                                buyerOverride: {
+                                    idType: dniPrefix,
+                                    idNumber: customerDNI.trim(),
+                                    name: customerName.trim(),
+                                    address: customerAddress.trim(),
+                                    email: customerEmail.trim().toLowerCase() || undefined,
+                                    phone: formattedFullPhone || undefined,
+                                    notifyByEmail: Boolean(customerEmail.trim()),
+                                },
+                            }),
+                        })
+                        const emitData = await emitRes.json()
+                        if (emitRes.ok && emitData.success && emitData.document) {
+                            emittedFiscalDoc = emitData.document
+                        } else {
+                            feedback.toast.warning(
+                                'Venta registrada · Factura pendiente',
+                                emitData.error ||
+                                'Puedes completar los datos y timbrarla desde Gestión de Pedidos.'
+                            )
+                        }
+                    } catch {
+                        feedback.toast.warning(
+                            'Venta registrada · Sin conexión fiscal',
+                            'Timbra esta venta luego desde Gestión de Pedidos.'
+                        )
+                    }
+                }
 
-                if (shouldOpenReceipt) {
-                    window.open(documentUrl, '_blank')
+                setCustomerEmail('')
+
+                if (emittedFiscalDoc) {
+                    const shouldDownloadPdf = await feedback.confirm({
+                        eyebrow: '[ FACTURA FISCAL TIMBRADA ]',
+                        title: `Control ${emittedFiscalDoc.numero_control_dig || ''}`,
+                        description: `Orden #${order.order_number} cobrada y factura digital SENIAT emitida exitosamente vía ABC Digital Printing.`,
+                        confirmText: 'Descargar PDF Fiscal',
+                        cancelText: 'Nueva venta',
+                        variant: 'default',
+                        icon: 'dollar',
+                    })
+
+                    if (shouldDownloadPdf) {
+                        window.open(`/api/admin/fiscal/pdf?id=${emittedFiscalDoc.id}&download=1`, '_blank')
+                    }
+                } else {
+                    const shouldOpenReceipt = await feedback.confirm({
+                        eyebrow: '[ VENTA PROCESADA ]',
+                        title: `Orden #${order.order_number} registrada`,
+                        description:
+                            'El cobro y el ajuste de inventario se guardaron correctamente. ¿Deseas abrir el recibo imprimible?',
+                        confirmText: 'Ver recibo',
+                        cancelText: 'Nueva venta',
+                        variant: 'default',
+                        icon: 'dollar',
+                    })
+
+                    if (shouldOpenReceipt) {
+                        window.open(documentUrl, '_blank')
+                    }
                 }
             }
         } catch (error: any) {
@@ -1137,10 +1248,10 @@ export default function POSPage() {
                                         }}
                                         disabled={isOutOfStock}
                                         className={`group relative flex flex-col text-left bg-white rounded-xl p-2.5 transition-all duration-150 border select-none ${isOutOfStock
-                                                ? 'opacity-45 grayscale cursor-not-allowed border-neutral-200/60'
-                                                : qtyInCart > 0
-                                                    ? 'border-neutral-900 ring-1 ring-neutral-900/10 active:scale-[0.98] cursor-pointer'
-                                                    : 'border-neutral-200/80 hover:border-neutral-400 active:scale-[0.98] cursor-pointer'
+                                            ? 'opacity-45 grayscale cursor-not-allowed border-neutral-200/60'
+                                            : qtyInCart > 0
+                                                ? 'border-neutral-900 ring-1 ring-neutral-900/10 active:scale-[0.98] cursor-pointer'
+                                                : 'border-neutral-200/80 hover:border-neutral-400 active:scale-[0.98] cursor-pointer'
                                             }`}
                                     >
                                         {/* Contenedor de Imagen 1:1 con Radio Anidado Óptico (rounded-xl - p-2.5 -> rounded-lg) */}
@@ -1197,8 +1308,8 @@ export default function POSPage() {
                                             </span>
                                             <span
                                                 className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded ${totalStock <= 3 && totalStock > 0
-                                                        ? 'bg-amber-50 text-amber-800 border border-amber-200/60'
-                                                        : 'text-neutral-500 bg-neutral-100/80'
+                                                    ? 'bg-amber-50 text-amber-800 border border-amber-200/60'
+                                                    : 'text-neutral-500 bg-neutral-100/80'
                                                     }`}
                                             >
                                                 {totalStock} disp.
@@ -1284,7 +1395,7 @@ export default function POSPage() {
                     <div className="w-9 h-1 bg-neutral-300 rounded-full" />
                 </div>
 
-                 {/* CABECERA FIJA DE LA CAJA + SELECTOR DE OPERACIÓN */}
+                {/* CABECERA FIJA DE LA CAJA + SELECTOR DE OPERACIÓN */}
                 <div className="px-5 pt-3 md:pt-4 pb-3 border-b border-neutral-200/80 shrink-0 space-y-3">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -1335,13 +1446,12 @@ export default function POSPage() {
                             type="button"
                             disabled={Boolean(editingQuote)}
                             onClick={() => setOperationMode('paid')}
-                            className={`h-8 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 ${
-                                editingQuote
+                            className={`h-8 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 ${editingQuote
                                     ? 'opacity-40 cursor-not-allowed text-neutral-400'
                                     : operationMode === 'paid'
-                                      ? 'bg-white text-neutral-950 font-semibold border border-neutral-200/80 cursor-pointer'
-                                      : 'text-neutral-600 hover:text-neutral-950 cursor-pointer'
-                            }`}
+                                        ? 'bg-white text-neutral-950 font-semibold border border-neutral-200/80 cursor-pointer'
+                                        : 'text-neutral-600 hover:text-neutral-950 cursor-pointer'
+                                }`}
                         >
                             <Banknote size={14} strokeWidth={1.8} />
                             <span>Venta directa</span>
@@ -1349,11 +1459,10 @@ export default function POSPage() {
                         <button
                             type="button"
                             onClick={() => setOperationMode('quote')}
-                            className={`h-8 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                                operationMode === 'quote'
+                            className={`h-8 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${operationMode === 'quote'
                                     ? 'bg-white text-neutral-950 font-semibold border border-neutral-200/80'
                                     : 'text-neutral-600 hover:text-neutral-950'
-                            }`}
+                                }`}
                         >
                             <FileText size={14} strokeWidth={1.8} />
                             <span>{editingQuote ? 'Modo Edición' : 'Proforma'}</span>
@@ -1491,10 +1600,10 @@ export default function POSPage() {
                         )}
                     </div>
 
-                 {/* 2. MÉTODO DE PAGO / PASARELAS EN PROFORMA */}
+                    {/* 2. MÉTODO DE PAGO / PASARELAS EN PROFORMA */}
                     {cart.length > 0 && (
                         <div>
-                           {operationMode === 'paid' ? (
+                            {operationMode === 'paid' ? (
                                 /* RECUADRO SUTIL SIEMPRE ACTIVO EN VENTA DIRECTA */
                                 <div className="p-3.5 rounded-xl bg-[#FAFAFC] border border-neutral-200/90 space-y-3">
                                     <div className="flex items-center justify-between">
@@ -1520,11 +1629,10 @@ export default function POSPage() {
                                                     key={pm}
                                                     type="button"
                                                     onClick={() => setSelectedPayment(pm)}
-                                                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors border cursor-pointer active:scale-[0.98] ${
-                                                        active
+                                                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors border cursor-pointer active:scale-[0.98] ${active
                                                             ? 'bg-neutral-950 text-white border-neutral-950'
                                                             : 'bg-white text-neutral-700 border-neutral-200/90 hover:border-neutral-400'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {pm}
                                                 </button>
@@ -1562,11 +1670,10 @@ export default function POSPage() {
                             ) : (
                                 /* PROFORMA: RECUADRO DISCRETO ACTIVO ANTES DE FIJAR PREDETERMINADOS */
                                 <div
-                                    className={`transition-all duration-200 space-y-2.5 ${
-                                        !savedQuoteDefaults || quoteAllowedMethods.length === 0
+                                    className={`transition-all duration-200 space-y-2.5 ${!savedQuoteDefaults || quoteAllowedMethods.length === 0
                                             ? 'p-3.5 rounded-xl bg-[#FAFAFC] border border-neutral-200/90'
                                             : 'py-1'
-                                    }`}
+                                        }`}
                                 >
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
@@ -1631,11 +1738,10 @@ export default function POSPage() {
                                                                 pm,
                                                             ])
                                                     }}
-                                                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors border flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ${
-                                                        isSelected
+                                                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors border flex items-center gap-1.5 cursor-pointer active:scale-[0.98] ${isSelected
                                                             ? 'bg-neutral-950 text-white border-neutral-950'
                                                             : 'bg-white text-neutral-500 border-neutral-200/90 hover:border-neutral-400 hover:text-neutral-800'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {isSelected && (
                                                         <Check size={12} strokeWidth={2.2} />
@@ -1650,7 +1756,7 @@ export default function POSPage() {
                         </div>
                     )}
 
-                      {/* 3. CLIENTE, FACTURACIÓN Y ENTREGA (DIVULGACIÓN PROGRESIVA) */}
+                    {/* 3. CLIENTE, FACTURACIÓN Y ENTREGA (DIVULGACIÓN PROGRESIVA) */}
                     <div className="border border-neutral-200/80 rounded-xl bg-[#FAFAFC] overflow-hidden">
                         <button
                             type="button"
@@ -1682,9 +1788,8 @@ export default function POSPage() {
                             </div>
                             <ChevronDown
                                 size={15}
-                                className={`text-neutral-400 transition-transform duration-200 ${
-                                    isCustomerPanelOpen ? 'rotate-180' : ''
-                                }`}
+                                className={`text-neutral-400 transition-transform duration-200 ${isCustomerPanelOpen ? 'rotate-180' : ''
+                                    }`}
                             />
                         </button>
 
@@ -1711,22 +1816,20 @@ export default function POSPage() {
                                                             onClick={() =>
                                                                 setDocumentType('invoice')
                                                             }
-                                                            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                                                                documentType === 'invoice'
+                                                            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${documentType === 'invoice'
                                                                     ? 'bg-white text-neutral-950 shadow-2xs'
                                                                     : 'text-neutral-500'
-                                                            }`}
+                                                                }`}
                                                         >
                                                             Factura Fiscal
                                                         </button>
                                                         <button
                                                             type="button"
                                                             onClick={() => setDocumentType('note')}
-                                                            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                                                                documentType === 'note'
+                                                            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${documentType === 'note'
                                                                     ? 'bg-white text-neutral-950 shadow-2xs'
                                                                     : 'text-neutral-500'
-                                                            }`}
+                                                                }`}
                                                         >
                                                             Nota de entrega
                                                         </button>
@@ -1756,11 +1859,10 @@ export default function POSPage() {
                                                     onChange={(e) =>
                                                         setCustomerName(e.target.value)
                                                     }
-                                                    className={`w-full h-9 pl-8 pr-3 bg-[#FAFAFC] rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${
-                                                        isCustomerRequired && !customerName.trim()
+                                                    className={`w-full h-9 pl-8 pr-3 bg-[#FAFAFC] rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${isCustomerRequired && !customerName.trim()
                                                             ? 'border-amber-300'
                                                             : 'border-neutral-200'
-                                                    }`}
+                                                        }`}
                                                 />
                                             </div>
                                         </div>
@@ -1811,9 +1913,8 @@ export default function POSPage() {
                                                         <span>{dniPrefix}-</span>
                                                         <ChevronDown
                                                             size={12}
-                                                            className={`text-neutral-400 transition-transform ${
-                                                                isDniPrefixOpen ? 'rotate-180' : ''
-                                                            }`}
+                                                            className={`text-neutral-400 transition-transform ${isDniPrefixOpen ? 'rotate-180' : ''
+                                                                }`}
                                                         />
                                                     </button>
 
@@ -1848,11 +1949,10 @@ export default function POSPage() {
                                                                                 false
                                                                             )
                                                                         }}
-                                                                        className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${
-                                                                            dniPrefix === pref
+                                                                        className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-mono flex items-center justify-between transition-colors cursor-pointer ${dniPrefix === pref
                                                                                 ? 'bg-neutral-950 text-white font-semibold'
                                                                                 : 'text-neutral-800 hover:bg-neutral-100'
-                                                                        }`}
+                                                                            }`}
                                                                     >
                                                                         <span>{pref}-</span>
                                                                         {dniPrefix === pref && (
@@ -1873,11 +1973,10 @@ export default function POSPage() {
                                                     onChange={(e) =>
                                                         handleDniChange(e.target.value)
                                                     }
-                                                    className={`flex-1 min-w-0 h-9 px-3 bg-[#FAFAFC] rounded-lg text-xs font-mono tabular-nums text-neutral-950 placeholder:font-sans placeholder:text-neutral-400 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${
-                                                        isFullFiscalRequired && !customerDNI.trim()
+                                                    className={`flex-1 min-w-0 h-9 px-3 bg-[#FAFAFC] rounded-lg text-xs font-mono tabular-nums text-neutral-950 placeholder:font-sans placeholder:text-neutral-400 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${isFullFiscalRequired && !customerDNI.trim()
                                                             ? 'border-amber-300'
                                                             : 'border-neutral-200'
-                                                    }`}
+                                                        }`}
                                                 />
                                             </div>
                                         </div>
@@ -1906,15 +2005,41 @@ export default function POSPage() {
                                                     onChange={(e) =>
                                                         setCustomerAddress(e.target.value)
                                                     }
-                                                    className={`w-full h-9 pl-8 pr-3 bg-[#FAFAFC] rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${
-                                                        isFullFiscalRequired &&
-                                                        !customerAddress.trim()
+                                                    className={`w-full h-9 pl-8 pr-3 bg-[#FAFAFC] rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${isFullFiscalRequired &&
+                                                            !customerAddress.trim()
                                                             ? 'border-amber-300'
                                                             : 'border-neutral-200'
-                                                    }`}
+                                                        }`}
                                                 />
                                             </div>
                                         </div>
+
+                                        {/* FILA 5: CORREO ELECTRÓNICO PARA FACTURA DIGITAL */}
+                                        {store?.digital_invoicing_active && (
+                                            <div>
+                                                <label className="text-[11px] font-medium text-neutral-600 mb-1 block">
+                                                    Correo Electrónico{' '}
+                                                    <span className="text-[10px] font-normal text-neutral-400">
+                                                        (Envío automático Factura PDF)
+                                                    </span>
+                                                </label>
+                                                <div className="relative">
+                                                    <Mail
+                                                        className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+                                                        size={13}
+                                                    />
+                                                    <input
+                                                        type="email"
+                                                        placeholder="cliente@correo.com"
+                                                        value={customerEmail}
+                                                        onChange={(e) =>
+                                                            setCustomerEmail(e.target.value)
+                                                        }
+                                                        className="w-full h-9 pl-8 pr-3 bg-[#FAFAFC] border border-neutral-200 rounded-lg text-xs text-neutral-950 placeholder:text-neutral-400 outline-none focus:bg-white focus:border-neutral-900 transition-colors"
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
 
                                         {/* Modalidad de Entrega */}
                                         <div className="pt-1">
@@ -1925,11 +2050,10 @@ export default function POSPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setShippingMethod('pickup')}
-                                                    className={`h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                                                        shippingMethod === 'pickup'
+                                                    className={`h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${shippingMethod === 'pickup'
                                                             ? 'bg-white text-neutral-950 font-semibold shadow-2xs'
                                                             : 'text-neutral-600'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <Store size={12} />
                                                     <span>Mostrador</span>
@@ -1939,11 +2063,10 @@ export default function POSPage() {
                                                     onClick={() =>
                                                         setShippingMethod('local_delivery')
                                                     }
-                                                    className={`h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                                                        shippingMethod === 'local_delivery'
+                                                    className={`h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${shippingMethod === 'local_delivery'
                                                             ? 'bg-white text-neutral-950 font-semibold shadow-2xs'
                                                             : 'text-neutral-600'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <Truck size={12} />
                                                     <span>Delivery</span>
@@ -1951,11 +2074,10 @@ export default function POSPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setShippingMethod('courier')}
-                                                    className={`h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                                                        shippingMethod === 'courier'
+                                                    className={`h-7 rounded-md text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${shippingMethod === 'courier'
                                                             ? 'bg-white text-neutral-950 font-semibold shadow-2xs'
                                                             : 'text-neutral-600'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <Package size={12} />
                                                     <span>Encomienda</span>
@@ -1979,12 +2101,11 @@ export default function POSPage() {
                                                         onChange={(e) =>
                                                             setShippingAddress(e.target.value)
                                                         }
-                                                        className={`w-full h-9 pl-8 pr-3 bg-[#FAFAFC] rounded-lg text-xs text-neutral-950 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${
-                                                            isFullFiscalRequired &&
-                                                            !shippingAddress.trim()
+                                                        className={`w-full h-9 pl-8 pr-3 bg-[#FAFAFC] rounded-lg text-xs text-neutral-950 outline-none focus:bg-white focus:border-neutral-900 transition-colors border ${isFullFiscalRequired &&
+                                                                !shippingAddress.trim()
                                                                 ? 'border-amber-300'
                                                                 : 'border-neutral-200'
-                                                        }`}
+                                                            }`}
                                                     />
                                                 </div>
                                             )}
@@ -2015,62 +2136,75 @@ export default function POSPage() {
                         {(cartEngine.listPromoDiscounts > 0 ||
                             wholesaleDiscountList > 0 ||
                             (isHardCurrency && actualFxSavings > 0)) && (
-                            <div className="space-y-1">
-                                {(isHardCurrency
-                                    ? cartEngine.cashPromoDiscounts
-                                    : cartEngine.listPromoDiscounts) > 0 && (
-                                    <div className="flex justify-between items-center text-xs text-emerald-700">
-                                        <span>Descuento promocional</span>
-                                        <span className="font-mono tabular-nums font-medium">
-                                            -{currencySymbol}
-                                            {(isHardCurrency
-                                                ? cartEngine.cashPromoDiscounts
-                                                : cartEngine.listPromoDiscounts
-                                            ).toFixed(2)}
-                                        </span>
-                                    </div>
-                                )}
-                                {(isHardCurrency
-                                    ? wholesaleDiscountCash
-                                    : wholesaleDiscountList) > 0 && (
-                                    <div className="flex justify-between items-center text-xs text-emerald-700">
-                                        <span>Descuento mayorista</span>
-                                        <span className="font-mono tabular-nums font-medium">
-                                            -{currencySymbol}
-                                            {(isHardCurrency
-                                                ? wholesaleDiscountCash
-                                                : wholesaleDiscountList
-                                            ).toFixed(2)}
-                                        </span>
-                                    </div>
-                                )}
-                                {isHardCurrency && actualFxSavings > 0 && (
-                                    <div className="flex justify-between items-center text-xs text-emerald-700">
-                                        <span>Ahorro pago en divisas</span>
-                                        <span className="font-mono tabular-nums font-medium">
-                                            -{currencySymbol}
-                                            {actualFxSavings.toFixed(2)}
-                                        </span>
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                                <div className="space-y-1">
+                                    {(isHardCurrency
+                                        ? cartEngine.cashPromoDiscounts
+                                        : cartEngine.listPromoDiscounts) > 0 && (
+                                            <div className="flex justify-between items-center text-xs text-emerald-700">
+                                                <span>Descuento promocional</span>
+                                                <span className="font-mono tabular-nums font-medium">
+                                                    -{currencySymbol}
+                                                    {(isHardCurrency
+                                                        ? cartEngine.cashPromoDiscounts
+                                                        : cartEngine.listPromoDiscounts
+                                                    ).toFixed(2)}
+                                                </span>
+                                            </div>
+                                        )}
+                                    {(isHardCurrency
+                                        ? wholesaleDiscountCash
+                                        : wholesaleDiscountList) > 0 && (
+                                            <div className="flex justify-between items-center text-xs text-emerald-700">
+                                                <span>Descuento mayorista</span>
+                                                <span className="font-mono tabular-nums font-medium">
+                                                    -{currencySymbol}
+                                                    {(isHardCurrency
+                                                        ? wholesaleDiscountCash
+                                                        : wholesaleDiscountList
+                                                    ).toFixed(2)}
+                                                </span>
+                                            </div>
+                                        )}
+                                    {isHardCurrency && actualFxSavings > 0 && (
+                                        <div className="flex justify-between items-center text-xs text-emerald-700">
+                                            <span>Ahorro pago en divisas</span>
+                                            <span className="font-mono tabular-nums font-medium">
+                                                -{currencySymbol}
+                                                {actualFxSavings.toFixed(2)}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
-                        {/* Aviso Discreto en Modo Proforma cuando existen productos con incentivo en divisas */}
+                       {/* Aviso Discreto en Modo Proforma para pagos en divisas (incluye IGTF 3% si es Especial) */}
                         {operationMode === 'quote' &&
-                            actualFxSavings > 0 &&
-                            hasQuoteHardCurrencyOption && (
+                            hasQuoteHardCurrencyOption &&
+                            (netQuoteFxBenefitUSD > 0 ? (
                                 <div className="mt-2 px-2.5 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200/60 flex items-center justify-between gap-2">
                                     <span className="text-[11px] text-emerald-900 leading-tight">
-                                        Incentivo en divisas disponible al pagar
+                                        {isQuoteIgtfApplicable
+                                            ? 'En divisas (incl. 3% IGTF)'
+                                            : 'Incentivo en divisas al pagar'}
                                     </span>
                                     <span className="text-[11px] font-mono tabular-nums font-semibold text-emerald-800 shrink-0">
                                         -{currencySymbol}
-                                        {actualFxSavings.toFixed(2)} ({currencySymbol}
-                                        {totalCashWithTaxUSD.toFixed(2)})
+                                        {netQuoteFxBenefitUSD.toFixed(2)} ({currencySymbol}
+                                        {totalCashQuoteFinalUSD.toFixed(2)})
                                     </span>
                                 </div>
-                            )}
+                            ) : isQuoteIgtfApplicable && quoteCashIgtfUSD > 0 ? (
+                                <div className="mt-2 px-2.5 py-2 rounded-lg bg-amber-50/70 border border-amber-200/60 flex items-center justify-between gap-2">
+                                    <span className="text-[11px] text-amber-900 leading-tight">
+                                        En divisas aplica +3% IGTF
+                                    </span>
+                                    <span className="text-[11px] font-mono tabular-nums font-semibold text-amber-800 shrink-0">
+                                        +{currencySymbol}
+                                        {quoteCashIgtfUSD.toFixed(2)} ({currencySymbol}
+                                        {totalCashQuoteFinalUSD.toFixed(2)})
+                                    </span>
+                                </div>
+                            ) : null)}
 
                         <div className="flex justify-between items-center text-xs text-neutral-500">
                             <span>
@@ -2083,6 +2217,15 @@ export default function POSPage() {
                                     : `${currencySymbol}0.00`}
                             </span>
                         </div>
+                        {posIgtfAmountUSD > 0 && (
+                            <div className="flex justify-between items-center text-xs font-semibold text-amber-700">
+                                <span>IGTF (3% Pago en Divisas)</span>
+                                <span className="font-mono tabular-nums">
+                                    +{currencySymbol}
+                                    {posIgtfAmountUSD.toFixed(2)}
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     {/* Bloque Dual de Totales ($ / Bs BCV) */}
@@ -2111,15 +2254,51 @@ export default function POSPage() {
                         </div>
                     </div>
 
+                    {operationMode === 'paid' && store?.digital_invoicing_active && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const next = !emitFiscalOnPosSale
+                                setEmitFiscalOnPosSale(next)
+                                if (next) setIsCustomerPanelOpen(true)
+                            }}
+                            className={`w-full mb-2.5 px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                                emitFiscalOnPosSale
+                                    ? 'bg-emerald-50/70 border-emerald-200/80 text-emerald-950'
+                                    : 'bg-[#FAFAFC] border-neutral-200/80 text-neutral-600 hover:border-neutral-300'
+                            }`}
+                        >
+                            <div className="flex items-center gap-2 min-w-0">
+                                <FileCheck2
+                                    size={14}
+                                    className={
+                                        emitFiscalOnPosSale ? 'text-emerald-700' : 'text-neutral-400'
+                                    }
+                                />
+                                <span className="text-[11px] font-semibold truncate">
+                                    Timbrar Factura SENIAT al cobrar
+                                </span>
+                            </div>
+                            <span
+                                className={`px-2 py-0.5 rounded font-mono text-[9px] font-bold uppercase shrink-0 ${
+                                    emitFiscalOnPosSale
+                                        ? 'bg-emerald-700 text-white'
+                                        : 'bg-neutral-200/80 text-neutral-600'
+                                }`}
+                            >
+                                {emitFiscalOnPosSale ? 'Sí' : 'No'}
+                            </span>
+                        </button>
+                    )}
+
                     <button
                         type="button"
                         onClick={() => handleCheckout(operationMode)}
                         disabled={isSubmitting || cart.length === 0}
-                        className={`w-full h-12 px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all duration-150 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98] cursor-pointer ${
-                            operationMode === 'quote'
+                        className={`w-full h-12 px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all duration-150 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98] cursor-pointer ${operationMode === 'quote'
                                 ? 'bg-white text-neutral-950 border border-neutral-300 hover:bg-neutral-50'
                                 : 'bg-neutral-950 text-white hover:bg-neutral-800'
-                        }`}
+                            }`}
                     >
                         {isSubmitting ? (
                             <Loader2 size={16} className="animate-spin" />
@@ -2192,8 +2371,8 @@ export default function POSPage() {
                                                 handleAddToCart(selectedProductForVariant, v)
                                             }
                                             className={`flex items-center justify-between p-3 rounded-xl text-left transition-colors border ${isOutOfStock
-                                                    ? 'bg-neutral-50 border-neutral-100 opacity-50 cursor-not-allowed'
-                                                    : 'bg-white border-neutral-200/80 hover:border-neutral-900 active:scale-[0.99] cursor-pointer'
+                                                ? 'bg-neutral-50 border-neutral-100 opacity-50 cursor-not-allowed'
+                                                : 'bg-white border-neutral-200/80 hover:border-neutral-900 active:scale-[0.99] cursor-pointer'
                                                 }`}
                                         >
                                             <div>

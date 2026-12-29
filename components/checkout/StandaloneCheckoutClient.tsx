@@ -15,15 +15,17 @@ interface StandaloneCheckoutClientProps {
     mode: 'catalog' | 'custom_amount';
     items: any[];
     allow_split_payments: boolean;
-    min_split_amount_usd: number;
+  min_split_amount_usd: number;
   };
   rates: { usd: number; eur: number };
+  promotions?: any[];
 }
 
 export default function StandaloneCheckoutClient({
   store,
   link,
   rates,
+  promotions = [],
 }: StandaloneCheckoutClientProps) {
   const [orderSuccess, setOrderSuccess] = useState<{
     
@@ -91,8 +93,8 @@ export default function StandaloneCheckoutClient({
         image: item.image || item.imageUrl || store.logo_url || '',
         quantity: Number(item.quantity || 1),
         variantInfo: item.variantInfo || item.variantLabel || null,
-        requiresShipping: item.requiresShipping !== false,
-        isTaxExempt: item.isTaxExempt ?? true,
+      requiresShipping: item.requiresShipping !== false,
+        isTaxExempt: item.isTaxExempt ?? (link.mode === 'custom_amount'),
         productWholesaleActive: Boolean(item.productWholesaleActive),
         productWholesaleMinQty: Number(item.productWholesaleMinQty || 6),
         productWholesaleDiscountPct: Number(item.productWholesaleDiscountPct || 0),
@@ -100,13 +102,13 @@ export default function StandaloneCheckoutClient({
     });
   }, [link, store.logo_url]);
 
-  // 3. Ejecución del motor financiero cartLogic con soporte de mayorista y divisas
+  // 3. Ejecución del motor financiero cartLogic con soporte de campañas, mayorista e IVA
   const isStrictTax = store.fiscal_profile === 'ordinary' || store.fiscal_profile === 'special';
   const wholesaleConfig = store.wholesale_config || { active: false, min_items: 6, discount_percentage: 0 };
 
   const cartEngine = useMemo(() => {
-    return calculateCartEngine(overrideItems, [], isStrictTax, wholesaleConfig);
-  }, [overrideItems, isStrictTax, wholesaleConfig]);
+    return calculateCartEngine(overrideItems, promotions, isStrictTax, wholesaleConfig);
+  }, [overrideItems, promotions, isStrictTax, wholesaleConfig]);
 
 return (
     <div
@@ -258,10 +260,10 @@ return (
                 </a>
               </motion.div>
             ) : (
-              <CheckoutProcess
+          <CheckoutProcess
                 storeId={store.id}
                 storeConfig={store}
-                currency="usd"
+                currency={store.currency_type === 'eur' ? 'eur' : 'usd'}
                 rates={rates}
                 phone={store.phone || ''}
                 cartEngine={cartEngine}

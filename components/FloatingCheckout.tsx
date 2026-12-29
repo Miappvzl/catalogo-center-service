@@ -434,37 +434,70 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
 
     const isWholesaleActive = wholesale.active && globalEligibleCount >= wholesale.min_items;
 
+  const afterItemDiscountsList = Math.max(0, cartEngine.finalBsModeUSD - wholesaleDiscountList);
+    const afterItemDiscountsCash = Math.max(0, cartEngine.finalCashModeUSD - wholesaleDiscountCash);
+
     const affiliate = storeConfig?.affiliate_config || { active: false, buyer_discount_pct: 0 };
     const isAffiliateActive = affiliate.active && affiliateCode;
-    const affiliateDiscountList = isAffiliateActive ? (cartEngine.finalBsModeUSD * (affiliate.buyer_discount_pct / 100)) : 0;
-    const affiliateDiscountCash = isAffiliateActive ? (cartEngine.finalCashModeUSD * (affiliate.buyer_discount_pct / 100)) : 0;
-
-    // --- 🚀 LÓGICA DE IMPUESTOS PÚBLICOS (SENIAT) ---
-    const taxPct = storeConfig?.default_tax_percentage || 16;
-
-    const totalDiscountsList = wholesaleDiscountList + affiliateDiscountList;
-    const discountMultiplier = cartEngine.totalListNominal > 0
-        ? (1 - (totalDiscountsList / cartEngine.totalListNominal))
-        : 1;
-
-    // 🚀 O(1) DIRECTO: processedItem ya conserva isTaxExempt del ítem original
-    const safeTaxableSubtotalList = useMemo(() => {
-        return cartEngine.processedItems.reduce((acc: number, processedItem: any) => {
-            const isExempt = processedItem?.isTaxExempt === true;
-            return isExempt ? acc : acc + (processedItem.finalListPrice * processedItem.quantity);
-        }, 0);
-    }, [cartEngine.processedItems]);
-
-    // El IVA se calcula solo sobre los productos gravables, ajustados por los descuentos
-    const step1TaxAmountUSD = isStrictTax
-        ? (safeTaxableSubtotalList * discountMultiplier) * (taxPct / 100)
+    const affiliateDiscountList = isAffiliateActive
+        ? Number((afterItemDiscountsList * (affiliate.buyer_discount_pct / 100)).toFixed(2))
+        : 0;
+    const affiliateDiscountCash = isAffiliateActive
+        ? Number((afterItemDiscountsCash * (affiliate.buyer_discount_pct / 100)).toFixed(2))
         : 0;
 
-    // --- TOTALES FINALES DEL PASO 1 ---
-    const step1GrandTotalUSD = Math.max(0, (cartEngine.finalBsModeUSD - totalDiscountsList) + step1TaxAmountUSD);
+    // --- 🚀 LÓGICA DE IMPUESTOS PÚBLICOS (SENIAT - SIN DOBLE DESCUENTO MAYORISTA) ---
+    const taxPct = storeConfig?.default_tax_percentage || 16;
+
+    // 🚀 Bases imponibles exactas (promos y mayorista ya vienen descontados en finalListPrice / finalCashPrice)
+    const { safeTaxableSubtotalList, safeTaxableSubtotalCash } = useMemo(() => {
+        return cartEngine.processedItems.reduce(
+            (acc: { safeTaxableSubtotalList: number; safeTaxableSubtotalCash: number }, item: any) => {
+                if (item?.isTaxExempt === true) return acc;
+                return {
+                    safeTaxableSubtotalList: acc.safeTaxableSubtotalList + item.finalListPrice * item.quantity,
+                    safeTaxableSubtotalCash: acc.safeTaxableSubtotalCash + item.finalCashPrice * item.quantity,
+                };
+            },
+            { safeTaxableSubtotalList: 0, safeTaxableSubtotalCash: 0 }
+        );
+    }, [cartEngine.processedItems]);
+
+    // Solo prorrateamos descuentos a nivel de orden (afiliado), nunca mayorista de nuevo
+    const affiliateMultList =
+        afterItemDiscountsList > 0
+            ? Math.max(0, 1 - affiliateDiscountList / afterItemDiscountsList)
+            : 1;
+    const affiliateMultCash =
+        afterItemDiscountsCash > 0
+            ? Math.max(0, 1 - affiliateDiscountCash / afterItemDiscountsCash)
+            : 1;
+
+    const step1TaxAmountUSD = isStrictTax
+        ? Number((safeTaxableSubtotalList * affiliateMultList * (taxPct / 100)).toFixed(2))
+        : 0;
+    const step1TaxAmountCashUSD = isStrictTax
+        ? Number((safeTaxableSubtotalCash * affiliateMultCash * (taxPct / 100)).toFixed(2))
+        : 0;
+
+    // --- TOTALES FINALES DEL PASO 1 (Sincronizados 1:1 con Checkout, POS y ABC Digital) ---
+    const step1GrandTotalUSD = Number(
+        Math.max(0, afterItemDiscountsList - affiliateDiscountList + step1TaxAmountUSD).toFixed(2)
+    );
     const step1GrandTotalBs = step1GrandTotalUSD * activeRate;
-    const step1CashUSD = Math.max(0, (cartEngine.finalCashModeUSD - wholesaleDiscountCash - affiliateDiscountCash) + step1TaxAmountUSD);
-    const step1FxSavings = Math.max(0, step1GrandTotalUSD - step1CashUSD);
+
+    const step1CashBeforeIgtfUSD = Number(
+        Math.max(0, afterItemDiscountsCash - affiliateDiscountCash + step1TaxAmountCashUSD).toFixed(2)
+    );
+    const isStep1IgtfActive =
+        fiscalProfile === 'special' &&
+        Boolean(storeConfig?.digital_invoicing_active) &&
+        Boolean(storeConfig?.igtf_active);
+    const step1CashIgtfUSD = isStep1IgtfActive
+        ? Number((step1CashBeforeIgtfUSD * 0.03).toFixed(2))
+        : 0;
+    const step1CashUSD = Number((step1CashBeforeIgtfUSD + step1CashIgtfUSD).toFixed(2));
+    const step1FxSavings = Math.max(0, Number((step1GrandTotalUSD - step1CashUSD).toFixed(2)));
 
     // 💎 RESOLUTOR POLIMÓRFICO DEL INTERIOR DE LA BOLSA POR PLANTILLA
     const cardStyle = activeTheme.layout?.card_style || 'standard';
@@ -1622,12 +1655,13 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                                 <span className="text-xs font-bold text-[var(--store-text-main)] tracking-tight leading-snug">
                                                                     {activeFxPaymentSummary}
                                                                 </span>
-                                                                <span className="text-[11px] font-normal text-[var(--store-surface-text)] mt-0.5 leading-snug">
+                                                              <span className="text-[11px] font-normal text-[var(--store-surface-text)] mt-0.5 leading-snug">
                                                                     Tu total baja a{' '}
                                                                     <strong className="font-mono font-bold text-[var(--store-incentive)] tabular-nums">
                                                                         {formatUSD(step1CashUSD)}
                                                                     </strong>{' '}
-                                                                    (ahorras {formatUSD(step1FxSavings)})
+                                                                    (ahorras {formatUSD(step1FxSavings)}
+                                                                    {isStep1IgtfActive ? ' · incl. 3% IGTF' : ''})
                                                                 </span>
                                                             </div>
                                                         </div>

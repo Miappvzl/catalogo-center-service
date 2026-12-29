@@ -104,12 +104,19 @@ export default async function QuickPaymentPage({ params }: PageProps) {
     );
   }
 
-  // 5. Consultar tasa oficial de app_config (Tasa Flotante en Vivo)
-  const { data: config } = await supabase
-    .from('app_config')
-    .select('usd_rate, eur_rate, google_maps_api_key')
-    .eq('id', 1)
-    .single();
+ // 5. Consultar tasa oficial de app_config y promociones activas en paralelo
+  const [{ data: config }, { data: promotions }] = await Promise.all([
+    supabase
+      .from('app_config')
+      .select('usd_rate, eur_rate, google_maps_api_key')
+      .eq('id', 1)
+      .single(),
+    supabase
+      .from('promotions')
+      .select('*')
+      .eq('store_id', store.id)
+      .eq('is_active', true),
+  ]);
 
   const rates = {
     usd: Number(config?.usd_rate || 0),
@@ -126,6 +133,7 @@ export default async function QuickPaymentPage({ params }: PageProps) {
       store={storeWithMaps}
       link={link}
       rates={rates}
+      promotions={promotions || []}
     />
   );
 }

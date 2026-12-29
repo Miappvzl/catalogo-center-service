@@ -29,14 +29,16 @@ import {
     Check,
     Copy,
     X,
-    Sparkles,
+   Sparkles,
     ShieldCheck,
-    Calendar
+    Calendar,
+    FileCheck2
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getSupabase } from '@/lib/supabase-client'
 import {
     PREZISO_BILLING,
+    PREZISO_FISCAL_ADDON,
     evaluateStoreSubscription,
     StoreSubscriptionEvaluation
 } from '@/lib/config/billing'
@@ -103,6 +105,13 @@ type BossModalState =
           store: EnrichedStore
           errorMsg: string | null
       }
+    | {
+          type: 'fiscal_addon'
+          store: EnrichedStore
+          action: 'activate' | 'trial' | 'suspend'
+          days: string
+          customPriceUsd: string
+      }
     | null
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -129,6 +138,7 @@ export default function SuperAdminPage() {
     const [isAuthorized, setIsAuthorized] = useState(false)
     const [expandedStoreId, setExpandedStoreId] = useState<string | null>(null)
 
+const [fiscalConfigs, setFiscalConfigs] = useState<Record<string, any>>({})
     // Estados de Modales Nativos Graphite y Toasts (0 SweetAlert2)
     const [activeModal, setActiveModal] = useState<BossModalState>(null)
     const [modalSubmitting, setModalSubmitting] = useState(false)
@@ -181,9 +191,15 @@ export default function SuperAdminPage() {
 
                 return { ...st, referrerName }
             })
-
-            setStores(enriched)
+setStores(enriched)
         }
+        try {
+            const fiscalRes = await fetch('/api/boss/fiscal-addon', { cache: 'no-store' })
+            if (fiscalRes.ok) {
+                const fiscalData = await fiscalRes.json()
+                setFiscalConfigs(fiscalData.configs || {})
+            }
+        } catch {}
         setLoading(false)
     }, [supabase])
 
@@ -355,6 +371,63 @@ export default function SuperAdminPage() {
             store,
             errorMsg: null
         })
+    }
+
+    const openFiscalAddonModal = (store: EnrichedStore) => {
+        const current = fiscalConfigs[store.id]
+        const isCurrentlyActive =
+            current?.addon_status === 'active' || current?.addon_status === 'trial'
+        setActiveModal({
+            type: 'fiscal_addon',
+            store,
+            action: isCurrentlyActive ? 'activate' : 'trial',
+            days: isCurrentlyActive ? '30' : String(PREZISO_FISCAL_ADDON.trialDays),
+            customPriceUsd:
+                current?.addon_custom_price_usd !== null &&
+                current?.addon_custom_price_usd !== undefined
+                    ? String(current.addon_custom_price_usd)
+                    : ''
+        })
+    }
+
+    const handleConfirmFiscalAddon = async () => {
+        if (!activeModal || activeModal.type !== 'fiscal_addon') return
+        setModalSubmitting(true)
+        try {
+            const res = await fetch('/api/boss/fiscal-addon', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    storeId: activeModal.store.id,
+                    action: activeModal.action,
+                    days: parseInt(activeModal.days, 10) || 30,
+                    customPriceUsd:
+                        activeModal.customPriceUsd.trim() !== ''
+                            ? parseFloat(activeModal.customPriceUsd)
+                            : null
+                })
+            })
+            const data = await res.json()
+            if (!res.ok) throw new Error(data.error || 'Error actualizando Add-on fiscal')
+
+            setFiscalConfigs((prev) => ({
+                ...prev,
+                [activeModal.store.id]: data.config
+            }))
+            setActiveModal(null)
+            notifyToast(
+                activeModal.action === 'suspend'
+                    ? 'Add-on Fiscal Suspendido'
+                    : activeModal.action === 'trial'
+                      ? 'Prueba Fiscal Activada'
+                      : 'Add-on Fiscal Activado',
+                `${activeModal.store.name} actualizada correctamente.`
+            )
+        } catch (err: any) {
+            notifyToast('Error Add-on Fiscal', err?.message || 'Intenta nuevamente.', 'error')
+        } finally {
+            setModalSubmitting(false)
+        }
     }
 
     const openImpersonateModal = async (store: EnrichedStore) => {
@@ -1096,6 +1169,22 @@ export default function SuperAdminPage() {
                                                                             <Users size={8} /> Afiliado: {store.referrerName}
                                                                         </span>
                                                                     )}
+
+                                                                    {(fiscalConfigs[store.id]?.addon_status === 'active' ||
+                                                                        fiscalConfigs[store.id]?.addon_status === 'trial') && (
+                                                                        <span
+                                                                            className={`inline-flex items-center gap-1 text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                                                                fiscalConfigs[store.id]?.addon_status === 'active'
+                                                                                    ? 'bg-[#c0de08]/10 text-[#c0de08] border-[#c0de08]/30'
+                                                                                    : 'bg-sky-500/10 text-sky-400 border-sky-500/25'
+                                                                            }`}
+                                                                        >
+                                                                            <FileCheck2 size={8} />
+                                                                            {fiscalConfigs[store.id]?.addon_status === 'active'
+                                                                                ? 'SENIAT'
+                                                                                : 'SENIAT Trial'}
+                                                                        </span>
+                                                                    )}
                                                                 </div>
 
                                                                 <Link
@@ -1202,6 +1291,21 @@ export default function SuperAdminPage() {
                                                                 <span className="hidden xl:inline">
                                                                     {ev.isTrial ? 'A Suscriptor' : 'A Prueba'}
                                                                 </span>
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openFiscalAddonModal(store)}
+                                                                className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5 active:scale-95 border cursor-pointer ${
+                                                                    fiscalConfigs[store.id]?.addon_status === 'active' ||
+                                                                    fiscalConfigs[store.id]?.addon_status === 'trial'
+                                                                        ? 'bg-[#121212] border-[#c0de08]/40 text-[#c0de08] hover:bg-[#c0de08]/10'
+                                                                        : 'bg-[#121212] border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800'
+                                                                }`}
+                                                                title="Gestionar Add-on Facturación Digital SENIAT"
+                                                            >
+                                                                <FileCheck2 size={12} />
+                                                                <span className="hidden xl:inline">Fiscal</span>
                                                             </button>
 
                                                             <button
@@ -1437,6 +1541,23 @@ export default function SuperAdminPage() {
 
                                                             <button
                                                                 type="button"
+                                                                onClick={() => openFiscalAddonModal(store)}
+                                                                className="col-span-2 bg-[#1A1A1A] border border-[#c0de08]/30 text-[#c0de08] text-[10px] font-bold uppercase tracking-wider py-2.5 rounded-lg hover:bg-[#c0de08]/10 transition-colors flex items-center justify-center gap-1.5 active:scale-95"
+                                                            >
+                                                                <FileCheck2 size={12} />
+                                                                <span>
+                                                                    Add-on Facturación Digital (
+                                                                    {fiscalConfigs[store.id]?.addon_status === 'active'
+                                                                        ? 'Activo'
+                                                                        : fiscalConfigs[store.id]?.addon_status === 'trial'
+                                                                          ? 'Prueba'
+                                                                          : 'Inactivo'}
+                                                                    )
+                                                                </span>
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
                                                                 onClick={() => openCustomPriceModal(store)}
                                                                 className="bg-[#1A1A1A] border border-neutral-800 text-neutral-300 text-[10px] font-bold uppercase tracking-wider py-2.5 rounded-lg hover:bg-neutral-800 transition-colors flex flex-col items-center justify-center gap-1 active:scale-95"
                                                             >
@@ -1543,6 +1664,7 @@ export default function SuperAdminPage() {
                                         {activeModal.type === 'impersonate' && 'Acceso Criptográfico'}
                                         {activeModal.type === 'pause_store' && 'Suspensión Inmediata'}
                                         {activeModal.type === 'delete_store' && 'Destrucción de Registro'}
+                                        {activeModal.type === 'fiscal_addon' && 'Add-on Facturación Digital'}
                                     </span>
                                 </div>
                                 <button
@@ -1990,6 +2112,121 @@ export default function SuperAdminPage() {
                                         >
                                             {modalSubmitting && <Loader2 size={13} className="animate-spin" />}
                                             <span>Destruir Tienda</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                            {/* 8. MODAL: ADD-ON FACTURACIÓN DIGITAL (SENIAT / ABC DIGITAL) */}
+                            {activeModal.type === 'fiscal_addon' && (
+                                <div className="p-6 space-y-5">
+                                    <div>
+                                        <h3 className="text-base font-bold text-white tracking-tight">
+                                            {activeModal.store.name}
+                                        </h3>
+                                        <p className="text-xs text-neutral-400 mt-0.5">
+                                            Controla el acceso al Add-on de Facturación Digital (${PREZISO_FISCAL_ADDON.priceUSD}/mes base).
+                                        </p>
+                                    </div>
+
+                                    <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#101010] border border-neutral-800 rounded-xl">
+                                        {[
+                                            { id: 'activate', label: 'Activar', activeCls: 'bg-[#c0de08] text-black' },
+                                            { id: 'trial', label: 'Prueba', activeCls: 'bg-sky-400 text-black' },
+                                            { id: 'suspend', label: 'Suspender', activeCls: 'bg-rose-600 text-white' }
+                                        ].map((opt) => (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    setActiveModal({
+                                                        ...activeModal,
+                                                        action: opt.id as any,
+                                                        days: opt.id === 'trial' ? '7' : '30'
+                                                    })
+                                                }
+                                                className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                    activeModal.action === opt.id
+                                                        ? opt.activeCls
+                                                        : 'text-neutral-400 hover:text-white'
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    {activeModal.action !== 'suspend' && (
+                                        <div className="space-y-4">
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-mono text-neutral-400 uppercase tracking-widest block">
+                                                    Duración (Días)
+                                                </label>
+                                                <div className="grid grid-cols-4 gap-1.5">
+                                                    {['7', '30', '90', '365'].map((d) => (
+                                                        <button
+                                                            key={d}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setActiveModal({ ...activeModal, days: d })
+                                                            }
+                                                            className={`py-1.5 rounded-lg font-mono text-xs font-bold border cursor-pointer ${
+                                                                activeModal.days === d
+                                                                    ? 'bg-white text-black border-white'
+                                                                    : 'bg-[#101010] text-neutral-400 border-neutral-800'
+                                                            }`}
+                                                        >
+                                                            +{d}d
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    value={activeModal.days}
+                                                    onChange={(e) =>
+                                                        setActiveModal({ ...activeModal, days: e.target.value })
+                                                    }
+                                                    className="w-full px-3.5 py-2 bg-[#101010] border border-neutral-800 rounded-xl text-sm font-mono text-white text-center outline-none"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[10px] font-mono text-neutral-400 uppercase tracking-widest block mb-1.5">
+                                                    Tarifa Especial Add-on USD (Opcional)
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    value={activeModal.customPriceUsd}
+                                                    onChange={(e) =>
+                                                        setActiveModal({
+                                                            ...activeModal,
+                                                            customPriceUsd: e.target.value
+                                                        })
+                                                    }
+                                                    placeholder={`${PREZISO_FISCAL_ADDON.priceUSD} (Tarifa estándar)`}
+                                                    className="w-full px-3.5 py-2 bg-[#101010] border border-neutral-800 rounded-xl text-xs font-mono text-white outline-none"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="flex items-center justify-end gap-2 pt-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveModal(null)}
+                                            className="px-4 py-2.5 rounded-xl border border-neutral-800 text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-white cursor-pointer"
+                                        >
+                                            Cancelar
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={modalSubmitting}
+                                            onClick={handleConfirmFiscalAddon}
+                                            className="px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-black text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
+                                        >
+                                            {modalSubmitting && <Loader2 size={13} className="animate-spin" />}
+                                            <span>Aplicar Cambios</span>
                                         </button>
                                     </div>
                                 </div>

@@ -29,6 +29,82 @@ export const PREZISO_BILLING = {
     }
 }
 
+export const PREZISO_FISCAL_ADDON = {
+    // 🚀 SWITCH MAESTRO DE LANZAMIENTO:
+    // true  = Muestra "Próximamente" y captura clientes en Lista Prioritaria por WhatsApp
+    // false = Muestra "Disponible ahora" con botón de activación directa
+    isComingSoon: true,
+
+    name: 'Facturación Digital SENIAT',
+    providerName: 'ABC Digital Printing',
+    priceUSD: 14.99, // Precio referencial actual (se ajusta en 1 línea al cerrar comisión con ABC)
+    trialDays: 7,
+
+    // Datos comerciales transparentes de la Imprenta Digital (PDF oficial ABC Digital)
+    abcPackPriceUSD: 15.0,
+    abcPackDocsCount: 100,
+    abcDocUnitPriceUSD: 0.15,
+    estimatedActivationTime: '2 a 3 días hábiles',
+    abcPortalUrl: 'https://home.abcdigitalprinting.com',
+    systemRegistrationTag: 'Preziso v1.0 (Integración Validada)',
+    developerContactFallback: 'Equipo Técnico Preziso · prezisoplatform@gmail.com',
+
+    abcOnboardingRequirements: [
+        'Copia de tu R.I.F. vigente en formato PDF',
+        'Razón Social exacta tal como aparece en el R.I.F.',
+        'Dirección Fiscal completa de tu comercio',
+        'Datos del contacto principal (Nombre, C.I., correo y teléfono)',
+    ],
+
+    activationSteps: [
+        {
+            step: '01',
+            title: 'Registro en línea',
+            desc: 'Subes los recaudos de tu empresa en ABC Digital indicando que usas Preziso v1.0.',
+        },
+        {
+            step: '02',
+            title: 'Tu logo y pruebas',
+            desc: 'ABC Digital configura el diseño de tu factura con tu logo y valida las primeras pruebas.',
+        },
+        {
+            step: '03',
+            title: 'Aprobación SENIAT',
+            desc: 'En 2 a 3 días hábiles recibes el visto bueno oficial y empiezas a facturar desde Preziso.',
+        },
+    ],
+
+    generateWaitlistMessage: (
+        storeName: string,
+        storeSlug: string,
+        storeId: string,
+        legalId?: string | null
+    ) => {
+        return (
+            `Hola equipo Preziso, quiero anotarme en el *acceso prioritario de Facturación Digital SENIAT* apenas esté habilitada.\n\n` +
+            `*Tienda:* ${storeName} (${storeSlug}.preziso.shop)\n` +
+            `*RIF:* ${legalId || 'Por registrar'}\n` +
+            `*ID:* ${storeId}\n\n` +
+            `Avísenme apenas abran cupos para activarlo en mi negocio.`
+        )
+    },
+
+    generateActivationMessage: (
+        storeName: string,
+        storeSlug: string,
+        storeId: string,
+        legalId?: string | null
+    ) => {
+        return (
+            `Hola equipo Preziso, quiero activar el módulo de *Facturación Digital SENIAT* en mi tienda.\n\n` +
+            `*Tienda:* ${storeName} (${storeSlug}.preziso.shop)\n` +
+            `*RIF:* ${legalId || 'Por registrar'}\n` +
+            `*ID:* ${storeId}\n\n` +
+            `Quedo atento para iniciar la activación.`
+        )
+    },
+}
+
 export type StoreSubscriptionTier = 'trial' | 'subscriber';
 
 export type StoreLifecycleState =

@@ -2,7 +2,7 @@ import { createClient } from '@/utils/supabaseServer';
 import { notFound } from 'next/navigation';
 import StoreCreditCard from '@/components/passport/StoreCreditCard';
 import { Metadata } from 'next';
-import { UserCircle, Heart, Package, ArrowLeft } from 'lucide-react';
+import { UserCircle, Heart, Package, ArrowLeft, Download, QrCode, FileCheck2 } from 'lucide-react';
 import Link from 'next/link';
 import ShippingProfileForm from '@/components/passport/ShippingProfileForm';
 import { headers } from 'next/headers'; // 🚀 IMPORTACIÓN AGREGADA PARA LECTURA DE HOST EN SSR
@@ -33,10 +33,10 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
   // 🚀 DETECTAR SUBDOMINIO EN EL SERVIDOR PARA ENRUTAMIENTO DE RETORNO SEGURO
   const headersList = await headers();
   const host = headersList.get('host') || '';
-  const isSubdomain = 
-    host.includes('.') && 
-    !host.startsWith('www.') && 
-    !host.includes('localhost') && 
+  const isSubdomain =
+    host.includes('.') &&
+    !host.startsWith('www.') &&
+    !host.includes('localhost') &&
     !host.startsWith('preziso.shop');
 
   // Si estamos en subdominio el inicio es "/", si estamos en subcarpeta o localhost es "/[slug]"
@@ -69,7 +69,7 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
               Inicia sesión para acceder a tu perfil, saldo a favor y favoritos en {store.name}.
             </p>
           </div>
-         <Link 
+          <Link
             href={homeHref} // 🚀 CORREGIDO CON HOMEHREF DINÁMICO
             className="mt-4 bg-black text-white px-8 py-4 rounded-xl font-medium tracking-wide shadow-[0_8px_30px_rgb(0,0,0,0.08)] hover:bg-gray-900 transition-all"
           >
@@ -81,7 +81,7 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
   }
 
   // 3. OBTENER DATOS DEL PASSPORT (Saldo, Historial, Favoritos, Perfil)
-  
+
   // 3.1 Perfil del cliente
   const { data: customer } = await supabase
     .from('customers')
@@ -127,6 +127,17 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
     .eq('store_id', store.id)
     .eq('customer_id', user.id);
 
+    // 3.5 Facturas Fiscales Digitales emitidas para este cliente en esta tienda (protegido por RLS)
+  const { data: fiscalDocs } = await supabase
+    .from('fiscal_documents')
+    .select(
+      'id, document_type, status, numero_control_dig, numero_documento_dig, fecha_emision, total_ves, total_usd, url_documento, created_at'
+    )
+    .eq('store_id', store.id)
+    .in('status', ['issued', 'voided'])
+    .order('created_at', { ascending: false })
+    .limit(20);
+
   return (
     <div className="min-h-screen bg-white font-sans pb-20">
       {/* HEADER MINIMALISTA */}
@@ -148,10 +159,10 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
       </header>
 
       <main className="max-w-5xl mx-auto px-6 pt-8 flex flex-col lg:flex-row gap-12">
-        
+
         {/* COLUMNA IZQUIERDA: MOTOR DE RETENCIÓN (SALDO) */}
         <div className="w-full lg:w-1/3 flex flex-col gap-8">
-          <StoreCreditCard 
+          <StoreCreditCard
             storeName={store.name}
             balanceUsd={balanceUsd}
             ledger={ledger}
@@ -160,19 +171,95 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
           />
 
           {/* 🚀 FORMULARIO CONTENEDOR DE IDENTIDAD UNIFICADA Y CHECKOUT 1-CLICK */}
-          <ShippingProfileForm 
-            customerId={user.id} 
+          <ShippingProfileForm
+            customerId={user.id}
             initialData={{
               full_name: customer?.full_name || '',
               phone: customer?.phone || '',
               dni: customer?.dni || '',
               shipping_details: customer?.shipping_details || {}
-            }} 
+            }}
           />
         </div>
 
         {/* COLUMNA DERECHA: INTENCIÓN DE COMPRA (FAVORITOS) */}
         <div className="w-full lg:w-2/3 flex flex-col gap-8">
+        {/* FACTURAS FISCALES DIGITALES SENIAT DEL COMPRADOR */}
+          {fiscalDocs && fiscalDocs.length > 0 && (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl sm:text-2xl font-semibold text-black tracking-tight flex items-center gap-2.5">
+                  <FileCheck2 size={22} className="text-black" strokeWidth={1.8} />
+                  <span>Mis Facturas Fiscales</span>
+                </h2>
+                <span className="text-xs font-mono text-neutral-500 bg-neutral-100 px-2.5 py-1 rounded-full">
+                  {fiscalDocs.length} {fiscalDocs.length === 1 ? 'documento' : 'documentos'}
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {fiscalDocs.map((doc: any) => {
+                  const isCreditNote = doc.document_type === '02';
+                  const isVoided = doc.status === 'voided';
+                  return (
+                    <div
+                      key={doc.id}
+                      className="bg-white p-4 rounded-2xl border border-neutral-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase tracking-wider border ${
+                              isVoided
+                                ? 'bg-neutral-100 text-neutral-500 border-neutral-200'
+                                : isCreditNote
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200/60'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
+                            }`}
+                          >
+                            {isVoided ? 'Anulada' : isCreditNote ? 'Nota de Crédito' : 'Factura SENIAT'}
+                          </span>
+                          <span className="text-xs font-mono font-bold text-neutral-950">
+                            Control {doc.numero_control_dig}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-mono text-neutral-500">
+                          {doc.fecha_emision} · Bs.{' '}
+                          {Number(doc.total_ves || 0).toLocaleString('es-VE', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          (${Number(doc.total_usd || 0).toFixed(2)})
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <a
+                          href={`/api/admin/fiscal/pdf?id=${doc.id}&download=1`}
+                          download
+                          className="h-9 px-3.5 rounded-xl bg-neutral-950 hover:bg-black text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95"
+                        >
+                          <Download size={13} />
+                          <span>PDF</span>
+                        </a>
+                        {doc.url_documento && (
+                          <a
+                            href={doc.url_documento}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="h-9 px-3.5 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95"
+                          >
+                            <QrCode size={13} />
+                            <span>QR</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           <div className="flex items-center justify-between">
             <h2 className="text-2xl font-semibold text-black tracking-tight flex items-center gap-3">
               <Heart size={24} className="text-black" fill="currentColor" />
@@ -189,7 +276,7 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
               <p className="text-gray-500 font-medium max-w-sm">
                 Aún no tienes productos guardados. Explora el catálogo y guarda lo que te gusta para más tarde.
               </p>
-             <Link 
+              <Link
                 href={homeHref} // 🚀 CORREGIDO CON HOMEHREF DINÁMICO
                 className="mt-2 text-black font-semibold hover:underline underline-offset-4"
               >
@@ -202,8 +289,8 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
                 <div key={fav.id} className="bg-white p-4 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex gap-4 group cursor-pointer">
                   <div className="w-24 h-24 bg-gray-100 rounded-xl overflow-hidden shrink-0 relative">
                     {fav.products?.image_url ? (
-                      <img 
-                        src={getOptimizedUrl(fav.products.image_url)} 
+                      <img
+                        src={getOptimizedUrl(fav.products.image_url)}
                         alt={fav.products.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
@@ -226,7 +313,7 @@ export default async function PassportPage({ params }: { params: Promise<{ slug:
             </div>
           )}
         </div>
-        
+
       </main>
     </div>
   );
