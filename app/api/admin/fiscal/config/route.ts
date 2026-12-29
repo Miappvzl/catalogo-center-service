@@ -33,6 +33,7 @@ function serializeSafeConfig(row: StoreFiscalConfigRow | null) {
       addon_expires_at: null,
       addon_custom_price_usd: null,
       is_addon_operational: false,
+      control_numbers_total: Number((row as any)?.control_numbers_total ?? 0),
       provider: 'abc_digital' as const,
       environment: 'sandbox' as FiscalEnvironment,
       is_enabled: false,
@@ -62,6 +63,7 @@ function serializeSafeConfig(row: StoreFiscalConfigRow | null) {
     addon_activated_at: row.addon_activated_at,
     addon_expires_at: row.addon_expires_at,
     addon_custom_price_usd: row.addon_custom_price_usd,
+    control_numbers_total: Number((row as any)?.control_numbers_total ?? 0),
     is_addon_operational: isFiscalAddonOperational(row),
     provider: row.provider,
     environment: row.environment,
@@ -125,6 +127,21 @@ export async function GET(req: Request) {
       .select('*')
       .eq('store_id', auth.store.id)
       .maybeSingle()
+
+      const { count: usedControlCount } = await supabaseAdmin
+      .from('fiscal_documents')
+      .select('id', { count: 'exact', head: true })
+      .eq('store_id', auth.store.id)
+      .eq('environment', (configRow as any)?.environment || 'sandbox')
+      .in('status', ['issued', 'voided'])
+
+    return NextResponse.json({
+      store: auth.store,
+      config: {
+        ...serializeSafeConfig((configRow as StoreFiscalConfigRow | null) ?? null),
+        control_numbers_used: Number(usedControlCount || 0),
+      },
+    })
 
     return NextResponse.json({
       store: auth.store,
@@ -204,6 +221,10 @@ export async function POST(req: Request) {
           ? body.use_auto_numbering
           : existing?.use_auto_numbering ?? false,
       next_invoice_number: Math.max(1, Number(body.next_invoice_number ?? existing?.next_invoice_number ?? 1)),
+      control_numbers_total: Math.max(
+        0,
+        Number(body.control_numbers_total ?? (existing as any)?.control_numbers_total ?? 100)
+      ),
       next_credit_note_number: Math.max(
         1,
         Number(body.next_credit_note_number ?? existing?.next_credit_note_number ?? 1)
@@ -245,7 +266,7 @@ export async function POST(req: Request) {
       throw saveErr || new Error('No se pudo guardar la configuración fiscal.')
     }
 
-   const effectiveIgtfActive =
+    const effectiveIgtfActive =
       effectiveEnabled &&
       addonOperational &&
       auth.store.fiscal_profile === 'special' &&

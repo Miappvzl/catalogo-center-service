@@ -65,13 +65,11 @@ const FlatSwitch = ({
     type="button"
     disabled={disabled}
     onClick={onClick}
-    className={`w-10 h-5.5 rounded-full border flex items-center px-0.5 shrink-0 transition-colors duration-200 ${
-      disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-    } ${
-      active
+    className={`w-10 h-5.5 rounded-full border flex items-center px-0.5 shrink-0 transition-colors duration-200 ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+      } ${active
         ? 'bg-neutral-950 border-transparent justify-end'
         : 'bg-neutral-100 border-neutral-200/80 justify-start'
-    }`}
+      }`}
   >
     <motion.div
       layout
@@ -113,6 +111,7 @@ export default function DigitalInvoicingSetupCard({
   const [notifyEmail, setNotifyEmail] = useState(true)
   const [regimenEsp, setRegimenEsp] = useState('')
   const [detectedSeries, setDetectedSeries] = useState<Array<{ serie: string; activa: boolean }>>([])
+  const [controlNumbersTotal, setControlNumbersTotal] = useState(500)
   const [testFeedback, setTestFeedback] = useState<{
     ok: boolean
     message: string
@@ -133,6 +132,7 @@ export default function DigitalInvoicingSetupCard({
     setIgtfEnabled(cfg.igtf_enabled)
     setNotifyEmail(cfg.notify_customer_email)
     setRegimenEsp(cfg.regimen_esp_tributacion || '')
+    setControlNumbersTotal(Number((cfg as any).control_numbers_total ?? 500))
     setDetectedSeries(cfg.detected_series || [])
   }, [])
 
@@ -237,6 +237,7 @@ export default function DigitalInvoicingSetupCard({
           igtf_enabled: store?.fiscal_profile === 'special' ? igtfEnabled : false,
           notify_customer_email: notifyEmail,
           regimen_esp_tributacion: regimenEsp,
+          control_numbers_total: controlNumbersTotal,
         }),
       })
       const data = await res.json()
@@ -262,7 +263,7 @@ export default function DigitalInvoicingSetupCard({
   }
 
 
- // TARJETA EDITORIAL EN AJUSTES CUANDO EL ADD-ON NO ESTÁ ACTIVO
+  // TARJETA EDITORIAL EN AJUSTES CUANDO EL ADD-ON NO ESTÁ ACTIVO
   if (!config?.is_addon_operational) {
     const isComingSoon = PREZISO_FISCAL_ADDON.isComingSoon
     return (
@@ -321,11 +322,10 @@ export default function DigitalInvoicingSetupCard({
               Imprenta Digital (ABC Digital Printing)
             </h2>
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-widest border ${
-                config.addon_status === 'trial'
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-widest border ${config.addon_status === 'trial'
                   ? 'bg-sky-50 text-sky-700 border-sky-200/60'
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
-              }`}
+                }`}
             >
               <ShieldCheck size={10} />
               {config.addon_status === 'trial' ? 'Prueba Activa' : 'Add-on Activo'}
@@ -365,22 +365,20 @@ export default function DigitalInvoicingSetupCard({
           <button
             type="button"
             onClick={() => setEnvironment('sandbox')}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              environment === 'sandbox'
+            className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${environment === 'sandbox'
                 ? 'bg-white text-neutral-950 shadow-2xs border border-neutral-200/60'
                 : 'text-neutral-500 hover:text-neutral-900'
-            }`}
+              }`}
           >
             Sandbox (Pruebas Demo)
           </button>
           <button
             type="button"
             onClick={() => setEnvironment('production')}
-            className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              environment === 'production'
+            className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${environment === 'production'
                 ? 'bg-neutral-950 text-white shadow-2xs'
                 : 'text-neutral-500 hover:text-neutral-900'
-            }`}
+              }`}
           >
             Producción (SENIAT Real)
           </button>
@@ -510,11 +508,10 @@ export default function DigitalInvoicingSetupCard({
 
         {testFeedback && (
           <div
-            className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
-              testFeedback.ok
+            className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${testFeedback.ok
                 ? 'bg-emerald-50/70 border-emerald-200/70 text-emerald-900'
                 : 'bg-rose-50/70 border-rose-200/70 text-rose-900'
-            }`}
+              }`}
           >
             {testFeedback.ok ? (
               <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
@@ -539,16 +536,14 @@ export default function DigitalInvoicingSetupCard({
                     key={`${s.serie}-${idx}`}
                     type="button"
                     onClick={() => setSerie(s.serie)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                      isSelected
+                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${isSelected
                         ? 'bg-neutral-950 text-white border-neutral-950'
                         : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                    }`}
+                      }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        s.activa ? 'bg-emerald-400' : 'bg-neutral-300'
-                      }`}
+                      className={`w-1.5 h-1.5 rounded-full ${s.activa ? 'bg-emerald-400' : 'bg-neutral-300'
+                        }`}
                     />
                     <span>{label}</span>
                   </button>
@@ -603,7 +598,23 @@ export default function DigitalInvoicingSetupCard({
           </select>
         </div>
 
-        <div>
+       <div>
+          <label className="text-[10px] font-mono font-semibold text-neutral-500 uppercase tracking-widest mb-1.5 block">
+            Lote de Números de Control (Comprados a ABC)
+          </label>
+          <input
+            type="number"
+            min={0}
+            value={controlNumbersTotal === 0 ? '' : controlNumbersTotal}
+            onChange={(e) =>
+              setControlNumbersTotal(Math.max(0, parseInt(e.target.value || '0', 10) || 0))
+            }
+            placeholder="Ej: 100 o 500"
+            className="w-full bg-neutral-50/50 border border-neutral-200/75 rounded-lg px-3.5 py-2.5 text-xs font-mono font-semibold text-neutral-950 focus:bg-white focus:border-neutral-950 outline-none"
+          />
+        </div>
+
+        <div className="md:col-span-2">
           <label className="text-[10px] font-mono font-semibold text-neutral-500 uppercase tracking-widest mb-1.5 block">
             Régimen Especial (Opcional · Catálogo 4)
           </label>

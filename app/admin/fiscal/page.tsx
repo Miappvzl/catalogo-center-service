@@ -2,10 +2,8 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
 import {
   FileCheck2,
-  ShieldCheck,
   Loader2,
   Download,
   Search,
@@ -17,12 +15,11 @@ import {
   FileText,
   SlidersHorizontal,
   ArrowUpRight,
-  Receipt,
   Check,
   X,
-  Clock,
-  Sparkles,
+  ShieldCheck,
 } from 'lucide-react'
+import { motion } from 'framer-motion'
 import { toast } from 'sonner'
 import { getSupabase } from '@/lib/supabase-client'
 import DigitalInvoicingSetupCard from '@/components/admin/DigitalInvoicingSetupCard'
@@ -44,6 +41,41 @@ function getCurrentMonthCaracas(): string {
   const y = parts.find((p) => p.type === 'year')?.value || '2026'
   const m = parts.find((p) => p.type === 'month')?.value || '01'
   return `${y}-${m}`
+}
+
+/** Patrón QR editorial minimalista de alta precisión para la vista previa */
+function EditorialQrGlyph() {
+  return (
+    <svg
+      viewBox="0 0 42 42"
+      className="w-14 h-14 text-neutral-900 shrink-0"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M2 2h12v12H2V2zm3 3v6h6V5H5zm2 2h2v2H7V7zm21-5h12v12H28V2zm3 3v6h6V5h-6zm2 2h2v2h-2V7zM2 28h12v12H2V28zm3 3v6h6v-6H5zm2 2h2v2H7v-2z" />
+      <rect x="17" y="3" width="3" height="3" />
+      <rect x="22" y="3" width="3" height="3" />
+      <rect x="17" y="9" width="3" height="5" />
+      <rect x="22" y="11" width="3" height="3" />
+      <rect x="3" y="17" width="4" height="3" />
+      <rect x="10" y="17" width="5" height="3" />
+      <rect x="18" y="17" width="6" height="3" />
+      <rect x="27" y="17" width="4" height="3" />
+      <rect x="34" y="17" width="6" height="3" />
+      <rect x="6" y="22" width="3" height="3" />
+      <rect x="13" y="22" width="4" height="3" />
+      <rect x="20" y="22" width="3" height="6" />
+      <rect x="26" y="22" width="5" height="3" />
+      <rect x="35" y="22" width="4" height="5" />
+      <rect x="17" y="30" width="5" height="3" />
+      <rect x="25" y="28" width="4" height="4" />
+      <rect x="32" y="30" width="3" height="4" />
+      <rect x="37" y="30" width="3" height="3" />
+      <rect x="18" y="36" width="3" height="4" />
+      <rect x="24" y="35" width="6" height="4" />
+      <rect x="33" y="36" width="7" height="4" />
+    </svg>
+  )
 }
 
 export default function FiscalCenterPage() {
@@ -252,377 +284,337 @@ export default function FiscalCenterPage() {
   }
 
   // =========================================================================
-  // VISTA A: SHOWCASE EDITORIAL (PRÓXIMAMENTE / ACTIVACIÓN DEL ADD-ON)
+  // VISTA A: SHOWCASE EDITORIAL DE LUJO (AWWWARDS / LINEAR / APPLE)
   // =========================================================================
   if (!fiscalConfig?.is_addon_operational) {
     const isComingSoon = PREZISO_FISCAL_ADDON.isComingSoon
     const waMessage = isComingSoon
       ? PREZISO_FISCAL_ADDON.generateWaitlistMessage(
-        store?.name || 'Mi Tienda',
-        store?.slug || '',
-        store?.id || '',
-        store?.legal_id
-      )
+          store?.name || 'Mi Tienda',
+          store?.slug || '',
+          store?.id || '',
+          store?.legal_id
+        )
       : PREZISO_FISCAL_ADDON.generateActivationMessage(
-        store?.name || 'Mi Tienda',
-        store?.slug || '',
-        store?.id || '',
-        store?.legal_id
-      )
+          store?.name || 'Mi Tienda',
+          store?.slug || '',
+          store?.id || '',
+          store?.legal_id
+        )
     const waActionUrl = `https://wa.me/${PREZISO_BILLING.whatsappContact}?text=${encodeURIComponent(
       waMessage
     )}`
 
-    const displayLegalName = store?.legal_name || store?.name || 'TU COMERCIO C.A.'
+    const displayLegalName = store?.legal_name || store?.name || 'Tu Comercio'
     const hasRealRif = Boolean(store?.legal_id && String(store.legal_id).trim())
     const displayRif = hasRealRif ? store.legal_id : 'J-00000000-0'
-    const displayAddress =
-      store?.fiscal_address || 'Registra tu dirección fiscal en Ajustes → Finanzas'
+    const displayAddress = store?.fiscal_address || 'Domicilio fiscal pendiente'
 
     return (
       <div className="min-h-screen bg-[#FAFAFC] pb-28 font-sans text-neutral-950 antialiased">
+      
 
-
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 md:py-12 space-y-8 md:space-y-10">
-          {/* AVISO EDITORIAL DE PRÓXIMO LANZAMIENTO (SOLO CUANDO isComingSoon === true) */}
-          {isComingSoon && (
-            <div className="rounded-2xl bg-white border border-neutral-200/70 px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start sm:items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-                  <Clock size={15} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-neutral-950 tracking-tight">
-                    Próximamente disponible en Preziso
-                  </p>
-                  <p className="text-[11px] text-neutral-500 leading-relaxed mt-0.5">
-                    Estamos en la recta final de certificación oficial. Ya puedes ver cómo lucirá tu factura y reservar acceso prioritario.
-                  </p>
-                </div>
-              </div>
-              <a
-                href={waActionUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-neutral-950 hover:bg-black text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-all active:scale-95"
-              >
-                <Sparkles size={12} />
-                <span>Anotarme primero</span>
-              </a>
-            </div>
-          )}
-
-          {/* GRID PRINCIPAL: LECTURA NATURAL A LA IZQUIERDA · PRUEBA VISUAL A LA DERECHA */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-            {/* COLUMNA IZQUIERDA: HISTORIA CLARA, PRECIOS TRANSPARENTES Y PASOS */}
-            <div className="lg:col-span-7 space-y-7">
-              {/* 1. TITULAR HUMANO Y DIRECTO */}
-              <div className="space-y-3">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-neutral-200/80 text-[10px] font-mono font-semibold uppercase tracking-widest text-neutral-600">
-                  <ShieldCheck size={12} className="text-emerald-600" />
-                  Respaldado ante el SENIAT · {PREZISO_FISCAL_ADDON.providerName}
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 lg:px-10 pt-8 pb-12 md:pt-14 md:pb-16 space-y-16 md:space-y-20">
+          {/* =============================================================== */}
+          {/* HERO EDITORIAL: ESCANEO NATURAL EN Z (IZQUIERDA → ARTEFACTO)    */}
+          {/* =============================================================== */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
+            {/* COLUMNA IZQUIERDA: JERARQUÍA LIGERA, SIN RUIDO, UN SOLO PRECIO */}
+            <div className="lg:col-span-6 space-y-8">
+              {/* Micro-estado exclusivo */}
+              <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-white border border-neutral-200/80 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <span className="relative flex h-2 w-2">
+                  <span
+                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-60 ${
+                      isComingSoon ? 'bg-amber-400' : 'bg-emerald-400'
+                    }`}
+                  />
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                      isComingSoon ? 'bg-amber-500' : 'bg-emerald-500'
+                    }`}
+                  />
                 </span>
+                <span className="text-[10px] font-mono font-medium uppercase tracking-[0.16em] text-neutral-600">
+                  {isComingSoon
+                    ? 'Acceso anticipado · Próximamente'
+                    : 'Homologado SENIAT · Disponible ahora'}
+                </span>
+              </div>
 
-                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-neutral-950 leading-[1.12]">
-                  Factura ante el SENIAT sin comprar impresora fiscal.
+              {/* Titular editorial ligero de alto contraste */}
+              <div className="space-y-4">
+                <h1 className="text-[36px] sm:text-[46px] lg:text-[50px] font-normal tracking-[-0.04em] leading-[1.05] text-neutral-950">
+                  Facturación fiscal,
+                  <span className="block text-neutral-400">sin máquina fiscal.</span>
                 </h1>
-
-                <p className="text-sm text-neutral-500 leading-relaxed max-w-xl">
-                  Emite facturas fiscales digitales y notas de crédito válidas directamente desde tus pedidos web y tu caja POS. Sin hardware costoso, sin papel térmico y con respaldo automático en la nube.
+                <p className="text-[15px] text-neutral-500 font-normal leading-relaxed max-w-md">
+                  Emite facturas digitales y notas de crédito válidas ante el SENIAT directo desde tus pedidos y tu caja POS.
                 </p>
               </div>
 
-              {/* 2. TRANSPARENCIA TOTAL DE INVERSIÓN (2 COMPONENTES CLAROS) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-neutral-400">
-                    Inversión clara y sin sorpresas
+              {/* PRECIO ÚNICO LIMPIO (CERO FATIGA DE DOBLE PRECIO) */}
+              <div className="pt-1 space-y-2">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  <span className="text-3xl sm:text-4xl font-light font-mono tracking-[-0.04em] text-neutral-950 tabular-nums">
+                    ${PREZISO_FISCAL_ADDON.priceUSD.toFixed(2)}
                   </span>
-                  <span className="text-[11px] text-neutral-400">
-                    En vez de una máquina fiscal de{' '}
-                    <span className="line-through font-mono text-neutral-500">$800 – $1.500</span>
+                  <span className="text-xs font-mono text-neutral-400 uppercase tracking-widest">
+                    / mes · conexión Preziso
                   </span>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {/* Tarjeta 1: Add-on Preziso */}
-                  <div className="p-5 rounded-2xl bg-neutral-950 text-white border border-neutral-900 flex flex-col justify-between gap-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-                          1. Conexión en Preziso
-                        </span>
-                        {isComingSoon && (
-                          <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-mono text-neutral-300">
-                            Referencial
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-2xl font-black font-mono tabular-nums text-white leading-none pt-0.5">
-                        ${PREZISO_FISCAL_ADDON.priceUSD.toFixed(2)}
-                        <span className="text-xs font-sans font-normal text-neutral-400">/mes</span>
-                      </p>
-                    </div>
-                    <p className="text-xs text-neutral-300 leading-relaxed">
-                      Conecta tus pedidos web y tu POS para facturar en 1 clic, enviar por WhatsApp y exportar tu libro de ventas.
-                    </p>
-                  </div>
-
-                  {/* Tarjeta 2: Lotes de Números de Control ABC Digital */}
-                  <div className="p-5 rounded-2xl bg-white border border-neutral-200/70 flex flex-col justify-between gap-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-                          2. Números de Control
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200/60 text-[9px] font-mono font-semibold text-emerald-700">
-                          No vencen
-                        </span>
-                      </div>
-                      <p className="text-2xl font-black font-mono tabular-nums text-neutral-950 leading-none pt-0.5">
-                        ${PREZISO_FISCAL_ADDON.abcPackPriceUSD.toFixed(2)}
-                        <span className="text-xs font-sans font-normal text-neutral-400">
-                          {' '}
-                          / {PREZISO_FISCAL_ADDON.abcPackDocsCount} docs
-                        </span>
-                      </p>
-                    </div>
-                    <p className="text-xs text-neutral-500 leading-relaxed">
-                      Pago único directo con ABC Digital (${PREZISO_FISCAL_ADDON.abcDocUnitPriceUSD.toFixed(2)} c/u) hasta agotar tu lote. Integración y correo gratis.
-                    </p>
-                  </div>
-                </div>
+                <p className="text-xs text-neutral-500 leading-relaxed max-w-md">
+                  Incluye emisión ilimitada desde tu tienda, envío por WhatsApp y libro de ventas.{' '}
+                  <span className="text-neutral-400">
+                    Números de control en lotes sin vencimiento desde ${PREZISO_FISCAL_ADDON.abcPackPriceUSD} ({PREZISO_FISCAL_ADDON.abcPackDocsCount} docs) vía {PREZISO_FISCAL_ADDON.providerName}.
+                  </span>
+                </p>
               </div>
 
-              {/* 3. ACCIÓN PRINCIPAL (CTA LIMPIO) */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <a
+              {/* CTA MONUMENTAL ESTILO AWWWARDS / LINEAR */}
+              <div className="space-y-3.5 pt-1">
+                <motion.a
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.985 }}
                   href={waActionUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-6 py-3.5 bg-neutral-950 hover:bg-black text-white rounded-xl text-xs font-bold tracking-wide flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                  className="group relative w-full sm:w-auto sm:min-w-[330px] h-14 px-7 rounded-2xl bg-neutral-950 hover:bg-black text-white flex items-center justify-between gap-4 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[0_12px_30px_-10px_rgba(0,0,0,0.28)]"
                 >
-                  <WhatsAppIcon size={15} className="fill-current shrink-0" />
-                  <span>
-                    {isComingSoon
-                      ? 'Reservar acceso prioritario por WhatsApp'
-                      : 'Activar Facturación Digital por WhatsApp'}
-                  </span>
-                  <ArrowUpRight size={14} className="shrink-0" />
-                </a>
+                  {/* Filo superior de luz sutil (efecto cristal obsidiana) */}
+                  <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" />
 
-                <Link
-                  href="/admin/settings"
-                  className="px-5 py-3.5 bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-800 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
-                >
-                  <span>{hasRealRif ? 'Revisar mis datos fiscales' : 'Registrar mi RIF primero'}</span>
-                </Link>
-              </div>
-
-              {/* 4. CÓMO FUNCIONA LA ACTIVACIÓN (3 PASOS REALES) */}
-              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-neutral-200/60 space-y-4">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h2 className="text-xs font-bold text-neutral-950 tracking-tight">
-                    ¿Cómo se activa en tu negocio?
-                  </h2>
-                  <span className="text-[10px] font-mono text-neutral-400 uppercase tracking-widest">
-                    Aprox. {PREZISO_FISCAL_ADDON.estimatedActivationTime}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {PREZISO_FISCAL_ADDON.activationSteps.map((item) => (
-                    <div
-                      key={item.step}
-                      className="p-3.5 rounded-xl bg-neutral-50/70 border border-neutral-200/50 space-y-1.5"
-                    >
-                      <span className="text-[10px] font-mono font-bold text-neutral-400 block">
-                        PASO {item.step}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <WhatsAppIcon size={17} className="fill-current text-white/90 shrink-0" />
+                    <div className="text-left min-w-0">
+                      <span className="block text-[13px] font-medium tracking-tight text-white leading-none">
+                        {isComingSoon
+                          ? 'Solicitar acceso prioritario'
+                          : 'Activar Facturación Digital'}
                       </span>
-                      <p className="text-xs font-bold text-neutral-950 leading-snug">
-                        {item.title}
-                      </p>
-                      <p className="text-[11px] text-neutral-500 leading-relaxed">{item.desc}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 5. REQUISITOS CLAROS EN LENGUAJE SIMPLE */}
-              <div className="p-5 sm:p-6 rounded-2xl bg-white border border-neutral-200/60 space-y-3.5">
-                <p className="text-xs font-bold text-neutral-950 tracking-tight">
-                  ¿Qué necesitas tener a mano para empezar?
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {PREZISO_FISCAL_ADDON.abcOnboardingRequirements.map((req, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-2.5 text-xs text-neutral-600 leading-snug"
-                    >
-                      <span className="w-4 h-4 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
-                        <Check size={10} strokeWidth={3} />
+                      <span className="block text-[10px] font-mono text-neutral-400 mt-1 leading-none">
+                        {isComingSoon
+                          ? 'Cupos iniciales de lanzamiento · Sin compromiso'
+                          : `Aprobación oficial en ${PREZISO_FISCAL_ADDON.estimatedActivationTime}`}
                       </span>
-                      <span>{req}</span>
                     </div>
-                  ))}
+                  </div>
+
+                  <span className="w-8 h-8 rounded-xl bg-white/10 group-hover:bg-white/15 flex items-center justify-center shrink-0 transition-colors">
+                    <ArrowUpRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-white transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                    />
+                  </span>
+                </motion.a>
+
+                <div className="flex items-center gap-4 flex-wrap text-[11px] text-neutral-400 pl-1">
+                  <span>Sin impresora de $1.200</span>
+                  <span className="w-1 h-1 rounded-full bg-neutral-300" />
+                  <span>Sin papel térmico</span>
+                  {!hasRealRif && (
+                    <>
+                      <span className="w-1 h-1 rounded-full bg-neutral-300" />
+                      <Link
+                        href="/admin/settings"
+                        className="text-neutral-700 hover:text-neutral-950 font-medium underline underline-offset-4 transition-colors"
+                      >
+                        Registrar mi RIF
+                      </Link>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* COLUMNA DERECHA: VISTA PREVIA PERSONALIZADA DE LA FACTURA (STICKY EN DESKTOP) */}
-            <div className="lg:col-span-5 lg:sticky lg:top-8 space-y-3">
-              <div className="bg-white rounded-2xl border border-neutral-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.02)] overflow-hidden">
-                <div className="px-5 py-3.5 bg-neutral-50/80 border-b border-neutral-200/60 flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-                    Así se verá tu factura digital
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-[9px] font-mono font-bold uppercase">
-                    Válida SENIAT
-                  </span>
-                </div>
+            {/* COLUMNA DERECHA: ARTEFACTO EDITORIAL DE FACTURA CON LOGO PNG LIBRE */}
+            <div className="lg:col-span-6">
+              <div className="relative rounded-[28px] bg-neutral-100/80 border border-neutral-200/70 p-5 sm:p-8 overflow-hidden">
+                {/* Textura arquitectónica ultra-sutil de puntos */}
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-[0.35]"
+                  style={{
+                    backgroundImage: 'radial-gradient(#a3a3a3 0.75px, transparent 0.75px)',
+                    backgroundSize: '18px 18px',
+                  }}
+                />
 
-                <div className="p-5 sm:p-6 space-y-5 text-xs">
-                  {/* Identidad real de la tienda */}
-                  <div className="flex items-start gap-3 pb-4 border-b border-neutral-100">
-                    <div className="w-11 h-11 rounded-xl bg-neutral-50 border border-neutral-200/70 overflow-hidden flex items-center justify-center shrink-0">
+                {/* Hoja secundaria apilada (profundidad minimalista sin sombras pesadas) */}
+                <div className="pointer-events-none absolute inset-x-10 bottom-3 top-10 rounded-2xl bg-white/60 border border-neutral-200/60" />
+
+                {/* HOJA PRINCIPAL DE LA FACTURA PERSONALIZADA */}
+                <div className="relative bg-white rounded-2xl border border-neutral-200/80 shadow-[0_8px_30px_rgba(0,0,0,0.03)] p-6 sm:p-8 space-y-6">
+                  {/* Cabecera con LOGO PNG SIN RECUADRO ni recorte */}
+                  <div className="flex items-start justify-between gap-4 pb-5 border-b border-neutral-100">
+                    <div className="space-y-2.5 min-w-0">
                       {store?.logo_url ? (
-                        <Image
+                        <img
                           src={getOptimizedUrl(store.logo_url)}
                           alt={displayLegalName}
-                          width={44}
-                          height={44}
-                          className="w-full h-full object-cover"
+                          className="h-9 sm:h-10 w-auto max-w-[165px] object-contain object-left select-none"
                         />
                       ) : (
-                        <Receipt size={18} className="text-neutral-400" />
+                        <span className="text-base font-medium tracking-tight text-neutral-950 block">
+                          {displayLegalName}
+                        </span>
                       )}
+
+                      <div className="space-y-0.5">
+                        {store?.logo_url && (
+                          <p className="text-xs font-medium text-neutral-900 truncate">
+                            {displayLegalName}
+                          </p>
+                        )}
+                        <p className="text-[11px] font-mono text-neutral-500">{displayRif}</p>
+                        <p className="text-[10px] text-neutral-400 line-clamp-1 max-w-[230px]">
+                          {displayAddress}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-black text-sm text-neutral-950 truncate">
-                        {displayLegalName}
-                      </p>
-                      <p className="text-[11px] font-mono font-semibold text-neutral-600 mt-0.5">
-                        RIF: {displayRif}
-                      </p>
-                      <p className="text-[10px] text-neutral-400 line-clamp-2 mt-0.5 leading-snug">
-                        {displayAddress}
+
+                    <div className="text-right shrink-0 space-y-1">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/60 text-[9px] font-mono font-semibold uppercase tracking-widest text-emerald-700">
+                        <ShieldCheck size={10} />
+                        SENIAT
+                      </span>
+                      <p className="text-[10px] font-mono text-neutral-400 pt-1">CONTROL DIGITAL</p>
+                      <p className="text-xs font-mono font-semibold text-neutral-950 tabular-nums">
+                        00-00000001
                       </p>
                     </div>
                   </div>
 
-                  {/* Números Oficiales */}
-                  <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-neutral-50/80 border border-neutral-200/50 font-mono">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-widest text-neutral-400 block">
-                        N° Factura
-                      </span>
-                      <span className="text-xs font-bold text-neutral-950">00000001</span>
+                  {/* Líneas de detalle limpias */}
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex justify-between text-[9px] font-mono uppercase tracking-[0.16em] text-neutral-400 pb-1">
+                      <span>Detalle</span>
+                      <span>Importe</span>
                     </div>
-                    <div className="text-right">
-                      <span className="text-[9px] uppercase tracking-widest text-neutral-400 block">
-                        N° de Control
+                    <div className="flex justify-between items-baseline gap-3">
+                      <span className="text-neutral-800 font-normal truncate">
+                        1 × Artículo de tu catálogo
                       </span>
-                      <span className="text-xs font-bold text-emerald-700">00-00000001</span>
-                    </div>
-                  </div>
-
-                  {/* Detalle limpio */}
-                  <div className="space-y-2.5 pb-4 border-b border-neutral-100">
-                    <div className="flex justify-between text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-                      <span>Concepto</span>
-                      <span>Monto</span>
-                    </div>
-                    <div className="flex justify-between items-center gap-2">
-                      <span className="text-neutral-800 font-medium truncate">
-                        1x Producto de tu catálogo
-                      </span>
-                      <span className="font-mono font-semibold text-neutral-900 shrink-0">
+                      <span className="font-mono text-neutral-900 shrink-0 tabular-nums">
                         Bs. 5.200,00
                       </span>
                     </div>
-                    <div className="flex justify-between items-center text-neutral-500">
-                      <span>Base imponible (16%)</span>
-                      <span className="font-mono">Bs. 5.200,00</span>
-                    </div>
-                    <div className="flex justify-between items-center text-neutral-500">
+                    <div className="flex justify-between items-baseline text-neutral-400 text-[11px]">
                       <span>I.V.A. (16%)</span>
-                      <span className="font-mono">Bs. 832,00</span>
+                      <span className="font-mono tabular-nums">Bs. 832,00</span>
                     </div>
                   </div>
 
-                  {/* Total y QR */}
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
-                        Total a pagar
+                  {/* Total y QR Editorial */}
+                  <div className="pt-5 border-t border-neutral-100 flex items-end justify-between gap-4">
+                    <div className="space-y-1">
+                      <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-neutral-400 block">
+                        Total factura
                       </span>
-                      <p className="text-xl font-black font-mono text-neutral-950 leading-tight mt-0.5 tabular-nums">
+                      <p className="text-2xl font-light font-mono tracking-[-0.03em] text-neutral-950 tabular-nums leading-none">
                         Bs. 6.032,00
                       </p>
-                      <p className="text-[10px] font-mono text-neutral-400 mt-0.5">
-                        Equivalente BCV: $116,00
+                      <p className="text-[10px] font-mono text-neutral-400 tabular-nums">
+                        Ref. BCV · $116,00 USD
                       </p>
                     </div>
 
-                    <div className="w-16 h-16 rounded-xl bg-neutral-950 text-white flex flex-col items-center justify-center shrink-0">
-                      <QrCode size={28} strokeWidth={1.75} />
-                      <span className="text-[7px] font-mono uppercase tracking-widest mt-0.5 opacity-80">
-                        QR Oficial
+                    <div className="flex flex-col items-end gap-1">
+                      <EditorialQrGlyph />
+                      <span className="text-[8px] font-mono uppercase tracking-[0.18em] text-neutral-400">
+                        Verificable QR
                       </span>
                     </div>
                   </div>
+                </div>
 
-                  <p className="pt-3 border-t border-neutral-100 text-[10px] text-neutral-400 text-center leading-relaxed">
-                    Imprenta Digital Autorizada: {PREZISO_FISCAL_ADDON.providerName} · Respaldo automático en PDF y correo.
-                  </p>
+                {/* Pie discreto dentro del pedestal */}
+                <div className="relative mt-4 flex items-center justify-between text-[10px] font-mono text-neutral-500 px-1">
+                  <span>Imprenta · {PREZISO_FISCAL_ADDON.providerName}</span>
+                  <span>PDF + Correo automático</span>
                 </div>
               </div>
-
-              <p className="text-[11px] text-neutral-400 text-center px-2 leading-relaxed">
-                Tus clientes recibirán su factura oficial en PDF por correo, por WhatsApp y en su perfil de compras.
-              </p>
             </div>
           </div>
+
+          {/* =============================================================== */}
+          {/* PROCESO EN 3 PASOS: ARQUITECTURA DE RIEL LIMPIO (SIN CAJAS)     */}
+          {/* =============================================================== */}
+          <section className="pt-12 border-t border-neutral-200/70 space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div className="space-y-1">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-neutral-400 block">
+                  Activación simple
+                </span>
+                <h2 className="text-xl sm:text-2xl font-normal tracking-[-0.03em] text-neutral-950">
+                  Operativo en {PREZISO_FISCAL_ADDON.estimatedActivationTime}.
+                </h2>
+              </div>
+              <p className="text-xs text-neutral-400 max-w-xs">
+                Solo necesitas tu RIF en PDF, razón social, dirección fiscal y datos de contacto.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-neutral-200/70 border-y border-neutral-200/70">
+              {PREZISO_FISCAL_ADDON.activationSteps.map((item) => (
+                <div key={item.step} className="py-6 md:py-7 md:px-7 first:md:pl-0 last:md:pr-0 space-y-2">
+                  <span className="text-[10px] font-mono text-neutral-400 tracking-widest block">
+                    {item.step}
+                  </span>
+                  <h3 className="text-sm font-medium text-neutral-950 tracking-tight">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs text-neutral-500 leading-relaxed">{item.desc}</p>
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       </div>
     )
   }
 
   // =========================================================================
-  // VISTA B: CENTRO OPERATIVO FISCAL (ADD-ON ACTIVO EN LA TIENDA)
+  // VISTA B: CENTRO OPERATIVO FISCAL (ADD-ON ACTIVO + SALDO DE CONTROL)
   // =========================================================================
+  const controlTotal = Number(fiscalConfig?.control_numbers_total || 0)
+  const controlUsed = Number(fiscalConfig?.control_numbers_used || 0)
+  const controlRemaining = Math.max(0, controlTotal - controlUsed)
+  const controlPct = controlTotal > 0 ? Math.min(100, Math.round((controlRemaining / controlTotal) * 100)) : 0
+  const isLowControlBalance = controlTotal > 0 && controlRemaining <= 20
+
   return (
     <div className="min-h-screen bg-[#FAFAFC] pb-28 font-sans text-neutral-950 antialiased">
-
-
+   
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 space-y-6">
         {/* CABECERA Y PESTAÑAS */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-        
-              <h1 className="text-lg font-bold tracking-tight text-neutral-950">
-                Centro de Facturación
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-medium tracking-[-0.03em] text-neutral-950">
+                Facturación Digital
               </h1>
               <span
-                className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-widest border ${fiscalConfig.environment === 'production'
+                className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-medium uppercase tracking-widest border ${
+                  fiscalConfig.environment === 'production'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
                     : 'bg-amber-50 text-amber-700 border-amber-200/60'
-                  }`}
+                }`}
               >
                 {fiscalConfig.environment === 'production' ? 'Producción' : 'Modo Pruebas'}
               </span>
               {fiscalConfig.is_enabled && fiscalConfig.has_credentials ? (
-                <span className="px-2 py-0.5 rounded-full bg-neutral-950 text-white text-[9px] font-mono font-bold uppercase tracking-widest">
+                <span className="px-2 py-0.5 rounded-full bg-neutral-950 text-white text-[9px] font-mono font-medium uppercase tracking-widest">
                   Conectado
                 </span>
               ) : (
-                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/60 text-[9px] font-mono font-bold uppercase tracking-widest">
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/60 text-[9px] font-mono font-medium uppercase tracking-widest">
                   Falta conectar
                 </span>
               )}
-         
+            </div>
             <p className="text-xs text-neutral-500">
-              Consulta tus facturas emitidas, notas de crédito y descarga tu libro de ventas para tu contador.
+              Tus facturas emitidas, saldo de números de control y libro de ventas.
             </p>
           </div>
 
@@ -630,10 +622,11 @@ export default function FiscalCenterPage() {
             <button
               type="button"
               onClick={() => setActiveTab('documents')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${activeTab === 'documents'
+              className={`px-3.5 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'documents'
                   ? 'bg-white text-neutral-950 shadow-2xs border border-neutral-200/60'
                   : 'text-neutral-500 hover:text-neutral-900'
-                }`}
+              }`}
             >
               <FileText size={13} />
               <span>Documentos y libro</span>
@@ -641,10 +634,11 @@ export default function FiscalCenterPage() {
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${activeTab === 'settings'
+              className={`px-3.5 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'settings'
                   ? 'bg-white text-neutral-950 shadow-2xs border border-neutral-200/60'
                   : 'text-neutral-500 hover:text-neutral-900'
-                }`}
+              }`}
             >
               <SlidersHorizontal size={13} />
               <span>Conexión y ajustes</span>
@@ -656,13 +650,57 @@ export default function FiscalCenterPage() {
           <DigitalInvoicingSetupCard store={store} embeddedInFiscalPage />
         ) : (
           <div className="space-y-6">
+            {/* MEDIDOR DE SALDO DE NÚMEROS DE CONTROL */}
+            {controlTotal > 0 && (
+              <div className="bg-white rounded-2xl border border-neutral-200/60 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-400 block">
+                    Números de control disponibles
+                  </span>
+                  <div className="flex items-baseline gap-2">
+                    <span
+                      className={`text-2xl font-light font-mono tracking-tight tabular-nums ${
+                        isLowControlBalance ? 'text-amber-700' : 'text-neutral-950'
+                      }`}
+                    >
+                      {controlRemaining}
+                    </span>
+                    <span className="text-xs font-mono text-neutral-400">
+                      de {controlTotal} ({controlUsed} usados)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="w-full sm:w-64 space-y-1.5">
+                  <div className="h-1.5 w-full rounded-full bg-neutral-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isLowControlBalance ? 'bg-amber-500' : 'bg-neutral-950'
+                      }`}
+                      style={{ width: `${controlPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400">
+                    <span>{controlPct}% disponible</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="text-neutral-700 hover:text-neutral-950 underline underline-offset-2 cursor-pointer"
+                    >
+                      Ajustar lote
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* KPI CARDS RESPONSIVAS (CERO TRUNCAMIENTO A 375px) */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div className="bg-white p-4 sm:p-5 rounded-xl border border-neutral-200/60 space-y-1.5">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
                   Documentos del mes
                 </span>
-                <p className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-neutral-950">
+                <p className="text-lg sm:text-2xl font-medium font-mono tabular-nums text-neutral-950">
                   {kpis.invoicesCount}
                   <span className="text-[11px] font-normal text-neutral-400 ml-1.5">
                     FAC · {kpis.creditNotesCount} NC
@@ -674,7 +712,7 @@ export default function FiscalCenterPage() {
                 <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
                   Total facturado
                 </span>
-                <p className="text-base sm:text-xl font-bold font-mono tabular-nums tracking-tight text-neutral-950">
+                <p className="text-base sm:text-xl font-medium font-mono tabular-nums tracking-tight text-neutral-950">
                   {formatVES(kpis.netTotalVes)}
                 </p>
                 <p className="text-[10px] font-mono text-neutral-400">
@@ -686,7 +724,7 @@ export default function FiscalCenterPage() {
                 <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
                   IVA facturado
                 </span>
-                <p className="text-base sm:text-xl font-bold font-mono tabular-nums tracking-tight text-neutral-950">
+                <p className="text-base sm:text-xl font-medium font-mono tabular-nums tracking-tight text-neutral-950">
                   {formatVES(kpis.netIvaVes)}
                 </p>
                 <p className="text-[10px] font-mono text-neutral-400">
@@ -698,12 +736,10 @@ export default function FiscalCenterPage() {
                 <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
                   IGTF (3% divisas)
                 </span>
-                <p className="text-base sm:text-xl font-bold font-mono tabular-nums tracking-tight text-neutral-950">
+                <p className="text-base sm:text-xl font-medium font-mono tabular-nums tracking-tight text-neutral-950">
                   {formatVES(kpis.netIgtfVes)}
                 </p>
-                <p className="text-[10px] font-mono text-neutral-400">
-                  Sobre pagos en USD
-                </p>
+                <p className="text-[10px] font-mono text-neutral-400">Sobre pagos en USD</p>
               </div>
             </div>
 
@@ -721,10 +757,11 @@ export default function FiscalCenterPage() {
                       key={tab.id}
                       type="button"
                       onClick={() => setDocFilter(tab.id as DocFilter)}
-                      className={`px-3 py-1.5 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap cursor-pointer ${docFilter === tab.id
+                      className={`px-3 py-1.5 rounded-md text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer ${
+                        docFilter === tab.id
                           ? 'bg-white text-neutral-950 shadow-2xs'
                           : 'text-neutral-500 hover:text-neutral-900'
-                        }`}
+                      }`}
                     >
                       {tab.label}
                     </button>
@@ -735,13 +772,13 @@ export default function FiscalCenterPage() {
                   type="month"
                   value={monthFilter === 'all' ? '' : monthFilter}
                   onChange={(e) => setMonthFilter(e.target.value || 'all')}
-                  className="bg-white border border-neutral-200/80 rounded-lg px-3 py-1.5 text-xs font-mono font-semibold text-neutral-800 outline-none focus:border-neutral-950"
+                  className="bg-white border border-neutral-200/80 rounded-lg px-3 py-1.5 text-xs font-mono font-medium text-neutral-800 outline-none focus:border-neutral-950"
                 />
                 {monthFilter !== 'all' && (
                   <button
                     type="button"
                     onClick={() => setMonthFilter('all')}
-                    className="text-[11px] font-semibold text-neutral-500 hover:text-neutral-950 underline cursor-pointer"
+                    className="text-[11px] font-medium text-neutral-500 hover:text-neutral-950 underline cursor-pointer"
                   >
                     Ver todos
                   </button>
@@ -774,7 +811,7 @@ export default function FiscalCenterPage() {
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="px-3.5 py-2 bg-neutral-950 hover:bg-black text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
+                  className="px-3.5 py-2 bg-neutral-950 hover:bg-black text-white rounded-xl text-xs font-medium flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer"
                 >
                   <Download size={13} />
                   <span>Libro CSV</span>
@@ -788,16 +825,16 @@ export default function FiscalCenterPage() {
                 <div className="w-11 h-11 rounded-xl bg-neutral-50 border border-neutral-200/60 flex items-center justify-center mx-auto text-neutral-400">
                   <FileCheck2 size={18} />
                 </div>
-                <p className="text-xs font-semibold text-neutral-800">
+                <p className="text-xs font-medium text-neutral-800">
                   No hay documentos fiscales en este período.
                 </p>
                 <p className="text-[11px] text-neutral-500 max-w-sm mx-auto">
-                  Emite tu primera factura fiscal directamente desde cualquier pedido en{' '}
-                  <Link href="/admin/orders" className="text-neutral-950 font-semibold underline">
+                  Emite tu primera factura fiscal directamente desde{' '}
+                  <Link href="/admin/orders" className="text-neutral-950 font-medium underline">
                     Pedidos
                   </Link>{' '}
                   o desde tu caja{' '}
-                  <Link href="/admin/pos" className="text-neutral-950 font-semibold underline">
+                  <Link href="/admin/pos" className="text-neutral-950 font-medium underline">
                     POS
                   </Link>
                   .
@@ -805,7 +842,7 @@ export default function FiscalCenterPage() {
               </div>
             ) : (
               <>
-                {/* VISTA MÓVIL 375px (TARJETAS LIMPIAS SIN SCROLL HORIZONTAL) */}
+                {/* VISTA MÓVIL 375px */}
                 <div className="md:hidden space-y-2.5">
                   {filteredDocuments.map((doc) => {
                     const buyer = (doc.buyer_snapshot || {}) as Record<string, any>
@@ -819,14 +856,15 @@ export default function FiscalCenterPage() {
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${isCreditNote
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase ${
+                                  isCreditNote
                                     ? 'bg-amber-50 text-amber-800 border border-amber-200/60'
                                     : 'bg-neutral-100 text-neutral-800 border border-neutral-200/60'
-                                  }`}
+                                }`}
                               >
                                 {isCreditNote ? 'NC 02' : 'FAC 01'}
                               </span>
-                              <span className="font-mono font-bold text-xs text-neutral-950">
+                              <span className="font-mono font-medium text-xs text-neutral-950">
                                 {doc.numero_control_dig || 'Sin control'}
                               </span>
                             </div>
@@ -837,8 +875,9 @@ export default function FiscalCenterPage() {
 
                           <div className="text-right shrink-0 font-mono">
                             <p
-                              className={`text-xs font-bold ${isCreditNote ? 'text-amber-700' : 'text-neutral-950'
-                                }`}
+                              className={`text-xs font-medium ${
+                                isCreditNote ? 'text-amber-700' : 'text-neutral-950'
+                              }`}
                             >
                               {isCreditNote ? '-' : ''}
                               {formatVES(doc.total_ves)}
@@ -851,7 +890,7 @@ export default function FiscalCenterPage() {
 
                         <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-100">
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-neutral-900 truncate">
+                            <p className="text-xs font-medium text-neutral-900 truncate">
                               {buyer.razon_social || 'Consumidor Final'}
                             </p>
                             <p className="text-[10px] font-mono text-neutral-400">
@@ -864,7 +903,7 @@ export default function FiscalCenterPage() {
                               <a
                                 href={`/api/admin/fiscal/pdf?id=${doc.id}&download=1`}
                                 download
-                                className="px-2.5 py-1.5 rounded-lg bg-neutral-950 text-white text-[10px] font-semibold inline-flex items-center gap-1"
+                                className="px-2.5 py-1.5 rounded-lg bg-neutral-950 text-white text-[10px] font-medium inline-flex items-center gap-1"
                               >
                                 <Download size={11} />
                                 <span>PDF</span>
@@ -875,7 +914,7 @@ export default function FiscalCenterPage() {
                                 href={doc.url_documento}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="px-2.5 py-1.5 rounded-lg bg-neutral-50 border border-neutral-200 text-neutral-700 text-[10px] font-semibold inline-flex items-center gap-1"
+                                className="px-2.5 py-1.5 rounded-lg bg-neutral-50 border border-neutral-200 text-neutral-700 text-[10px] font-medium inline-flex items-center gap-1"
                               >
                                 <QrCode size={11} />
                                 <span>QR</span>
@@ -884,7 +923,7 @@ export default function FiscalCenterPage() {
                             {doc.order_id && (
                               <Link
                                 href={`/admin/orders?drawer=${doc.order_id}`}
-                                className="px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 text-[10px] font-semibold inline-flex items-center gap-1"
+                                className="px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 text-[10px] font-medium inline-flex items-center gap-1"
                                 title="Ver pedido"
                               >
                                 <ExternalLink size={11} />
@@ -920,14 +959,15 @@ export default function FiscalCenterPage() {
                               <td className="px-5 py-3.5 whitespace-nowrap">
                                 <div className="flex items-center gap-2">
                                   <span
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${isCreditNote
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase ${
+                                      isCreditNote
                                         ? 'bg-amber-50 text-amber-800 border border-amber-200/60'
                                         : 'bg-neutral-100 text-neutral-800 border border-neutral-200/60'
-                                      }`}
+                                    }`}
                                   >
                                     {isCreditNote ? 'NC 02' : 'FAC 01'}
                                   </span>
-                                  <span className="font-mono font-bold text-neutral-950">
+                                  <span className="font-mono font-medium text-neutral-950">
                                     {doc.numero_control_dig || 'Sin control'}
                                   </span>
                                 </div>
@@ -945,7 +985,7 @@ export default function FiscalCenterPage() {
                               </td>
 
                               <td className="px-5 py-3.5 min-w-[180px]">
-                                <p className="font-semibold text-neutral-900 truncate max-w-[220px]">
+                                <p className="font-medium text-neutral-900 truncate max-w-[220px]">
                                   {buyer.razon_social || 'Consumidor Final'}
                                 </p>
                                 <p className="text-[10px] font-mono text-neutral-400">
@@ -956,16 +996,16 @@ export default function FiscalCenterPage() {
 
                               <td className="px-5 py-3.5 whitespace-nowrap">
                                 {doc.status === 'issued' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[10px] font-semibold">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[10px] font-medium">
                                     <CheckCircle2 size={11} /> Emitida
                                   </span>
                                 ) : doc.status === 'voided' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200 text-[10px] font-semibold">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200 text-[10px] font-medium">
                                     <XCircle size={11} /> Anulada
                                   </span>
                                 ) : (
                                   <span
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/60 text-[10px] font-semibold"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/60 text-[10px] font-medium"
                                     title={(doc.error_messages || []).join(' | ')}
                                   >
                                     <AlertTriangle size={11} /> Error
@@ -975,8 +1015,9 @@ export default function FiscalCenterPage() {
 
                               <td className="px-5 py-3.5 whitespace-nowrap text-right font-mono">
                                 <p
-                                  className={`font-bold ${isCreditNote ? 'text-amber-700' : 'text-neutral-950'
-                                    }`}
+                                  className={`font-medium ${
+                                    isCreditNote ? 'text-amber-700' : 'text-neutral-950'
+                                  }`}
                                 >
                                   {isCreditNote ? '-' : ''}
                                   {formatVES(doc.total_ves)}
@@ -993,7 +1034,7 @@ export default function FiscalCenterPage() {
                                     <a
                                       href={`/api/admin/fiscal/pdf?id=${doc.id}&download=1`}
                                       download
-                                      className="px-2.5 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-semibold inline-flex items-center gap-1"
+                                      className="px-2.5 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-medium inline-flex items-center gap-1"
                                     >
                                       <Download size={11} />
                                       <span>PDF</span>
@@ -1004,7 +1045,7 @@ export default function FiscalCenterPage() {
                                       href={doc.url_documento}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="px-2.5 py-1.5 rounded-lg bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/70 text-[10px] font-semibold text-neutral-700 inline-flex items-center gap-1"
+                                      className="px-2.5 py-1.5 rounded-lg bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/70 text-[10px] font-medium text-neutral-700 inline-flex items-center gap-1"
                                     >
                                       <QrCode size={11} />
                                       <span>QR</span>
@@ -1013,7 +1054,7 @@ export default function FiscalCenterPage() {
                                   {doc.order_id && (
                                     <Link
                                       href={`/admin/orders?drawer=${doc.order_id}`}
-                                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-neutral-50 border border-neutral-200/70 text-[10px] font-semibold text-neutral-700 inline-flex items-center gap-1"
+                                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-neutral-50 border border-neutral-200/70 text-[10px] font-medium text-neutral-700 inline-flex items-center gap-1"
                                     >
                                       <span>Pedido</span>
                                       <ExternalLink size={10} />
