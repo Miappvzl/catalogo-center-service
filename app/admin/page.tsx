@@ -34,6 +34,8 @@ import { DeliveryRadarFeatureModal } from "@/components/admin/DeliveryRadarFeatu
 import { formatUSD } from "@/utils/currency";
 import QuickActionsBar from "@/components/admin/QuickActionsBar";
 import { getSupabaseAdmin } from "@/utils/supabaseAdmin";
+import FiscalLaunchModal from "@/components/admin/FiscalLaunchModal";
+import WholesaleLaunchModal from "@/components/admin/WholesaleLaunchModal";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -918,6 +920,8 @@ export default async function AdminDashboard() {
             </div>
 
             <WelcomeModal storeName={store.name} />
+             <FiscalLaunchModal digitalInvoicingActive={store?.digital_invoicing_active} />
+             <WholesaleLaunchModal storeType={store?.store_type} storeSlug={store?.slug} />
 
         </div>
     );

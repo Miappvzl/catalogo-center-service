@@ -145,9 +145,9 @@ export function resolveProductWholesalePricing(
   config: NormalizedWholesaleConfig
 ): ProductWholesaleResolution {
   const visibility = normalizeCatalogVisibility(product?.catalog_visibility);
-  const retailCashPrice = Math.max(
+const retailCashPrice = Math.max(
     0,
-    Number(variant?.override_usd_price ?? product?.usd_cash_price ?? 0)
+    toPositiveNumberOrNull(variant?.override_usd_price) ?? Number(product?.usd_cash_price ?? 0)
   );
   const penalty = Math.max(
     0,

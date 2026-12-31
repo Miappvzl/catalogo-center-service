@@ -1,9 +1,8 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
-import { Minus, Plus, ShoppingBag, RotateCcw } from 'lucide-react'
-import { useCart } from '@/app/store/useCart'
-import { formatUSD, formatVES } from '@/utils/currency'
+import React, { useMemo } from 'react'
+import { Minus, Plus, RotateCcw, Check } from 'lucide-react'
+import { formatUSD } from '@/utils/currency'
 import { getVariantSwatchStyle } from '@/utils/ColorUtils'
 import {
   resolveProductWholesalePricing,
@@ -14,104 +13,91 @@ interface WholesaleCurvePickerProps {
   product: any
   variants: any[]
   wholesaleConfig: NormalizedWholesaleConfig
-  activeRate: number
+  selectedColor: string | null
+  onSelectColor: (colorName: string) => void
+  quantities: Record<string, number>
+  onUpdateQuantity: (variantId: string, nextQty: number, maxStock: number) => void
+  onResetQuantities: () => void
   cardStyle?: string
-  onAdded?: (totalQty: number) => void
 }
 
 export default function WholesaleCurvePicker({
   product,
   variants,
   wholesaleConfig,
-  activeRate,
+  selectedColor,
+  onSelectColor,
+  quantities,
+  onUpdateQuantity,
+  onResetQuantities,
   cardStyle = 'standard',
-  onAdded,
 }: WholesaleCurvePickerProps) {
-  const addItemsBatch = useCart((state) => state.addItemsBatch)
-
   const isSharp = cardStyle === 'brutalist' || cardStyle === 'dense_hardware'
 
-  // Agrupación limpia por color / modelo
   const colorGroups = useMemo(() => {
-    const map = new Map<string, { name: string; hex: string; variants: any[] }>()
+    const map = new Map<
+      string,
+      { name: string; hex: string; totalStock: number; variants: any[] }
+    >()
+
     variants.forEach((v) => {
       const key = v.color_name || 'Único'
+      const stock = Math.max(0, Number(v.stock || 0))
       if (!map.has(key)) {
-        map.set(key, { name: key, hex: v.color_hex || 'transparent', variants: [] })
+        map.set(key, {
+          name: key,
+          hex: v.color_hex || 'transparent',
+          totalStock: 0,
+          variants: [],
+        })
       }
-      map.get(key)!.variants.push(v)
+      const group = map.get(key)!
+      group.totalStock += stock
+      group.variants.push(v)
     })
+
     return Array.from(map.values()).map((g) => ({
       ...g,
-      variants: [...g.variants].sort((a, b) =>
-        String(a.size || '').localeCompare(String(b.size || ''), undefined, { numeric: true })
-      ),
+      variants: [...g.variants].sort((a, b) => {
+        const aInStock = Number(a.stock || 0) > 0 ? 1 : 0
+        const bInStock = Number(b.stock || 0) > 0 ? 1 : 0
+        if (aInStock !== bInStock) return bInStock - aInStock
+        return String(a.size || '').localeCompare(String(b.size || ''), undefined, {
+          numeric: true,
+        })
+      }),
     }))
   }, [variants])
 
-  const [activeGroupName, setActiveGroupName] = useState<string>(colorGroups[0]?.name || '')
-  const [quantities, setQuantities] = useState<Record<string, number>>({})
-
-  const activeGroup =
-    colorGroups.find((g) => g.name === activeGroupName) || colorGroups[0] || null
-
-  const updateVariantQty = (variantId: string, nextQty: number, maxStock: number) => {
-    const clamped = Math.max(0, Math.min(maxStock, nextQty))
-    setQuantities((prev) => {
-      if (clamped === 0) {
-        const copy = { ...prev }
-        delete copy[variantId]
-        return copy
-      }
-      return { ...prev, [variantId]: clamped }
-    })
-  }
-
-  const summary = useMemo(() => {
-    let totalQty = 0
-    let totalWholesaleList = 0
-    let totalRetailList = 0
-
-    variants.forEach((v) => {
-      const q = quantities[v.id] || 0
-      if (q <= 0) return
-      const res = resolveProductWholesalePricing(product, v, wholesaleConfig)
-      totalQty += q
-      totalWholesaleList += res.wholesaleListPrice * q
-      totalRetailList += res.retailListPrice * q
-    })
-
-    return {
-      totalQty,
-      totalWholesaleList,
-      totalSavings: Math.max(0, totalRetailList - totalWholesaleList),
+  const activeGroup = useMemo(() => {
+    if (selectedColor) {
+      const match = colorGroups.find((g) => g.name === selectedColor && g.totalStock > 0)
+      if (match) return match
     }
-  }, [variants, quantities, product, wholesaleConfig])
+    return colorGroups.find((g) => g.totalStock > 0) || colorGroups[0] || null
+  }, [colorGroups, selectedColor])
+
+  const totalSelectedQty = useMemo(
+    () => Object.values(quantities).reduce((sum, q) => sum + Number(q || 0), 0),
+    [quantities]
+  )
+
+  const targetMinQty = useMemo(() => {
+    if (product?.wholesale_active && Number(product?.wholesale_min_qty) > 0) {
+      return Number(product.wholesale_min_qty)
+    }
+    if (wholesaleConfig.active && wholesaleConfig.requirement_type === 'min_items') {
+      return wholesaleConfig.min_items
+    }
+    return null
+  }, [product?.wholesale_active, product?.wholesale_min_qty, wholesaleConfig])
 
   const getGroupSelectedQty = (groupVariants: any[]) =>
     groupVariants.reduce((sum, v) => sum + (quantities[v.id] || 0), 0)
 
-  const handleCommitCurve = () => {
-    if (summary.totalQty <= 0) return
-
-    const entries = variants
-      .filter((v) => (quantities[v.id] || 0) > 0)
-      .map((v) => ({
-        product,
-        variant: v,
-        quantity: quantities[v.id],
-      }))
-
-    addItemsBatch(entries)
-    document.dispatchEvent(new CustomEvent('cartImpact'))
-    document.dispatchEvent(
-      new CustomEvent('showCartHUD', { detail: { quantity: summary.totalQty } })
-    )
-    setQuantities({})
-    onAdded?.(summary.totalQty)
-  }
-
   if (!activeGroup) return null
+
+  const isMinReached = targetMinQty !== null && totalSelectedQty >= targetMinQty
 
   return (
     <div
@@ -119,35 +105,53 @@ export default function WholesaleCurvePicker({
         isSharp ? 'rounded-none' : 'rounded-[var(--radius-card)]'
       }`}
     >
-      {/* Cabecera de la Matriz */}
+      {/* Cabecera Universal + Progreso del Mínimo */}
       <div className="px-4 py-3 border-b border-[var(--store-border)]/45 bg-[var(--store-surface)] flex items-center justify-between gap-2">
         <div className="min-w-0">
           <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--store-surface-text)] block leading-none">
-            Surtido Rápido
+            Pedido al mayor
           </span>
           <p className="text-xs font-semibold text-[var(--store-text-main)] mt-1 leading-none">
-            Arma tu curva por tallas
+            Elige tus cantidades
           </p>
         </div>
 
-        {summary.totalQty > 0 && (
-          <button
-            type="button"
-            onClick={() => setQuantities({})}
-            className="text-[11px] font-medium text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] inline-flex items-center gap-1 cursor-pointer transition-colors"
-          >
-            <RotateCcw size={11} />
-            <span>Limpiar</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {targetMinQty !== null && totalSelectedQty > 0 && (
+            <span
+              className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold tabular-nums"
+              style={{
+                color: isMinReached ? 'var(--store-incentive)' : 'var(--store-surface-text)',
+              }}
+            >
+              {isMinReached && <Check size={11} strokeWidth={2.5} />}
+              <span>
+                {totalSelectedQty}/{targetMinQty} und
+              </span>
+            </span>
+          )}
+
+          {totalSelectedQty > 0 && (
+            <button
+              type="button"
+              onClick={onResetQuantities}
+              className="text-[11px] font-medium text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] inline-flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <RotateCcw size={11} />
+              <span>Limpiar</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Selector de Colores / Modelos (Si hay más de 1 grupo) */}
+      {/* Selector de Colores / Opciones (Sincronizado con la galería principal) */}
+    {/* Selector de Colores / Opciones (Multi-línea sin recortes en móvil) */}
       {colorGroups.length > 1 && (
-        <div className="px-4 py-2.5 border-b border-[var(--store-border)]/35 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div className="px-4 py-3 border-b border-[var(--store-border)]/35 flex flex-wrap items-center gap-2 max-h-[116px] overflow-y-auto no-scrollbar">
           {colorGroups.map((group) => {
             const selectedCount = getGroupSelectedQty(group.variants)
             const isActive = activeGroup.name === group.name
+            const isGroupOut = group.totalStock <= 0
             const hasHex =
               group.hex && group.hex !== 'transparent' && group.hex !== '#transparent'
 
@@ -155,25 +159,35 @@ export default function WholesaleCurvePicker({
               <button
                 key={group.name}
                 type="button"
-                onClick={() => setActiveGroupName(group.name)}
-                className={`h-8 px-3 border text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                disabled={isGroupOut}
+                onClick={() => {
+                  if (!isGroupOut) onSelectColor(group.name)
+                }}
+                title={isGroupOut ? `${group.name} (Agotado)` : group.name}
+                className={`h-8 px-3 border text-[11px] font-medium inline-flex items-center gap-2 max-w-full transition-all ${
                   isSharp ? 'rounded-none font-mono uppercase' : 'rounded-full'
                 } ${
-                  isActive
-                    ? 'bg-[var(--store-primary)] text-[var(--store-primary-text)] border-[var(--store-primary)]'
-                    : 'bg-[var(--store-surface)] text-[var(--store-text-main)] border-[var(--store-border)]/70 hover:border-[var(--store-text-main)]/50'
+                  isGroupOut
+                    ? 'bg-[var(--store-surface)] text-[var(--store-surface-text)] border-[var(--store-border)]/50 opacity-40 line-through cursor-not-allowed'
+                    : isActive
+                      ? 'bg-[var(--store-primary)] text-[var(--store-primary-text)] border-[var(--store-primary)] cursor-pointer'
+                      : 'bg-[var(--store-surface)] text-[var(--store-text-main)] border-[var(--store-border)]/75 hover:border-[var(--store-text-main)]/50 cursor-pointer'
                 }`}
               >
                 {hasHex && (
                   <span
-                    className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                    className={`w-3 h-3 rounded-full shrink-0 ${
+                      isActive
+                        ? 'ring-1 ring-white/85 ring-offset-1 ring-offset-[var(--store-primary)]'
+                        : 'ring-1 ring-black/15'
+                    }`}
                     style={getVariantSwatchStyle(group.hex)}
                   />
                 )}
-                <span>{group.name}</span>
+                <span className="capitalize truncate">{group.name}</span>
                 {selectedCount > 0 && (
                   <span
-                    className={`font-mono text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                    className={`min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center font-mono text-[10px] font-bold rounded-full tabular-nums shrink-0 leading-none ${
                       isActive
                         ? 'bg-white/20 text-[var(--store-primary-text)]'
                         : 'bg-[var(--store-text-main)] text-[var(--store-bg)]'
@@ -188,8 +202,8 @@ export default function WholesaleCurvePicker({
         </div>
       )}
 
-      {/* Filas de Tallas con Steppers */}
-      <div className="divide-y divide-[var(--store-border)]/30 max-h-[240px] overflow-y-auto no-scrollbar">
+      {/* Filas de Tallas / Presentaciones (Disponibles primero) */}
+      <div className="divide-y divide-[var(--store-border)]/30 max-h-[250px] overflow-y-auto no-scrollbar">
         {activeGroup.variants.map((v) => {
           const stock = Math.max(0, Number(v.stock || 0))
           const qty = quantities[v.id] || 0
@@ -218,14 +232,14 @@ export default function WholesaleCurvePicker({
               </div>
 
               <div
-                className={`inline-flex items-center border border-[var(--store-border)]/70 bg-[var(--store-surface)] p-0.5 shrink-0 ${
+                className={`inline-flex items-center border border-[var(--store-border)]/75 bg-[var(--store-surface)] p-0.5 shrink-0 ${
                   isSharp ? 'rounded-none' : 'rounded-full'
                 }`}
               >
                 <button
                   type="button"
                   disabled={isOut || qty <= 0}
-                  onClick={() => updateVariantQty(v.id, qty - 1, stock)}
+                  onClick={() => onUpdateQuantity(v.id, qty - 1, stock)}
                   className="w-7 h-7 flex items-center justify-center text-[var(--store-text-main)] disabled:opacity-25 active:scale-90 transition-transform cursor-pointer"
                   aria-label={`Restar ${v.size}`}
                 >
@@ -237,7 +251,7 @@ export default function WholesaleCurvePicker({
                 <button
                   type="button"
                   disabled={isOut || qty >= stock}
-                  onClick={() => updateVariantQty(v.id, qty + 1, stock)}
+                  onClick={() => onUpdateQuantity(v.id, qty + 1, stock)}
                   className="w-7 h-7 flex items-center justify-center text-[var(--store-text-main)] disabled:opacity-25 active:scale-90 transition-transform cursor-pointer"
                   aria-label={`Sumar ${v.size}`}
                 >
@@ -247,52 +261,6 @@ export default function WholesaleCurvePicker({
             </div>
           )
         })}
-      </div>
-
-      {/* Pie de Confirmación Atómica */}
-      <div className="p-3.5 border-t border-[var(--store-border)]/45 bg-[var(--store-surface)] flex flex-col gap-2.5">
-        {summary.totalQty > 0 && (
-          <div className="flex items-baseline justify-between text-xs px-0.5">
-            <span className="text-[var(--store-surface-text)]">
-              Subtotal curva ({summary.totalQty} {summary.totalQty === 1 ? 'pza' : 'pzas'})
-            </span>
-            <div className="text-right">
-              <span className="font-mono font-bold text-[var(--store-text-main)] tabular-nums">
-                {formatUSD(summary.totalWholesaleList)}
-              </span>
-              {activeRate > 0 && (
-                <span className="text-[10px] font-mono text-[var(--store-surface-text)] ml-1.5 tabular-nums">
-                  ({formatVES(summary.totalWholesaleList * activeRate)})
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-
-        <button
-          type="button"
-          disabled={summary.totalQty <= 0}
-          onClick={handleCommitCurve}
-          className={`w-full h-11 px-4 rounded-[var(--radius-btn)] text-xs font-semibold tracking-wide inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-            summary.totalQty > 0
-              ? 'bg-[var(--store-primary)] text-[var(--store-primary-text)] hover:opacity-90'
-              : 'bg-[var(--store-bg)] text-[var(--store-surface-text)] border border-[var(--store-border)]'
-          }`}
-        >
-          <ShoppingBag size={14} strokeWidth={2} />
-          <span>
-            {summary.totalQty > 0
-              ? `Agregar ${summary.totalQty} ${summary.totalQty === 1 ? 'pieza' : 'piezas'} · ${formatUSD(summary.totalWholesaleList)}`
-              : 'Selecciona cantidades por talla'}
-          </span>
-          {summary.totalQty > 0 &&
-            wholesaleConfig.show_retail_comparison &&
-            summary.totalSavings > 0 && (
-              <span className="text-[10px] font-mono opacity-80 hidden sm:inline">
-                (Ahorras {formatUSD(summary.totalSavings)})
-              </span>
-            )}
-        </button>
       </div>
     </div>
   )

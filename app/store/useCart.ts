@@ -170,7 +170,7 @@ export const useCart = create<CartState>()(
 
             return syncItemsForActiveStore(state, newItems)
           } else {
-            const basePrice = Number(variant?.override_usd_price ?? product.usd_cash_price)
+           const basePrice = toPositiveNumberOrNull(variant?.override_usd_price) ?? Number(product.usd_cash_price ?? 0)
             const extraCosts = foodModifiers ? foodModifiers.reduce((sum, mod) => sum + mod.priceAdjustment, 0) : 0
             const finalPrice = basePrice + extraCosts
 
@@ -253,7 +253,7 @@ export const useCart = create<CartState>()(
                 quantity: Math.min(current.quantity + qty, currentMaxStock),
               }
             } else {
-              const finalPrice = Number(variant?.override_usd_price ?? product.usd_cash_price ?? 0)
+            const finalPrice = toPositiveNumberOrNull(variant?.override_usd_price) ?? Number(product.usd_cash_price ?? 0)
 
               let displayVariantInfo: string | null = null
               if (variant) {
@@ -487,7 +487,7 @@ export const useCart = create<CartState>()(
             if (item.variantId && fresh.product_variants && fresh.product_variants.length > 0) {
               const v = fresh.product_variants.find((variant: any) => String(variant.id) === String(item.variantId))
               if (v) {
-                if (v.override_usd_price !== null && v.override_usd_price !== undefined) {
+               if (v.override_usd_price !== null && v.override_usd_price !== undefined && Number(v.override_usd_price) > 0) {
                   targetBasePrice = Number(v.override_usd_price)
                 }
                 if (v.override_usd_penalty !== null && v.override_usd_penalty !== undefined) {

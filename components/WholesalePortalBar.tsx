@@ -246,16 +246,16 @@ function WholesalePortalBarComponent({
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             className="overflow-visible"
           >
-            <div className="pt-6 md:pt-7 flex items-end justify-between gap-3">
-              {/* Izquierda: Kicker discreto + Título único + Condición única */}
-              <div className="min-w-0 flex-1 space-y-1">
+          <div className="pt-5 md:pt-6 space-y-2.5 md:space-y-1.5">
+              {/* Banda 1: Kicker + Título íntegro a ancho completo (Cero puntos suspensivos) */}
+              <div className="space-y-1">
                 <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--store-surface-text)] block leading-none">
                   {isAllCategories ? 'Precios publicados' : config.headline || 'Catálogo Mayorista'}
                 </span>
 
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1">
                   <h2
-                    className={`text-xl sm:text-2xl md:text-[28px] leading-tight tracking-[-0.025em] text-[var(--store-text-main)] truncate ${
+                    className={`text-xl sm:text-2xl md:text-[28px] leading-tight tracking-[-0.025em] text-[var(--store-text-main)] ${
                       isEditorial
                         ? 'font-heading font-normal'
                         : isMono
@@ -285,33 +285,35 @@ function WholesalePortalBarComponent({
                       className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors cursor-pointer"
                     >
                       <X size={12} strokeWidth={2.2} />
-                      <span className="hidden sm:inline underline underline-offset-4">Ver todo</span>
+                      <span className="underline underline-offset-4">Ver todo</span>
                     </button>
                   )}
                 </div>
+              </div>
 
-                <p className="text-xs text-[var(--store-surface-text)] leading-snug pt-0.5">
+              {/* Banda 2: Regla de compra a la izquierda + Ordenamiento a la derecha */}
+              <div className="flex items-center justify-between gap-3 pt-0.5">
+                <p className="text-xs text-[var(--store-surface-text)] leading-snug min-w-0 flex-1">
                   <span className="font-medium text-[var(--store-text-main)]/85">{ruleSummary}</span>
                   {config.conditions_note && (
                     <>
-                      <span className="opacity-35 mx-2">·</span>
+                      <span className="opacity-35 mx-1.5">·</span>
                       <span>{config.conditions_note}</span>
                     </>
                   )}
                 </p>
-              </div>
 
-              {/* Derecha: Ordenamiento integrado en la misma línea base */}
-              {showSort && onSortChange && (
-                <div className="shrink-0 pb-0.5">
-                  <CatalogSortDropdown
-                    sortBy={sortBy}
-                    onSortChange={onSortChange}
-                    cardStyle={cardStyle}
-                    templateId={templateId}
-                  />
-                </div>
-              )}
+                {showSort && onSortChange && (
+                  <div className="shrink-0">
+                    <CatalogSortDropdown
+                      sortBy={sortBy}
+                      onSortChange={onSortChange}
+                      cardStyle={cardStyle}
+                      templateId={templateId}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           </motion.div>
         )}
