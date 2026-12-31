@@ -50,6 +50,12 @@ import { useDeliveryStore } from "@/app/store/useDeliveryStore";
 import { DeliveryConfig } from "@/utils/geoUtils";
 import { formatUSD, formatVES } from "@/utils/currency";
 import PhoneInput from "./ui/PhoneInput";
+import {
+    normalizeWholesaleConfig,
+    type CatalogMode,
+    type CartWholesaleSummary,
+} from "@/utils/wholesale";
+
 // [ZOOM WIP]
 // import ZoomShippingSelector, { ZoomDestinationMeta } from "./checkout/ZoomShippingSelector";
 
@@ -73,9 +79,11 @@ export interface CheckoutProcessProps {
     ) => void;
     onBack: () => void;
     // Props de Aislamiento para Enlaces de Pago Rápido
-    isQuickLinkMode?: boolean;
+   isQuickLinkMode?: boolean;
     quickLinkId?: string;
     overrideItems?: any[];
+    catalogMode?: CatalogMode;
+    onContinueShopping?: () => void;
 }
 interface PaymentBlock {
     id: string;
@@ -174,6 +182,8 @@ export default function CheckoutProcess({
     isQuickLinkMode = false,
     quickLinkId,
     overrideItems,
+    catalogMode = "retail",
+    onContinueShopping,
 }: CheckoutProcessProps) {
     const storeHoursStatus = useMemo(() => {
         if (storeConfig?.store_type !== 'restaurant') return { isOpen: true, detailLabel: '' };
@@ -225,11 +235,53 @@ export default function CheckoutProcess({
     const activeTheme = storeConfig?.theme || {
         layout: { card_style: 'default' },
     };
-    const wholesale = storeConfig?.wholesale_config || {
-        active: false,
-        min_items: 6,
-        discount_percentage: 15,
+   const wholesale = useMemo(
+        () => normalizeWholesaleConfig(storeConfig?.wholesale_config, storeConfig?.store_type),
+        [storeConfig?.wholesale_config, storeConfig?.store_type]
+    );
+
+    const wholesaleSummary: CartWholesaleSummary = cartEngine?.wholesaleSummary || {
+        isStoreWholesaleActive: wholesale.active,
+        requirementType: wholesale.requirement_type,
+        target: wholesale.requirement_type === "min_amount_usd" ? wholesale.min_amount_usd : wholesale.min_items,
+        current: 0,
+        missing: 0,
+        progressPct: 0,
+        isGlobalUnlocked: false,
+        hasAnyWholesaleUnlocked: wholesaleDiscountList > 0,
+        hasWholesaleOnlyItems: false,
+        eligibleItemsCount: 0,
+        projectedSavingsCashUsd: 0,
+        projectedSavingsListUsd: 0,
+        appliedSavingsCashUsd: wholesaleDiscountCash,
+        appliedSavingsListUsd: wholesaleDiscountList,
     };
+
+    const isWholesaleOrder =
+        !isFoodTech &&
+        (wholesaleDiscountList > 0 ||
+            wholesaleSummary.hasWholesaleOnlyItems ||
+            (catalogMode === "wholesale" && wholesaleSummary.hasAnyWholesaleUnlocked));
+
+    const isWholesaleGateBlocked =
+        !isQuickLinkMode &&
+        !isFoodTech &&
+        wholesale.active &&
+        !wholesaleSummary.isGlobalUnlocked &&
+        (wholesaleSummary.hasWholesaleOnlyItems ||
+            (catalogMode === "wholesale" && !wholesale.allow_retail_fallback_at_checkout));
+
+    const showWholesaleSoftNudge =
+        !isQuickLinkMode &&
+        !isFoodTech &&
+        !isWholesaleGateBlocked &&
+        catalogMode === "wholesale" &&
+        wholesale.active &&
+        !wholesaleSummary.isGlobalUnlocked &&
+        wholesaleSummary.missing > 0;
+
+    const couponsBlockedByWholesale =
+        !wholesale.allow_coupons_with_wholesale && wholesaleDiscountList > 0;
 
     // 🚀 ADAPTADOR GEOESPACIAL RADIAL ($0 USD)
     const deliveryConfig: DeliveryConfig = useMemo(() => {
@@ -468,10 +520,17 @@ export default function CheckoutProcess({
             return `${left} ${".".repeat(dotsCount)} ${right}\n`;
         };
 
+       const totalUnitsCount = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
         const ticketHeader = isQuickLinkMode
             ? `*TICKET DE COBRO RÁPIDO #${orderNum}*`
-            : `*TICKET DE ORDEN #${orderNum}*`;
-        let msg = `${ticketHeader}\n============================\n\n`;
+            : isWholesaleOrder
+                ? `📦 *PEDIDO MAYORISTA #${orderNum}*`
+                : `*TICKET DE ORDEN #${orderNum}*`;
+        let msg = `${ticketHeader}\n============================\n`;
+        if (isWholesaleOrder) {
+            msg += `CANAL: Catálogo Mayorista (${totalUnitsCount} ${totalUnitsCount === 1 ? 'pieza' : 'piezas'})\n`;
+        }
+        msg += `\n`;
 
         msg += isStrictTax ? `*DATOS FISCALES DEL CLIENTE*\n` : `*DATOS DEL CLIENTE*\n`;
         msg += `NOMBRE: ${clientData.name}\n`;
@@ -716,6 +775,12 @@ export default function CheckoutProcess({
     const [appliedCoupon, setAppliedCoupon] = useState<ValidatedStoreCoupon | null>(null);
     const [validatingCoupon, setValidatingCoupon] = useState(false);
     const [couponError, setCouponError] = useState<string | null>(null);
+    useEffect(() => {
+        if (couponsBlockedByWholesale && appliedCoupon) {
+            setAppliedCoupon(null);
+            setCouponError(null);
+        }
+    }, [couponsBlockedByWholesale, appliedCoupon]);
 
     const baseEligibleForCoupon = Math.max(
         0,
@@ -1165,6 +1230,19 @@ export default function CheckoutProcess({
             return;
         }
 
+        if (isWholesaleGateBlocked) {
+            const missingTxt =
+                wholesaleSummary.requirementType === "min_amount_usd"
+                    ? `${formatUSD(wholesaleSummary.missing)} más`
+                    : `${wholesaleSummary.missing} ${wholesaleSummary.missing === 1 ? "pieza más" : "piezas más"}`;
+            feedback.alert(
+                "Mínimo Mayorista Requerido",
+                `Agrega ${missingTxt} a tu pedido para cumplir la compra mínima del catálogo mayorista.`,
+                "warning"
+            );
+            return;
+        }
+
         if (needsShipping) {
             if (clientData.deliveryType === "pickup") {
                 const availablePickupLocations = [
@@ -1358,11 +1436,12 @@ export default function CheckoutProcess({
             }
 
             // Payload estructurado para orders.shipping_details (Incluye vector oficial Canguro Azul para ZOOM)
-            const structuredShippingDetails = clientData.deliveryType === "local_delivery" && deliveryPayload ? {
+          const structuredShippingDetails = clientData.deliveryType === "local_delivery" && deliveryPayload ? {
                 ...deliveryPayload,
                 address_line: effectiveAddress,
                 reference_point: effectiveReference,
                 sector_name: effectiveSector,
+                is_wholesale: isWholesaleOrder,
             } : {
                 deliveryType: clientData.deliveryType,
                 courier: clientData.courier,
@@ -1370,8 +1449,7 @@ export default function CheckoutProcess({
                 city: clientData.city,
                 addressDetail: clientData.addressDetail,
                 reference: clientData.reference,
-                // [ZOOM WIP]
-                // zoom_meta: clientData.courier === "Zoom" ? zoomDestinationMeta : null,
+                is_wholesale: isWholesaleOrder,
             };
 
             // 🚀 INYECTAR CRÉDITO DE TIENDA COMO PAGO MIXTO
@@ -1610,11 +1688,17 @@ export default function CheckoutProcess({
             }
 
             await fetch("/api/web-push/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storeId, orderNumber: order.order_number, totalUsd: grandTotalUSD.toFixed(2), customerName: clientData.name }) }).catch(() => { });
-
+const totalUnitsCount = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
             const ticketHeader = isQuickLinkMode
                 ? `*COBRO RÁPIDO #${order.order_number}*`
-                : `*PEDIDO #${order.order_number}*`;
-            let message = `${ticketHeader}\n------------------------\n*Cliente:* ${clientData.name}\n`;
+                : isWholesaleOrder
+                    ? `📦 *PEDIDO MAYORISTA #${order.order_number}*`
+                    : `*PEDIDO #${order.order_number}*`;
+            let message = `${ticketHeader}\n------------------------\n`;
+            if (isWholesaleOrder) {
+                message += `*Canal:* Catálogo Mayorista (${totalUnitsCount} ${totalUnitsCount === 1 ? 'pieza' : 'piezas'})\n`;
+            }
+            message += `*Cliente:* ${clientData.name}\n`;
             if (isStrictTax && clientData.identityCard) {
                 message += `*CI/RIF:* ${clientData.identityCard.trim().toUpperCase()}\n`;
             }
@@ -1867,6 +1951,82 @@ export default function CheckoutProcess({
             className="checkout-typography-lock flex flex-col h-full w-full overflow-hidden bg-[var(--store-surface)] antialiased"
         >
             <div className="flex-1 overflow-x-hidden overflow-y-auto scroll-smooth relative no-scrollbar px-6 md:px-10 py-8 space-y-12 pb-16">
+
+                {/* 💎 COMPUERTA MAYORISTA INTELIGENTE (Sin cajas ruidosas ni pérdida de margen) */}
+                {isWholesaleGateBlocked ? (
+                    <div className="p-5 rounded-2xl bg-[var(--store-bg)] border border-[var(--store-text-main)]/25 space-y-3.5">
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[var(--store-surface-text)] block">
+                                Mínimo Mayorista Requerido
+                            </span>
+                            <p className="text-sm font-bold text-[var(--store-text-main)] leading-snug">
+                                {wholesaleSummary.requirementType === "min_amount_usd"
+                                    ? `Te faltan ${formatUSD(wholesaleSummary.missing)} para completar tu pedido mayorista.`
+                                    : `Te faltan ${wholesaleSummary.missing} ${wholesaleSummary.missing === 1 ? "pieza" : "piezas"} para completar tu pedido mayorista.`}
+                            </p>
+                            <p className="text-xs text-[var(--store-surface-text)] leading-relaxed">
+                                {wholesaleSummary.hasWholesaleOnlyItems
+                                    ? "Tu bolsa incluye artículos exclusivos al mayor que requieren alcanzar la meta mínima de compra."
+                                    : `Progreso actual: ${
+                                          wholesaleSummary.requirementType === "min_amount_usd"
+                                              ? `${formatUSD(wholesaleSummary.current)} de ${formatUSD(wholesaleSummary.target)}`
+                                              : `${wholesaleSummary.current} de ${wholesaleSummary.target} piezas`
+                                      }.`}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => (onContinueShopping ? onContinueShopping() : onBack())}
+                            className="w-full h-11 rounded-[var(--radius-btn)] bg-[var(--store-primary)] text-[var(--store-primary-text)] text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
+                        >
+                            Completar mínimo en catálogo
+                        </button>
+                    </div>
+                ) : showWholesaleSoftNudge ? (
+                    <div className="p-4 rounded-2xl bg-[var(--store-bg)] border border-[var(--store-border)] space-y-3">
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[var(--store-surface-text)] block">
+                                Tarifa Detal Aplicada
+                            </span>
+                            <p className="text-xs text-[var(--store-text-main)] leading-relaxed">
+                                Aún te faltan{" "}
+                                <strong className="font-bold">
+                                    {wholesaleSummary.requirementType === "min_amount_usd"
+                                        ? formatUSD(wholesaleSummary.missing)
+                                        : `${wholesaleSummary.missing} ${wholesaleSummary.missing === 1 ? "pieza" : "piezas"}`}
+                                </strong>{" "}
+                                para activar los precios mayoristas
+                                {wholesaleSummary.projectedSavingsListUsd > 0
+                                    ? ` (ahorrarías ${formatUSD(wholesaleSummary.projectedSavingsListUsd)})`
+                                    : ""}. Puedes completar tu pedido o continuar abajo a precio detal.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => (onContinueShopping ? onContinueShopping() : onBack())}
+                            className="w-full h-10 rounded-[var(--radius-btn)] bg-[var(--store-surface)] border border-[var(--store-text-main)]/40 hover:border-[var(--store-text-main)] text-[var(--store-text-main)] text-[11px] font-bold uppercase tracking-wider transition-all active:scale-[0.98] cursor-pointer"
+                        >
+                            Agregar lo que falta para precio mayorista
+                        </button>
+                    </div>
+                ) : isWholesaleOrder && wholesaleSummary.hasAnyWholesaleUnlocked ? (
+                    <div className="flex items-center justify-between gap-3 py-3 px-4 rounded-xl bg-[var(--store-bg)] border border-[var(--store-border)]/80">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <Check size={14} strokeWidth={2.5} style={{ color: "var(--store-incentive)" }} className="shrink-0" />
+                            <span className="text-xs font-semibold text-[var(--store-text-main)] truncate">
+                                Tarifa mayorista aplicada
+                            </span>
+                        </div>
+                        {wholesaleDiscountList > 0 && (
+                            <span
+                                style={{ color: "var(--store-incentive)" }}
+                                className="text-xs font-mono font-bold shrink-0 tabular-nums"
+                            >
+                                -{formatUSD(wholesaleDiscountList)}
+                            </span>
+                        )}
+                    </div>
+                ) : null}
                 {/* 🚀 DATOS DEL CLIENTE ADAPTADOS A LA CLASIFICACIÓN CONTRIBUTIVA */}
                 <div className="space-y-6">
                     <h2 className="text-[10px] font-black text-[var(--store-surface-text)] uppercase tracking-widest border-b border-[var(--store-border)] pb-3">
@@ -3702,7 +3862,11 @@ export default function CheckoutProcess({
                 </div>
 
                 {/* 🎟️ CUPÓN DE DESCUENTO (USO ÚNICO / RECOMPENSA DE RESEÑA) */}
-                {!isQuickLinkMode && (
+              {!isQuickLinkMode && couponsBlockedByWholesale ? (
+                    <div className="pt-2 text-[11px] text-[var(--store-surface-text)] border-t border-[var(--store-border)]/40">
+                        Tarifa mayorista activa (no acumulable con cupones de descuento).
+                    </div>
+                ) : !isQuickLinkMode && (
                     <div className="space-y-2.5 pt-2">
                         {appliedCoupon ? (
                             <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--store-bg)] border border-[var(--store-border)]">
@@ -3933,18 +4097,22 @@ export default function CheckoutProcess({
                             <motion.button
                                 layout
                                 onClick={handleCheckout}
-                                disabled={checkoutState !== 'idle' || !storeHoursStatus.isOpen || (isStoreCreditActive && activePaymentInput === 'Efectivo' && paymentMode === 'single' && tenderedAmount < targetCashAmount)}
-                                className={`h-full uppercase transition-all duration-200 flex items-center justify-center gap-2 overflow-hidden relative z-10 font-bold text-xs md:text-sm tracking-widest rounded-[var(--radius-btn)] border-2 border-[var(--store-primary)] shadow-sm active:scale-[0.98] ${!storeHoursStatus.isOpen
+                               disabled={checkoutState !== 'idle' || !storeHoursStatus.isOpen || isWholesaleGateBlocked || (isStoreCreditActive && activePaymentInput === 'Efectivo' && paymentMode === 'single' && tenderedAmount < targetCashAmount)}
+                               className={`h-full uppercase transition-all duration-200 flex items-center justify-center gap-2 overflow-hidden relative z-10 font-bold text-xs md:text-sm tracking-widest rounded-[var(--radius-btn)] border-2 border-[var(--store-primary)] shadow-sm active:scale-[0.98] ${!storeHoursStatus.isOpen || isWholesaleGateBlocked
                                     ? "w-full bg-[var(--store-badge-soldout-bg)] text-[var(--store-badge-soldout-text)] !border-transparent cursor-not-allowed opacity-80"
                                     : checkoutState !== 'idle'
                                         ? "w-[52px] bg-[var(--store-primary)] text-[var(--store-primary-text)] mx-auto shrink-0"
                                         : "w-full bg-[var(--store-primary)] text-[var(--store-primary-text)] hover:opacity-90"
                                     }`}
                             >
-                                {!storeHoursStatus.isOpen ? (
+                             {!storeHoursStatus.isOpen ? (
                                     <span>Cerrado • {storeHoursStatus.detailLabel}</span>
+                                ) : isWholesaleGateBlocked ? (
+                                    <span>Completa mínimo mayorista</span>
                                 ) : (
+                                    
                                     <AnimatePresence mode="wait">
+                                        
                                         {checkoutState === 'validating' ? (
                                             <motion.div key="v" initial={{ opacity: 0, rotate: -90 }} animate={{ opacity: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0 }}>
                                                 <Loader2 className="animate-spin" size={20} />

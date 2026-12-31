@@ -6,6 +6,12 @@ import { cookies } from 'next/headers'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { z } from 'zod'
 import { TEMPLATES_REGISTRY } from '@/lib/templates-registry' // 🚀 IMPORTACIÓN CRÍTICA
+import {
+  normalizeCatalogVisibility,
+  normalizeWholesaleConfig,
+  toPositiveNumberOrNull,
+  type CatalogVisibility,
+} from '@/utils/wholesale'
 
 export type ActionState = {
   success: boolean
@@ -50,7 +56,7 @@ export async function updateStoreCurrency(prevState: ActionState, formData: Form
     return { success: false, message: 'Moneda no válida' }
   }
 
- try {
+  try {
     // 3. Actualizar la preferencia de la tienda y obtener slug/id para invalidar el caché del subdominio
     const { data: updatedStore, error } = await supabase
       .from('stores')
@@ -97,19 +103,21 @@ export async function revalidateStoreCache(slug?: string, storeId?: string) {
   revalidatePath('/', 'layout')
   revalidatePath('/[slug]', 'page')
   revalidatePath('/[slug]', 'layout')
-  
+  revalidatePath('/[slug]/mayorista', 'page')
+
   if (slug) {
     revalidatePath(`/${slug}`, 'page')
     revalidatePath(`/${slug}`, 'layout')
+    revalidatePath(`/${slug}/mayorista`, 'page')
     try {
       (revalidateTag as any)(`store-${slug}`)
-    } catch {}
+    } catch { }
   }
 
   if (storeId) {
     try {
       (revalidateTag as any)(`store-${storeId}`)
-    } catch {}
+    } catch { }
   }
 }
 // 🚀 NUEVA ACCIÓN: Alternar visibilidad del IVA en el catálogo
@@ -162,11 +170,11 @@ export async function toggleCatalogTaxVisibility(storeId: string, showTax: boole
 }
 
 export async function switchStoreTypeAction(
-  storeId: string, 
+  storeId: string,
   targetType: 'retail' | 'restaurant'
 ): Promise<ActionState> {
   const cookieStore = await cookies()
-  
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -175,10 +183,10 @@ export async function switchStoreTypeAction(
         getAll() { return cookieStore.getAll() },
         setAll(cookiesToSet) {
           try {
-            cookiesToSet.forEach(({ name, value, options }) => 
+            cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options)
             )
-          } catch {}
+          } catch { }
         },
       },
     }
@@ -207,7 +215,7 @@ export async function switchStoreTypeAction(
     const currentTheme = currentStore.theme_config || {}
     const currentLayout = currentTheme.layout || {}
     const currentColors = currentTheme.colors || {}
-    
+
     let updatedStoreHours = currentStore.store_hours
 
     const targetTemplateId = targetType === 'restaurant' ? 'gourmet_flow' : 'classic'
@@ -267,13 +275,159 @@ export async function switchStoreTypeAction(
 
     return {
       success: true,
-      message: targetType === 'restaurant' 
-        ? 'Modo Restaurante activado con éxito' 
+      message: targetType === 'restaurant'
+        ? 'Modo Restaurante activado con éxito'
         : 'Modo Comercio General activado con éxito',
       timestamp: Date.now()
     }
 
   } catch (error: any) {
     return { success: false, message: error.message || 'Error al cambiar modelo de negocio' }
+  }
+}
+
+export async function saveWholesaleConfigAction(
+  storeId: string,
+  rawConfig: Record<string, any>
+): Promise<ActionState> {
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() { return cookieStore.getAll() },
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options)
+            )
+          } catch { }
+        },
+      },
+    }
+  )
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { success: false, message: 'No autorizado' }
+
+  try {
+    const { data: store, error: storeErr } = await supabase
+      .from('stores')
+      .select('id, slug, store_type')
+      .eq('id', storeId)
+      .eq('user_id', user.id)
+      .single()
+
+    if (storeErr || !store) {
+      return { success: false, message: 'Tienda no encontrada o sin permisos' }
+    }
+
+    if (store.store_type === 'restaurant') {
+      return { success: false, message: 'El catálogo mayorista no está disponible en modo restaurante' }
+    }
+
+    const normalized = normalizeWholesaleConfig(rawConfig, store.store_type)
+
+    const { error: updateErr } = await supabase
+      .from('stores')
+      .update({ wholesale_config: normalized })
+      .eq('id', store.id)
+      .eq('user_id', user.id)
+
+    if (updateErr) throw updateErr
+
+    await revalidateStoreCache(store.slug, store.id)
+
+    return {
+      success: true,
+      message: 'Configuración mayorista guardada',
+      timestamp: Date.now(),
+    }
+  } catch (error: any) {
+    return { success: false, message: error.message || 'Error al guardar configuración mayorista' }
+  }
+}
+
+export async function bulkUpdateWholesaleProductsAction(
+  storeId: string,
+  updates: Array<{
+    id: number
+    wholesale_price_usd: number | null
+    catalog_visibility: CatalogVisibility
+  }>
+): Promise<ActionState> {
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() { return cookieStore.getAll() },
+        setAll(cookiesToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options)
+            )
+          } catch { }
+        },
+      },
+    }
+  )
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { success: false, message: 'No autorizado' }
+
+  if (!Array.isArray(updates) || updates.length === 0) {
+    return { success: true, message: 'Sin cambios pendientes' }
+  }
+
+  try {
+    const { data: store, error: storeErr } = await supabase
+      .from('stores')
+      .select('id, slug, store_type')
+      .eq('id', storeId)
+      .eq('user_id', user.id)
+      .single()
+
+    if (storeErr || !store) {
+      return { success: false, message: 'Acceso denegado a la tienda' }
+    }
+
+    // Lotes paralelos controlados (chunk de 20) para proteger conexiones de Supabase
+    const CHUNK_SIZE = 20
+    for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+      const chunk = updates.slice(i, i + CHUNK_SIZE)
+      const results = await Promise.all(
+        chunk.map((item) => {
+          const visibility = normalizeCatalogVisibility(item.catalog_visibility)
+          const cleanPrice =
+            visibility === 'retail_only' ? null : toPositiveNumberOrNull(item.wholesale_price_usd)
+
+          return supabase
+            .from('products')
+            .update({
+              wholesale_price_usd: cleanPrice,
+              catalog_visibility: visibility,
+              ...(visibility === 'retail_only' ? { wholesale_active: false } : {}),
+            })
+            .eq('id', item.id)
+            .eq('user_id', user.id)
+        })
+      )
+
+      const firstError = results.find((r) => r.error)?.error
+      if (firstError) throw firstError
+    }
+
+    await revalidateStoreCache(store.slug, store.id)
+
+    return {
+      success: true,
+      message: `${updates.length} producto(s) actualizados`,
+      timestamp: Date.now(),
+    }
+  } catch (error: any) {
+    return { success: false, message: error.message || 'Error al actualizar precios mayoristas' }
   }
 }

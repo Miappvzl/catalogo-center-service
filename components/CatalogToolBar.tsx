@@ -15,6 +15,7 @@ interface CatalogToolbarProps {
     isBoutiqueMode?: boolean
     cardStyle?: string
     templateId?: string
+    customTitle?: string | null
 }
 
 const SORT_OPTIONS: { value: SortOptionValue; label: string; shortLabel: string }[] = [
@@ -32,6 +33,7 @@ export default function CatalogToolbar({
     isBoutiqueMode = false,
     cardStyle = 'standard',
     templateId = 'classic',
+    customTitle = null,
 }: CatalogToolbarProps) {
     const [isOpen, setIsOpen] = useState(false)
     const dropdownRef = useRef<HTMLDivElement>(null)
@@ -68,10 +70,12 @@ export default function CatalogToolbar({
     }, [isOpen])
 
    // Título agnóstico y editorial (Funciona en cualquier industria sin sesgo de nicho)
-    const sectionTitle = isAllCategories
-        ? isLuxury
-            ? 'Colección'
-            : 'Catálogo'
+   const sectionTitle = isAllCategories
+        ? customTitle
+            ? customTitle
+            : isLuxury
+              ? 'Colección'
+              : 'Catálogo'
         : selectedCategory
 
     return (

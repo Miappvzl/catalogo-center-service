@@ -1,18 +1,18 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { 
-    Save, 
-    Loader2, 
-    Phone, 
-    Globe, 
-    Store, 
-    Percent, 
-    Receipt, 
-    LogOut, 
-    Users, 
-    CheckCircle2, 
-    Zap, 
+import {
+    Save,
+    Loader2,
+    Phone,
+    Globe,
+    Store,
+    Percent,
+    Receipt,
+    LogOut,
+    Users,
+    CheckCircle2,
+    Zap,
     ShoppingBag,
     Building2,
     MapPin,
@@ -27,7 +27,9 @@ import {
     CreditCard,
     SlidersHorizontal,
     X,
-    Clock
+    Clock,
+    ArrowUpRight,
+    Boxes
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { getSupabase } from '@/lib/supabase-client'
@@ -49,14 +51,16 @@ import PayPalSetupCard from '@/components/admin/PayPalSetupCard'
 import DigitalInvoicingSetupCard from '@/components/admin/DigitalInvoicingSetupCard'
 import SwitchStoreTypeModal from '@/components/admin/SwitchStoreTypeModal' // 🚀 NUEVO MODAL NATIVO
 import { toast } from 'sonner' // Para notificaciones limpias
+import Link from 'next/link'
+import { normalizeWholesaleConfig, type NormalizedWholesaleConfig } from '@/utils/wholesale'
 
 // Switch Premium Flat Design (Cero Sombras)
 const AnimatedSwitch = ({ active, activeColor = 'bg-neutral-950' }: { active: boolean, activeColor?: string }) => (
     <div className={`w-10 h-5.5 rounded-full border flex items-center px-0.5 shrink-0 transition-colors duration-200 cursor-pointer ${active ? `${activeColor} border-transparent justify-end` : 'bg-neutral-100 border-neutral-200/80 justify-start'}`}>
-        <motion.div 
-            layout 
-            transition={{ type: "spring", stiffness: 600, damping: 30 }} 
-            className="w-4 h-4 rounded-full bg-white border border-neutral-200/40" 
+        <motion.div
+            layout
+            transition={{ type: "spring", stiffness: 600, damping: 30 }}
+            className="w-4 h-4 rounded-full bg-white border border-neutral-200/40"
         />
     </div>
 )
@@ -64,9 +68,9 @@ export default function SettingsPage() {
     const supabase = getSupabase()
     const router = useRouter()
     const [loading, setLoading] = useState(true)
- const [store, setStore] = useState<any>(null)
+    const [store, setStore] = useState<any>(null)
 
- // Arquitectura Master-Detail: Definición de Macro-Categorías y Búsqueda
+    // Arquitectura Master-Detail: Definición de Macro-Categorías y Búsqueda
     type SettingsTabId = 'store' | 'finance' | 'logistics' | 'rules'
 
     const SETTINGS_TABS = [
@@ -100,12 +104,12 @@ export default function SettingsPage() {
         }
     ]
 
-        const [isDirty, setIsDirty] = useState(false)
+    const [isDirty, setIsDirty] = useState(false)
 
     const [activeTab, setActiveTab] = useState<SettingsTabId>('store')
     const [searchQuery, setSearchQuery] = useState('')
 
-  // PROTECCIÓN CENTRALIZADA CONTRA PÉRDIDA DE CAMBIOS
+    // PROTECCIÓN CENTRALIZADA CONTRA PÉRDIDA DE CAMBIOS
     const [childDirtySources, setChildDirtySources] = useState<Record<string, boolean>>({})
     const [showUnsavedModal, setShowUnsavedModal] = useState(false)
     const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
@@ -181,14 +185,14 @@ export default function SettingsPage() {
         return () => document.removeEventListener('click', handleAnchorClick, true)
     }, [hasUnsavedChanges, router])
 
-  // Estados de Configuración Operacional
+    // Estados de Configuración Operacional
     const [identity, setIdentity] = useState({ phone: '', name: '' }) // 🚀 Logo y Hero removidos de aquí
-    const [wholesale, setWholesale] = useState({ active: false, min_items: 6, discount_percentage: 15 })
+    const [wholesale, setWholesale] = useState<NormalizedWholesaleConfig>(() => normalizeWholesaleConfig(null))
     const [receipt, setReceipt] = useState({ strict_mode: false })
 
     // Estado del Programa de Afiliados
     const [affiliate, setAffiliate] = useState({ active: false, global_commission_pct: 5, buyer_discount_pct: 5 })
-    
+
     // Estado Fiscal
     const [fiscal, setFiscal] = useState({
         legal_name: '',
@@ -197,13 +201,13 @@ export default function SettingsPage() {
         default_tax_percentage: 16,
         fiscal_profile: 'informal'
     })
-    
+
 
     const [saving, setSaving] = useState(false)
-  const [uploadingHero, setUploadingHero] = useState(false)
+    const [uploadingHero, setUploadingHero] = useState(false)
     const heroInputRef = useRef<HTMLInputElement>(null)
 
-const [shippingRaw, setShippingRaw] = useState<any>({})
+    const [shippingRaw, setShippingRaw] = useState<any>({})
     const [nationalShippingFree, setNationalShippingFree] = useState(false) // 🚀 NUEVO ESTADO LOGÍSTICO
 
     // Estado aislado para la UI de Servicios
@@ -224,12 +228,12 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
             if (!user) return
 
             const { data } = await supabase.from('stores').select('*').eq('user_id', user.id).single()
-       if (data) {
+            if (data) {
                 setStore(data)
                 setIdentity({ phone: data.phone || '', name: data.name }) // 🚀 Logo y Hero removidos
-                setWholesale(data.wholesale_config || { active: false, min_items: 6, discount_percentage: 15 })
+                setWholesale(normalizeWholesaleConfig(data.wholesale_config, data.store_type))
                 setReceipt(data.receipt_config || { strict_mode: false })
-              setAffiliate(data.affiliate_config || { active: false, global_commission_pct: 5, buyer_discount_pct: 5 })
+                setAffiliate(data.affiliate_config || { active: false, global_commission_pct: 5, buyer_discount_pct: 5 })
                 setShippingRaw(data.shipping_config || {})
                 setNationalShippingFree(data.shipping_config?.national_shipping_is_free || false) // 🚀 LECTURA DE BD
                 setServiceConfig({
@@ -242,7 +246,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                     legal_name: data.legal_name || '',
                     legal_id: data.legal_id || '',
                     fiscal_address: data.fiscal_address || '',
-                    fiscal_profile: data.fiscal_profile || 'informal', 
+                    fiscal_profile: data.fiscal_profile || 'informal',
                     default_tax_percentage: data.default_tax_percentage ?? 16
                 })
             }
@@ -251,7 +255,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
         fetchSettings()
     }, [supabase])
 
-  
+
     // 🚀 ESTADO DEL MODAL NATIVO DE CAMBIO DE GIRO
     const [isSwitchModalOpen, setIsSwitchModalOpen] = useState(false)
     const [switchingType, setSwitchingType] = useState(false)
@@ -289,7 +293,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
         setIsDirty(true)
     }
 
-    
+
 
     const handleHeroUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!e.target.files || e.target.files.length === 0) return
@@ -403,7 +407,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
         }
     }
 
-   const saveSettings = async (): Promise<boolean> => {
+    const saveSettings = async (): Promise<boolean> => {
         if (!isDirty) return true
         setSaving(true)
 
@@ -448,7 +452,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
             return true
         }
     }
-  // Función que recolecta y espera las promesas de guardado de los hijos
+    // Función que recolecta y espera las promesas de guardado de los hijos
     const triggerChildSaves = async () => {
         const promises: Promise<any>[] = []
         window.dispatchEvent(new CustomEvent('preziso:trigger-save', {
@@ -514,14 +518,14 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
         router.push('/login')
     }
 
-   return (
+    return (
         <div className="pb-32 font-sans text-neutral-950 bg-[#FAFAFC] min-h-screen overflow-x-clip w-full max-w-[100vw] antialiased">
             <AdminHeader store={store} title="Configuración" />
 
-           {/* CONTENEDOR EXPANDIDO A 1400PX PARA MÁXIMA ERGONOMÍA DESKTOP */}
+            {/* CONTENEDOR EXPANDIDO A 1400PX PARA MÁXIMA ERGONOMÍA DESKTOP */}
             <div className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-6">
 
-            {/* 1. CABECERA EDITORIAL (FLUJO NATURAL: HACE SCROLL Y NO ENSUCIA EL STICKY MÓVIL) */}
+                {/* 1. CABECERA EDITORIAL (FLUJO NATURAL: HACE SCROLL Y NO ENSUCIA EL STICKY MÓVIL) */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <h1 className="text-lg font-semibold text-neutral-950 tracking-tight">Centro de Control</h1>
@@ -554,11 +558,11 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                             )}
                         </div>
 
-                   
-                            {/* Guardar Cambios Contextual (Desktop) */}
-                            {hasUnsavedChanges && (
-                                <button
-                                        onClick={async () => {
+
+                        {/* Guardar Cambios Contextual (Desktop) */}
+                        {hasUnsavedChanges && (
+                            <button
+                                onClick={async () => {
                                     setSaving(true)
                                     try {
                                         if (isDirty) await saveSettings()
@@ -568,13 +572,13 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                         setSaving(false)
                                     }
                                 }}
-                                    disabled={saving}
-                                    className="bg-neutral-950 hover:bg-black text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-50 shrink-0"
-                                >
-                                    {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} strokeWidth={1.5} />}
-                                    <span>Guardar</span>
-                                </button>
-                            )}
+                                disabled={saving}
+                                className="bg-neutral-950 hover:bg-black text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-50 shrink-0"
+                            >
+                                {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} strokeWidth={1.5} />}
+                                <span>Guardar</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -604,7 +608,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
 
                         {hasUnsavedChanges && (
                             <button
-                                  onClick={async () => {
+                                onClick={async () => {
                                     setSaving(true)
                                     try {
                                         if (isDirty) await saveSettings()
@@ -634,15 +638,14 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                     key={tab.id}
                                     type="button"
                                     onClick={() => requestTabChange(tab.id)}
-                                    className={`relative pb-3 text-xs tracking-tight flex items-center gap-2 whitespace-nowrap transition-colors select-none ${
-                                        isActive
+                                    className={`relative pb-3 text-xs tracking-tight flex items-center gap-2 whitespace-nowrap transition-colors select-none ${isActive
                                             ? 'text-neutral-950 font-semibold'
                                             : 'text-neutral-400 hover:text-neutral-700 font-medium'
-                                    }`}
+                                        }`}
                                 >
                                     <Icon size={14} strokeWidth={isActive ? 2 : 1.5} className={isActive ? 'text-neutral-950' : 'text-neutral-400'} />
                                     <span>{tab.label}</span>
-                                    
+
                                     {hasSearchMatch && !isActive && (
                                         <span className="w-1.5 h-1.5 rounded-full bg-neutral-950 shrink-0" />
                                     )}
@@ -677,9 +680,8 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                         key={tab.id}
                                         type="button"
                                         onClick={() => requestTabChange(tab.id)}
-                                        className={`relative w-full text-left p-3.5 rounded-xl transition-all flex items-start gap-3.5 select-none group ${
-                                            isActive ? 'text-neutral-950' : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-50/80'
-                                        }`}
+                                        className={`relative w-full text-left p-3.5 rounded-xl transition-all flex items-start gap-3.5 select-none group ${isActive ? 'text-neutral-950' : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-50/80'
+                                            }`}
                                     >
                                         {/* FONDO TITANIO CLARO SUTIL (ADIÓS AL BLOQUE NEGRO PESADO) */}
                                         {isActive && (
@@ -699,19 +701,17 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                             />
                                         )}
 
-                                        <Icon 
-                                            size={17} 
-                                            strokeWidth={isActive ? 2 : 1.5} 
-                                            className={`mt-0.5 shrink-0 relative z-10 transition-colors ${
-                                                isActive ? 'text-neutral-950' : 'text-neutral-400 group-hover:text-neutral-800'
-                                            }`} 
+                                        <Icon
+                                            size={17}
+                                            strokeWidth={isActive ? 2 : 1.5}
+                                            className={`mt-0.5 shrink-0 relative z-10 transition-colors ${isActive ? 'text-neutral-950' : 'text-neutral-400 group-hover:text-neutral-800'
+                                                }`}
                                         />
 
                                         <div className="min-w-0 flex-1 relative z-10 pl-0.5">
                                             <div className="flex items-center justify-between gap-1.5">
-                                                <span className={`text-xs tracking-tight ${
-                                                    isActive ? 'font-semibold text-neutral-950' : 'font-medium text-neutral-700 group-hover:text-neutral-950'
-                                                }`}>
+                                                <span className={`text-xs tracking-tight ${isActive ? 'font-semibold text-neutral-950' : 'font-medium text-neutral-700 group-hover:text-neutral-950'
+                                                    }`}>
                                                     {tab.label}
                                                 </span>
                                                 {isSearchMatch && (
@@ -720,9 +720,8 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className={`text-[11px] font-normal leading-relaxed mt-0.5 transition-colors ${
-                                                isActive ? 'text-neutral-500' : 'text-neutral-400 group-hover:text-neutral-500'
-                                            }`}>
+                                            <p className={`text-[11px] font-normal leading-relaxed mt-0.5 transition-colors ${isActive ? 'text-neutral-500' : 'text-neutral-400 group-hover:text-neutral-500'
+                                                }`}>
                                                 {tab.description}
                                             </p>
                                         </div>
@@ -734,7 +733,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
 
                     {/* COLUMNA DETALLE: CONTENIDO PERSISTENTE (CERO DESTRUCCIÓN DE ESTADO AL CAMBIAR DE PESTAÑA) */}
                     <div className="lg:col-span-8 xl:col-span-9 min-w-0">
-                        
+
                         {/* PESTAÑA 1: TIENDA Y PERFIL */}
                         <div className={activeTab === 'store' ? 'space-y-6 block animate-in fade-in duration-150' : 'hidden'}>
                             {/* IDENTIDAD DE MARCA */}
@@ -793,18 +792,17 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                         disabled={saving || switchingType}
                                         className="px-4 py-2 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/80 text-neutral-950 rounded-lg text-xs font-semibold tracking-wide transition-all self-start sm:self-auto shrink-0 active:scale-95"
                                     >
-                                        {store?.store_type === 'restaurant' 
-                                            ? 'Cambiar a Comercio General' 
+                                        {store?.store_type === 'restaurant'
+                                            ? 'Cambiar a Comercio General'
                                             : 'Cambiar a Modo Restaurante'}
                                     </button>
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className={`p-4.5 rounded-xl border flex flex-col justify-between transition-all ${
-                                        store?.store_type !== 'restaurant' 
-                                            ? 'bg-neutral-950 text-white border-neutral-950' 
+                                    <div className={`p-4.5 rounded-xl border flex flex-col justify-between transition-all ${store?.store_type !== 'restaurant'
+                                            ? 'bg-neutral-950 text-white border-neutral-950'
                                             : 'bg-neutral-50/50 border-neutral-200/60 text-neutral-600'
-                                    }`}>
+                                        }`}>
                                         <div>
                                             <span className="text-[10px] font-mono font-semibold uppercase tracking-wider block mb-1 opacity-70">
                                                 Modo Actual
@@ -816,11 +814,10 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                         </div>
                                     </div>
 
-                                    <div className={`p-4.5 rounded-xl border flex flex-col justify-between transition-all ${
-                                        store?.store_type === 'restaurant' 
-                                            ? 'bg-neutral-950 text-white border-neutral-950' 
+                                    <div className={`p-4.5 rounded-xl border flex flex-col justify-between transition-all ${store?.store_type === 'restaurant'
+                                            ? 'bg-neutral-950 text-white border-neutral-950'
                                             : 'bg-neutral-50/50 border-neutral-200/60 text-neutral-600'
-                                    }`}>
+                                        }`}>
                                         <div>
                                             <span className="text-[10px] font-mono font-semibold uppercase tracking-wider block mb-1 opacity-70">
                                                 Modo Especializado
@@ -904,16 +901,15 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                     </div>
 
                                     <div className="pt-2 flex justify-end">
-                                        <button 
-                                            type="submit" 
-                                            disabled={updatingPassword || !passwords.current || !passwords.new || !passwords.confirm} 
-                                            className={`w-full sm:w-auto px-5 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-                                                passwords.current && passwords.new && passwords.confirm
-                                                    ? 'bg-neutral-950 text-white hover:bg-black active:scale-[0.98]' 
+                                        <button
+                                            type="submit"
+                                            disabled={updatingPassword || !passwords.current || !passwords.new || !passwords.confirm}
+                                            className={`w-full sm:w-auto px-5 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${passwords.current && passwords.new && passwords.confirm
+                                                    ? 'bg-neutral-950 text-white hover:bg-black active:scale-[0.98]'
                                                     : 'bg-neutral-100 text-neutral-400 cursor-not-allowed'
-                                            }`}
+                                                }`}
                                         >
-                                            {updatingPassword ? <Loader2 className="animate-spin" size={13} strokeWidth={1.5} /> : <ShieldCheck size={13} strokeWidth={1.5} />} 
+                                            {updatingPassword ? <Loader2 className="animate-spin" size={13} strokeWidth={1.5} /> : <ShieldCheck size={13} strokeWidth={1.5} />}
                                             <span>Actualizar Contraseña</span>
                                         </button>
                                     </div>
@@ -921,11 +917,11 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                             </section>
 
                             {/* CIERRE DE SESIÓN */}
-                            <button 
-                                onClick={handleLogout} 
+                            <button
+                                onClick={handleLogout}
                                 className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-xs font-semibold bg-white border border-neutral-200/60 text-rose-600 hover:bg-rose-50/50 hover:border-rose-200 transition-colors w-full text-center"
                             >
-                                <LogOut size={13} strokeWidth={1.5} /> 
+                                <LogOut size={13} strokeWidth={1.5} />
                                 <span>Finalizar sesión actual</span>
                             </button>
                         </div>
@@ -937,8 +933,8 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
 
                             {/* COMPROBANTES DE PAGO */}
                             <section className="bg-white p-6 md:p-8 rounded-xl border border-neutral-200/60 space-y-4">
-                                <div 
-                                    className="flex items-center justify-between cursor-pointer" 
+                                <div
+                                    className="flex items-center justify-between cursor-pointer"
                                     onClick={() => { setReceipt({ strict_mode: !receipt.strict_mode }); setIsDirty(true) }}
                                 >
                                     <div className="space-y-0.5 pr-4">
@@ -995,7 +991,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
 
                                 <div className="pt-4 border-t border-neutral-100">
                                     <label className="text-[11px] font-semibold text-neutral-500 uppercase tracking-wider mb-3.5 block">Clasificación Contributiva</label>
-                                    
+
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                         {[
                                             { id: 'informal', title: 'Persona Natural / Informal', desc: 'Sujeto exento de IVA. Transacciones directas sin retenciones.' },
@@ -1007,11 +1003,10 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                                 <div
                                                     key={p.id}
                                                     onClick={() => { setFiscal({ ...fiscal, fiscal_profile: p.id }); setIsDirty(true) }}
-                                                    className={`cursor-pointer p-4 rounded-lg border transition-all flex flex-col justify-between min-h-[90px] ${
-                                                        isSelected 
-                                                            ? 'bg-neutral-950 border-neutral-950 text-white' 
+                                                    className={`cursor-pointer p-4 rounded-lg border transition-all flex flex-col justify-between min-h-[90px] ${isSelected
+                                                            ? 'bg-neutral-950 border-neutral-950 text-white'
                                                             : 'bg-neutral-50/50 border-neutral-200/80 hover:bg-neutral-50 text-neutral-900'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <div className="flex justify-between items-start w-full gap-2 mb-2">
                                                         <h3 className="font-semibold text-[11px] uppercase tracking-wider leading-tight">{p.title}</h3>
@@ -1045,7 +1040,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-neutral-400 font-semibold pointer-events-none">%</span>
                                             </div>
                                         </div>
-                                   )}
+                                    )}
                                 </div>
                             </section>
 
@@ -1127,39 +1122,98 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                             <CategorySorter storeId={store?.id} initialOrder={store?.categories_order} />
 
                             {store?.store_type !== 'restaurant' && (
-                                <section className="bg-white p-6 md:p-8 rounded-xl border border-neutral-200/60 space-y-4">
+                                <section className="bg-white p-6 md:p-8 rounded-xl border border-neutral-200/60 space-y-5">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-100">
+                                        <div className="space-y-0.5">
+                                            <p className="font-semibold text-sm text-neutral-950 flex items-center gap-2">
+                                                <Boxes size={16} strokeWidth={1.75} className="text-neutral-500" />
+                                                <span>Catálogo y Reglas Mayoristas</span>
+                                            </p>
+                                            <p className="text-xs text-neutral-500 font-normal">
+                                                Habilita un apartado dedicado con precios mayoristas publicados y edita tarifas por producto.
+                                            </p>
+                                        </div>
+
+                                        <Link
+                                            href="/admin/wholesale"
+                                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-neutral-950 hover:bg-black text-white text-xs font-semibold transition-all active:scale-95 shrink-0"
+                                        >
+                                            <span>Abrir Estudio Mayorista</span>
+                                            <ArrowUpRight size={14} />
+                                        </Link>
+                                    </div>
+
+                                    {/* Switch 1: Portal Mayorista en Catálogo */}
                                     <div
                                         className="flex items-center justify-between cursor-pointer"
+                                        onClick={() => handleWholesaleChange('portal_enabled', !wholesale.portal_enabled)}
+                                    >
+                                        <div className="space-y-0.5 pr-4">
+                                            <p className="font-semibold text-xs text-neutral-950">
+                                                Mostrar Apartado Mayorista en Tienda
+                                            </p>
+                                            <p className="text-xs text-neutral-500 font-normal">
+                                                Activa el selector Detal / Mayorista y el enlace directo compartible <span className="font-mono">/mayorista</span>.
+                                            </p>
+                                        </div>
+                                        <AnimatedSwitch active={wholesale.portal_enabled} />
+                                    </div>
+
+                                    {/* Switch 2: Regla Global Surtida */}
+                                    <div
+                                        className="flex items-center justify-between cursor-pointer pt-4 border-t border-neutral-100"
                                         onClick={() => handleWholesaleChange('active', !wholesale.active)}
                                     >
-                                        <div className="space-y-0.5">
-                                            <p className="font-semibold text-xs text-neutral-950 flex items-center gap-1.5">
-                                                <ShoppingBag size={14} strokeWidth={1.5} className="text-neutral-500" /> Descuento Mayorista Automático
+                                        <div className="space-y-0.5 pr-4">
+                                            <p className="font-semibold text-xs text-neutral-950">
+                                                Regla Global Surtida (Mínimo de Compra)
                                             </p>
-                                            <p className="text-xs text-neutral-500 font-normal pr-4">Aplica reducciones globales inmediatas en el checkout según el volumen de compra.</p>
+                                            <p className="text-xs text-neutral-500 font-normal">
+                                                Desbloquea precios al mayor al alcanzar una meta de piezas surtidas o monto mínimo en USD.
+                                            </p>
                                         </div>
                                         <AnimatedSwitch active={wholesale.active} />
                                     </div>
 
                                     {wholesale.active && (
-                                        <div className="grid grid-cols-2 gap-4 pt-4 mt-4 border-t border-neutral-100">
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-neutral-100">
                                             <div>
-                                                <label className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1.5 block">Cantidad Mínima</label>
-                                                <div className="max-w-[150px]">
-                                                    <NumberInput
-                                                        value={wholesale.min_items}
-                                                        onChangeValue={(val) => handleWholesaleChange('min_items', val)}
-                                                        className="w-full bg-white border border-neutral-200/80 rounded-md py-1.5 px-2.5 text-xs font-semibold text-neutral-950 focus:border-neutral-950 outline-none"
-                                                    />
-                                                </div>
+                                                <label className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1.5 block">
+                                                    Tipo de Meta
+                                                </label>
+                                                <select
+                                                    value={wholesale.requirement_type}
+                                                    onChange={(e) => handleWholesaleChange('requirement_type', e.target.value)}
+                                                    className="w-full bg-white border border-neutral-200/80 rounded-md py-1.5 px-2.5 text-xs font-semibold text-neutral-950 focus:border-neutral-950 outline-none"
+                                                >
+                                                    <option value="min_items">Piezas surtidas</option>
+                                                    <option value="min_amount_usd">Monto mínimo ($)</option>
+                                                </select>
                                             </div>
                                             <div>
-                                                <label className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1.5 block">Tasa de Descuento</label>
-                                                <div className="relative max-w-[150px]">
+                                                <label className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1.5 block">
+                                                    {wholesale.requirement_type === 'min_amount_usd' ? 'Monto Mínimo (USD)' : 'Cantidad Mínima'}
+                                                </label>
+                                                <NumberInput
+                                                    value={wholesale.requirement_type === 'min_amount_usd' ? wholesale.min_amount_usd : wholesale.min_items}
+                                                    onChangeValue={(val) =>
+                                                        handleWholesaleChange(
+                                                            wholesale.requirement_type === 'min_amount_usd' ? 'min_amount_usd' : 'min_items',
+                                                            val
+                                                        )
+                                                    }
+                                                    className="w-full bg-white border border-neutral-200/80 rounded-md py-1.5 px-2.5 text-xs font-semibold text-neutral-950 focus:border-neutral-950 outline-none font-mono"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1.5 block">
+                                                    % Descuento Global (Base)
+                                                </label>
+                                                <div className="relative">
                                                     <NumberInput
                                                         value={wholesale.discount_percentage}
                                                         onChangeValue={(val) => handleWholesaleChange('discount_percentage', val)}
-                                                        className="w-full bg-white border border-neutral-200/80 rounded-md py-1.5 pl-2.5 pr-7 text-xs font-semibold text-neutral-950 focus:border-neutral-950 outline-none"
+                                                        className="w-full bg-white border border-neutral-200/80 rounded-md py-1.5 pl-2.5 pr-7 text-xs font-semibold text-neutral-950 focus:border-neutral-950 outline-none font-mono"
                                                     />
                                                     <Percent size={11} strokeWidth={1.5} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400" />
                                                 </div>
@@ -1167,6 +1221,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                                         </div>
                                     )}
                                 </section>
+                            
                             )}
 
                             <section className="bg-white p-6 md:p-8 rounded-xl border border-neutral-200/60 space-y-4">
@@ -1226,7 +1281,7 @@ const [shippingRaw, setShippingRaw] = useState<any>({})
                 loading={switchingType}
             />
 
-        {/* MODAL EDITORIAL DE CAMBIOS SIN GUARDAR (ESTILO JIRON DESIGN / CERO SOMBRAS) */}
+            {/* MODAL EDITORIAL DE CAMBIOS SIN GUARDAR (ESTILO JIRON DESIGN / CERO SOMBRAS) */}
             <AnimatePresence>
                 {showUnsavedModal && (
                     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">

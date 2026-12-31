@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
-import { Menu, Zap, LogOut, ArrowUpRight, Plus } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Zap, LogOut, ArrowUpRight, User, CreditCard } from 'lucide-react'
 import SubscriptionBanner from './SubscriptionBanner'
 import { getSupabase } from '@/lib/supabase-client'
 import { useRouter } from 'next/navigation'
@@ -13,67 +13,76 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
   const router = useRouter()
   const supabase = getSupabase()
 
-   const { openQuickCheckout } = useQuickCheckout()
-// Estados del Smart Header
+  const { openQuickCheckout } = useQuickCheckout()
+
+  // Estados del Smart Header
   const [isHeaderVisible, setIsHeaderVisible] = useState(true)
   const [isModalActive, setIsModalActive] = useState(false)
   const [isProfileOpen, setIsProfileOpen] = useState(false)
-  const lastScrollY = useRef(0)
   const [userEmail, setUserEmail] = useState<string>('')
 
   const initials = store?.name ? store.name.substring(0, 2).toUpperCase() : 'PR'
   const isTrial = store?.subscription_status === 'trial'
 
-// 🚀 DETECCIÓN INTELIGENTE DE MODALES ACTIVOS (Oculta el header para despejar la vista)
+  // Carga perezosa del correo al abrir el menú de perfil (0 peticiones en carga inicial)
+  useEffect(() => {
+    if (!isProfileOpen || userEmail) return
+    let cancelled = false
+    supabase.auth.getUser().then(({ data }: { data: { user: { email?: string } | null } }) => {
+      if (!cancelled && data?.user?.email) {
+        setUserEmail(data.user.email)
+      }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [isProfileOpen, userEmail, supabase])
+
+  // 🚀 DETECCIÓN INTELIGENTE DE MODALES ACTIVOS (Oculta el header para despejar la vista)
   useEffect(() => {
     const checkModalState = () => {
-      if (typeof document === 'undefined') return;
-      
-      // 1. Verificación de scroll bloqueado en el body
-      const isLocked = 
-        document.body.style.overflow === 'hidden' || 
+      if (typeof document === 'undefined') return
+
+      const isLocked =
+        document.body.style.overflow === 'hidden' ||
         document.body.classList.contains('overflow-hidden') ||
-        document.body.style.getPropertyValue('overflow') === 'hidden';
-      
-      // 2. Búsqueda de overlays (incluyendo sintaxis v4 de Tailwind)
+        document.body.style.getPropertyValue('overflow') === 'hidden'
+
       const overlayElements = document.querySelectorAll(
         '[class*="z-[999999]"], [class*="z-[99999]"], [class*="z-[80]"], [class*="z-[70]"], [class*="z-99999"]'
-      );
-      
-      let hasActiveOverlay = false;
+      )
 
-      // 💎 VISIÓN DEL GUARDIÁN: Evaluamos matemáticamente si el elemento es visible y bloqueante
+      let hasActiveOverlay = false
+
       for (let i = 0; i < overlayElements.length; i++) {
-        const el = overlayElements[i] as HTMLElement;
-        const style = window.getComputedStyle(el);
-        
-        // Si el elemento está en el DOM pero es invisible o no intercepta clics, es un "fantasma" (ej. contenedor de Toasts)
+        const el = overlayElements[i] as HTMLElement
+        const style = window.getComputedStyle(el)
+
         if (
-          style.display !== 'none' && 
-          style.opacity !== '0' && 
+          style.display !== 'none' &&
+          style.opacity !== '0' &&
           style.visibility !== 'hidden' &&
           style.pointerEvents !== 'none'
         ) {
-          hasActiveOverlay = true;
-          break;
+          hasActiveOverlay = true
+          break
         }
       }
 
-      setIsModalActive(isLocked || hasActiveOverlay);
-    };
+      setIsModalActive(isLocked || hasActiveOverlay)
+    }
 
-    checkModalState();
+    checkModalState()
 
-    const observer = new MutationObserver(() => checkModalState());
+    const observer = new MutationObserver(() => checkModalState())
     observer.observe(document.body, {
       attributes: true,
       attributeFilter: ['style', 'class'],
       childList: true,
       subtree: true,
-    });
+    })
 
-    return () => observer.disconnect();
-  }, []);
+    return () => observer.disconnect()
+  }, [])
+
   // 🚀 MOTOR DE SCROLL ULTRA-FLUIDO (Cero re-renderizados innecesarios, cero jitter)
   useEffect(() => {
     let lastScrollY = window.scrollY
@@ -110,72 +119,80 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
     window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
+
   return (
     <>
       {store && <SubscriptionBanner store={store} />}
 
-      {/* HEADER STICKY CON ANIMACIÓN Y CONTENCIÓN (Oculto cuando hay modal activo) */}
-<header 
-        className={`bg-white/80 backdrop-blur-xl sticky top-0 z-40 w-full px-3 sm:px-4 md:px-8 py-3 md:py-3.5 flex justify-between items-center transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] border-b border-slate-200/60 ${
-          isHeaderVisible && !isModalActive ? 'translate-y-0 ' : '-translate-y-full'
+      {/* HEADER STICKY EDITORIAL (Oculto automáticamente cuando hay modal activo) */}
+      <header
+        className={`bg-white/85 backdrop-blur-xl sticky top-0 z-40 w-full h-[60px] md:h-[64px] px-4 sm:px-6 lg:px-10 flex justify-between items-center gap-3 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] border-b border-neutral-200/70 ${
+          isHeaderVisible && !isModalActive ? 'translate-y-0' : '-translate-y-full'
         }`}
       >
-        {/* 💎 LÍNEA ESPECULAR DE ESCARCHA PLATINO CON SUBTONO GLACIAL (1px) */}
-        <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-sky-400/30 to-transparent pointer-events-none" />
-        
-        {/* TÍTULO / LINK CATÁLOGO + INSIGNIA INVERNAL */}
-        <div className="min-w-0 flex-1 mr-2 sm:mr-3 flex items-center gap-2.5">
+        {/* IZQUIERDA: TÍTULO DE MÓDULO O ACCESO A TIENDA PÚBLICA */}
+        <div className="min-w-0 flex-1 flex items-center">
           {title ? (
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm sm:text-base md:text-lg font-bold tracking-tight text-neutral-900 truncate block">
-                {title}
-              </span>
-            </div>
+            <span className="text-[15px] sm:text-base font-medium tracking-[-0.02em] text-neutral-950 truncate block leading-none">
+              {title}
+            </span>
           ) : (
-            <a 
-              href={`/${store.slug}`} 
-              target="_blank" 
-              className="group inline-flex items-center gap-1.5 outline-none active:scale-[0.98] transition-all min-w-0" 
+            <a
+              href={store?.slug ? `/${store.slug}` : '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group inline-flex items-center gap-1.5 outline-none active:scale-[0.98] transition-transform min-w-0"
               title="Ver catálogo público"
             >
-              <span className="text-sm sm:text-base md:text-lg font-bold tracking-tight text-neutral-900 group-hover:text-neutral-600 transition-colors truncate block">
+              <span className="text-[15px] sm:text-base font-medium tracking-[-0.02em] text-neutral-950 group-hover:text-neutral-600 transition-colors truncate block leading-none">
                 {store?.name || 'Cargando...'}
               </span>
-              <ArrowUpRight size={14} className="text-neutral-800 group-hover:text-neutral-900 shrink-0" strokeWidth={2.5} />
+              <ArrowUpRight
+                size={14}
+                strokeWidth={1.75}
+                className="text-neutral-400 group-hover:text-neutral-950 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0"
+              />
             </a>
           )}
-
-        
         </div>
 
-        {/* ACCIONES DERECHA */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-
-          {/* Micro-Terminal Chip de Cobro Rápido (Obsidiana con Filo Especular Platino-Glacial) */}
+        {/* DERECHA: CONTROLES UNIFICADOS EN ESCALA H-9 ROUNDED-FULL */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Acción Rápida: Terminal de Cobro */}
           <button
             type="button"
             onClick={() => openQuickCheckout()}
-            className="group inline-flex items-center gap-1.5 px-3 py-[.45rem] md:py-[.58rem] bg-[#010101] hover:bg-neutral-800 active:scale-95 text-white rounded-full text-xs font-medium transition-all shadow-[inset_0_1px_0_0_rgba(186,230,253,0.28)] shrink-0"
+            className="h-9 px-3.5 sm:px-4 bg-neutral-950 hover:bg-neutral-800 active:scale-[0.96] text-white rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 cursor-pointer"
             title="Generar cobro rápido"
           >
-            <Zap size={13} strokeWidth={2} className="text-white group-hover:text-sky-100 transition-colors" />
-            <span className="tracking-tight">Cobrar</span>
+            <Zap size={13} strokeWidth={1.85} />
+            <span className="tracking-[-0.01em]">Cobrar</span>
           </button>
+
           {store?.id && <NotificationBell storeId={store.id} />}
 
+          {/* Avatar y Menú de Perfil */}
           <div className="relative">
             <button
+              type="button"
               onClick={() => setIsProfileOpen(!isProfileOpen)}
-              className="active:scale-95 transition-transform outline-none group shrink-0"
+              className={`relative w-9 h-9 rounded-full flex items-center justify-center border transition-all duration-200 active:scale-95 outline-none shrink-0 cursor-pointer ${
+                isProfileOpen
+                  ? 'bg-neutral-950 border-neutral-950 text-white'
+                  : 'bg-[#FAFAFB] hover:bg-neutral-100 border-neutral-200/90 hover:border-neutral-950 text-neutral-900'
+              }`}
               aria-label="Menú de perfil"
+              aria-expanded={isProfileOpen}
             >
-              <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border transition-all duration-200 ${
-                isTrial 
-                  ? 'bg-amber-50 border-amber-200/60 text-amber-700 shadow-xs' 
-                  : 'bg-neutral-50 border-neutral-200/60 text-neutral-700 group-hover:border-neutral-300 group-hover:bg-white shadow-xs'
-              }`}>
-                <span className="text-[11px] sm:text-xs font-bold font-mono tracking-tight uppercase">{initials}</span>
-              </div>
+              <span className="text-[11px] font-mono font-medium tracking-tight uppercase leading-none">
+                {initials}
+              </span>
+              {isTrial && !isProfileOpen && (
+                <span
+                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white pointer-events-none"
+                  title="Período de prueba activo"
+                />
+              )}
             </button>
 
             <AnimatePresence>
@@ -185,6 +202,7 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
+                    transition={{ duration: 0.16 }}
                     className="fixed inset-0 z-40 bg-neutral-950/20 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none"
                     onClick={() => setIsProfileOpen(false)}
                   />
@@ -194,45 +212,69 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.98, y: 4 }}
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className="fixed top-[10vh] left-4 right-4 mx-auto max-w-[300px] md:absolute md:inset-auto md:right-0 md:top-12 md:mx-0 md:w-60 bg-white rounded-xl border border-neutral-200/50 shadow-[0_15px_40px_-10px_rgba(0,0,0,0.12)] p-2 z-50 flex flex-col transform-gpu"
+                    className="fixed top-[72px] left-4 right-4 mx-auto max-w-[300px] md:absolute md:inset-auto md:right-0 md:top-[calc(100%+10px)] md:mx-0 md:w-64 bg-white rounded-2xl border border-neutral-200/80 shadow-[0_18px_44px_-12px_rgba(0,0,0,0.12)] z-50 overflow-hidden transform-gpu"
                   >
-                    <div className="p-4 flex flex-col items-center text-center border-b border-neutral-100">
-                      <div className={`w-11 h-11 rounded-full flex items-center justify-center border mb-2.5 ${isTrial ? 'bg-amber-50 border-amber-200/60 text-amber-700' : 'bg-neutral-50 border-neutral-200/60 text-neutral-700'}`}>
-                        <span className="text-sm font-bold font-mono uppercase">{initials}</span>
+                    {/* Identidad */}
+                    <div className="px-4 py-4 border-b border-neutral-100 flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-[#FAFAFB] border border-neutral-200/80 flex items-center justify-center shrink-0">
+                        <span className="text-xs font-mono font-medium text-neutral-900 uppercase">
+                          {initials}
+                        </span>
                       </div>
-                      <p className="text-xs font-bold text-neutral-900 tracking-tight leading-none mb-1 truncate max-w-[200px]">
-                        {store?.name || 'Administrador'}
-                      </p>
-                      <p className="text-[10px] font-mono text-neutral-400 truncate max-w-[200px] mb-3">
-                        {userEmail || 'Cargando correo...'}
-                      </p>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="text-[13px] font-medium text-neutral-950 tracking-[-0.01em] truncate leading-tight">
+                            {store?.name || 'Administrador'}
+                          </p>
+                          {isTrial && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="Prueba activa" />
+                          )}
+                        </div>
+                        <p className="text-[11px] font-mono text-neutral-400 truncate leading-tight">
+                          {userEmail || (isTrial ? 'Período de prueba' : 'Cuenta activa')}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Acciones */}
+                    <div className="p-1.5 space-y-0.5">
                       <button
-                        onClick={() => { setIsProfileOpen(false); router.push('/admin/profile') }}
-                        className="w-full py-1.5 bg-neutral-50 border border-neutral-200/50 hover:bg-neutral-100 hover:text-neutral-900 text-neutral-700 rounded-lg text-xs font-semibold transition-colors shadow-xs"
+                        type="button"
+                        onClick={() => {
+                          setIsProfileOpen(false)
+                          router.push('/admin/profile')
+                        }}
+                        className="flex items-center gap-2.5 px-3 h-9 text-xs font-medium text-neutral-700 hover:text-neutral-950 hover:bg-neutral-100/70 rounded-xl transition-colors w-full text-left cursor-pointer"
                       >
-                        Ver Perfil
+                        <User size={14} strokeWidth={1.65} className="text-neutral-400" />
+                        <span>Ver perfil</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileOpen(false)
+                          router.push('/admin/profile#billing')
+                        }}
+                        className="flex items-center gap-2.5 px-3 h-9 text-xs font-medium text-neutral-700 hover:text-neutral-950 hover:bg-neutral-100/70 rounded-xl transition-colors w-full text-left cursor-pointer"
+                      >
+                        <CreditCard size={14} strokeWidth={1.65} className="text-neutral-400" />
+                        <span>Suscripción y plan</span>
                       </button>
                     </div>
 
-                    <div className="py-1 space-y-0.5">
+                    {/* Salida */}
+                    <div className="p-1.5 border-t border-neutral-100">
                       <button
-                        onClick={() => { setIsProfileOpen(false); router.push('/admin/profile#billing') }}
-                        className="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50 rounded-lg transition-colors w-full text-left"
+                        type="button"
+                        onClick={async () => {
+                          await supabase.auth.signOut()
+                          router.push('/login')
+                        }}
+                        className="flex items-center gap-2.5 px-3 h-9 text-xs font-medium text-neutral-500 hover:text-rose-600 hover:bg-rose-50/70 rounded-xl transition-colors w-full text-left cursor-pointer"
                       >
-                        <Zap size={14} className="text-neutral-400" />
-                        <span>Suscripción y Plan</span>
-                      </button>
-                    </div>
-
-                    <div className="w-full h-px bg-neutral-100 my-0.5" />
-
-                    <div className="pt-0.5">
-                      <button
-                        onClick={async () => { await supabase.auth.signOut(); router.push('/login') }}
-                        className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors w-full text-left"
-                      >
-                        <LogOut size={13} />
-                        <span>Cerrar Sesión</span>
+                        <LogOut size={14} strokeWidth={1.65} />
+                        <span>Cerrar sesión</span>
                       </button>
                     </div>
                   </motion.div>
@@ -241,12 +283,16 @@ export default function AdminHeader({ store, title }: { store: any, title?: stri
             </AnimatePresence>
           </div>
 
+          {/* Disparador Menú Lateral Móvil (3 rayas hairline, simétrico a Inventario) */}
           <button
+            type="button"
             onClick={() => document.dispatchEvent(new CustomEvent('toggleMobileAdminSidebar'))}
-            className="lg:hidden w-8 h-8 rounded-lg bg-white border border-neutral-200/50 flex items-center justify-center text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50 active:scale-95 transition-all shadow-xs shrink-0"
+            className="lg:hidden w-9 h-9 rounded-full bg-white border border-neutral-200/90 hover:border-neutral-950 flex flex-col items-center justify-center gap-[3.5px] active:scale-95 transition-all shrink-0 cursor-pointer"
             aria-label="Abrir menú de navegación"
           >
-            <Menu size={16} strokeWidth={2} />
+            <span className="w-3.5 h-[1.5px] bg-neutral-900 rounded-full" />
+            <span className="w-3.5 h-[1.5px] bg-neutral-900 rounded-full" />
+            <span className="w-3.5 h-[1.5px] bg-neutral-900 rounded-full" />
           </button>
         </div>
       </header>

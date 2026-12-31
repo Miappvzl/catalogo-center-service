@@ -34,6 +34,15 @@ import PromotionBanner from './PromotionBanner'
 import CollectionCard from './CollectionCard'
 import PromotionShowroom from './PromotionShowroom'
 import CatalogToolbar from './CatalogToolBar'
+import WholesalePortalBar from './WholesalePortalBar'
+import { calculateCartEngine } from '@/utils/cartLogic'
+import {
+  normalizeWholesaleConfig,
+  isWholesalePortalAvailable,
+  isProductVisibleInCatalog,
+  resolveProductWholesalePricing,
+  type CatalogMode,
+} from '@/utils/wholesale'
 
 
 
@@ -281,10 +290,10 @@ const CategoryProductAisle = memo(({
     });
   };
 
-  
+
   const remainingCount = Math.max(0, totalCount - items.length);
 
-// 🎯 REGLA DE LA LÍNEA DE HORIZONTE: Misma proporción exacta que las fotos de ProductCard
+  // 🎯 REGLA DE LA LÍNEA DE HORIZONTE: Misma proporción exacta que las fotos de ProductCard
   const mediaAspectClass =
     mediaConfig?.ratio ||
     (['dense_hardware', 'food_menu', 'modular_tech'].includes(cardStyle)
@@ -373,7 +382,7 @@ const CategoryProductAisle = memo(({
         )}
       </div>
 
-     {/* Carrusel Horizontal con altura unificada (items-stretch) y Línea de Horizonte exacta */}
+      {/* Carrusel Horizontal con altura unificada (items-stretch) y Línea de Horizonte exacta */}
       <div
         ref={railRef}
         onScroll={syncScrollMetrics}
@@ -456,7 +465,7 @@ const CategoryProductAisle = memo(({
             onClick={() => onExploreCategory(categoryName)}
             className={`${cardWidthClass} shrink-0 snap-start group flex flex-col text-left active:scale-[0.985] transition-transform duration-300 cursor-pointer`}
           >
-          {/* Banda Superior: Caja visual del mismo aspect ratio exacto que las fotos de producto */}
+            {/* Banda Superior: Caja visual del mismo aspect ratio exacto que las fotos de producto */}
             <div className={`relative w-full ${mediaAspectClass} shrink-0 rounded-[var(--radius-card)] bg-[var(--store-surface)] border border-[var(--store-border)]/50 group-hover:border-[var(--store-text-main)]/40 overflow-hidden flex items-center justify-center transition-colors duration-300`}>
               {portalPreviewImages.length > 0 ? (
                 <div className="relative h-24 w-40 flex items-center justify-center">
@@ -605,9 +614,10 @@ interface Props {
   promotions?: any[];
   collections?: any[]; // 🚀 PROPS DE COLECCIONES ACTIVAS
   initialProductId?: string | null;
+  initialCatalogMode?: CatalogMode;
 }
 
-export default function StoreInterface({ store: initialStore, products: initialProducts, rates, promotions = [], collections = [], initialProductId = null }: Props) {
+export default function StoreInterface({ store: initialStore, products: initialProducts, rates, promotions = [], collections = [], initialProductId = null, initialCatalogMode = 'retail' }: Props) {
 
 
   const router = useRouter()
@@ -703,6 +713,37 @@ export default function StoreInterface({ store: initialStore, products: initialP
       theme_config: activeTheme,
     };
   }, [initialStore, activeTheme]);
+
+  // 🚀 MOTOR DE PORTAL MAYORISTA (0ms Switch, URL-Synced, Bloqueado para Restaurantes)
+  const wholesaleConfig = useMemo(
+    () => normalizeWholesaleConfig(store?.wholesale_config, store?.store_type),
+    [store?.wholesale_config, store?.store_type]
+  )
+
+  const canShowWholesalePortal = useMemo(
+    () => isWholesalePortalAvailable(store, products),
+    [store, products]
+  )
+
+  const [catalogMode, setCatalogMode] = useState<CatalogMode>(() =>
+    initialCatalogMode === 'wholesale' && isWholesalePortalAvailable(initialStore, initialProducts)
+      ? 'wholesale'
+      : 'retail'
+  )
+
+  const effectiveCatalogMode: CatalogMode = canShowWholesalePortal ? catalogMode : 'retail'
+
+  const modeProducts = useMemo(() => {
+    if (store?.store_type === 'restaurant') return products
+    return products.filter((p: any) =>
+      isProductVisibleInCatalog(p, effectiveCatalogMode, wholesaleConfig)
+    )
+  }, [products, store?.store_type, effectiveCatalogMode, wholesaleConfig])
+
+  const wholesaleEligibleCount = useMemo(() => {
+    if (!canShowWholesalePortal) return 0
+    return products.filter((p: any) => isProductVisibleInCatalog(p, 'wholesale', wholesaleConfig)).length
+  }, [canShowWholesalePortal, products, wholesaleConfig])
 
 
 
@@ -831,6 +872,45 @@ export default function StoreInterface({ store: initialStore, products: initialP
   const totalItems = useCart(state => state.items.reduce((acc, i) => acc + i.quantity, 0))
   const orderHistory = useCart(state => state.orderHistory)
   const addItem = useCart(state => state.addItem)
+  const cartItems = useCart(state => state.items)
+
+  const liveWholesaleSummary = useMemo(() => {
+    if (!canShowWholesalePortal) {
+      return calculateCartEngine([], [], false, wholesaleConfig).wholesaleSummary
+    }
+    return calculateCartEngine(cartItems, displayPromotions, false, wholesaleConfig).wholesaleSummary
+  }, [canShowWholesalePortal, cartItems, displayPromotions, wholesaleConfig])
+
+  const handleCatalogModeChange = useCallback((nextMode: CatalogMode) => {
+    if (nextMode === effectiveCatalogMode) return
+    setCatalogMode(nextMode)
+    setSelectedCategory('Todos')
+    setSearch('')
+    setDebouncedSearch('')
+    setActiveCollectionSlug(null)
+    setActivePromoId(null)
+    setCurrentPage(1)
+
+    if (typeof window !== 'undefined' && store?.slug) {
+      const url = new URL(window.location.href)
+      const pathNorm = url.pathname.replace(/\/+$/, '') || '/'
+      const slugPrefix = `/${store.slug}`
+      const isPathBased = pathNorm === slugPrefix || pathNorm.startsWith(`${slugPrefix}/`)
+
+      const targetPath =
+        nextMode === 'wholesale'
+          ? isPathBased
+            ? `${slugPrefix}/mayorista`
+            : '/mayorista'
+          : isPathBased
+            ? slugPrefix
+            : '/'
+
+      url.searchParams.delete('c')
+      url.searchParams.delete('promo')
+      window.history.replaceState(null, '', targetPath + (url.search || ''))
+    }
+  }, [effectiveCatalogMode, store?.slug])
 
   // 🛡️ AISLAMIENTO MULTI-INQUILINO DE LA BOLSA: Vincula el carrito estrictamente a esta tienda
   useEffect(() => {
@@ -895,7 +975,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
     });
   }, []);
 
-const checkExploreScrollStatus = useCallback(() => {
+  const checkExploreScrollStatus = useCallback(() => {
     const el = exploreCarouselRef.current;
     if (!el) return;
 
@@ -937,7 +1017,7 @@ const checkExploreScrollStatus = useCallback(() => {
   }
 
   const categories = useMemo(() => {
-    const rawCats = products.map(p => normalizeCategory(p.category)).filter(Boolean)
+    const rawCats = modeProducts.map(p => normalizeCategory(p.category)).filter(Boolean)
     const uniqueCats = Array.from(new Set(rawCats))
     const savedOrder = store?.categories_order || []
     const sortedCats = uniqueCats.sort((a, b) => {
@@ -949,8 +1029,7 @@ const checkExploreScrollStatus = useCallback(() => {
       return a.localeCompare(b)
     })
     return ['Todos', ...sortedCats]
-  }, [products, store?.categories_order])
-
+  }, [modeProducts, store?.categories_order])
   // 🚀 RESOLUCIÓN ESTRICTA Y SANEADA DE COLECCIÓN ACTIVA
   const selectedCollectionData = useMemo(() => {
     if (!activeCollectionSlug || !collections || collections.length === 0) return null;
@@ -959,7 +1038,7 @@ const checkExploreScrollStatus = useCallback(() => {
 
   // 🚀 FILTRADO REACTIVO EN VIVO: COLECCIONES, CAMPAÑAS, PRIORIZACIÓN DE STOCK Y ORDENAMIENTO
   const { featured: featuredProducts, standard: standardProducts } = useMemo(() => {
-    let sourcePool = products;
+    let sourcePool = modeProducts;
 
     // Helper determinista para conocer el stock real (producto simple o suma de variantes)
     const getAvailableStock = (item: any): number => {
@@ -993,7 +1072,7 @@ const checkExploreScrollStatus = useCallback(() => {
         }
       });
 
-      sourcePool = products.filter((p: any) => {
+      sourcePool = modeProducts.filter((p: any) => {
         const pid = String(p.id);
         const pcat = String(p.category || '').toLowerCase().trim();
         return allowedProductIds.has(pid) || allowedCategories.has(pcat);
@@ -1003,10 +1082,10 @@ const checkExploreScrollStatus = useCallback(() => {
     // B. Filtro si hay una campaña promocional activa (?promo=ID)
     if (selectedPromoData) {
       const linkedProductIds = new Set((selectedPromoData.linked_products || []).map((id: any) => String(id)));
-      sourcePool = products.filter((p: any) => linkedProductIds.has(String(p.id)));
+      sourcePool = modeProducts.filter((p: any) => linkedProductIds.has(String(p.id)));
     }
 
-// Filtrado por categoría primero, y luego aplicación del motor fonético y difuso (ej. "sapatos" -> "zapatos")
+    // Filtrado por categoría primero, y luego aplicación del motor fonético y difuso (ej. "sapatos" -> "zapatos")
     const categoryFilteredPool = sourcePool.filter((p: any) => {
       const productCatClean = normalizeCategory(p.category);
       return selectedCategory === 'Todos' || productCatClean === selectedCategory;
@@ -1026,25 +1105,30 @@ const checkExploreScrollStatus = useCallback(() => {
         return aHasStock ? -1 : 1;
       }
 
-      if (sortBy === 'price_asc') {
-        return Number(a.usd_cash_price || 0) - Number(b.usd_cash_price || 0);
-      }
-      if (sortBy === 'price_desc') {
-        return Number(b.usd_cash_price || 0) - Number(a.usd_cash_price || 0);
+      if (sortBy === 'price_asc' || sortBy === 'price_desc') {
+        const priceA =
+          effectiveCatalogMode === 'wholesale'
+            ? resolveProductWholesalePricing(a, null, wholesaleConfig).wholesaleListPrice
+            : Number(a.usd_cash_price || 0);
+        const priceB =
+          effectiveCatalogMode === 'wholesale'
+            ? resolveProductWholesalePricing(b, null, wholesaleConfig).wholesaleListPrice
+            : Number(b.usd_cash_price || 0);
+        return sortBy === 'price_asc' ? priceA - priceB : priceB - priceA;
       }
 
       return 0;
     });
 
-    // Ocultamos "Lo más vendido" cuando el cliente está en una colección o campaña dedicada
-    const featured = (selectedCollectionData || selectedPromoData)
+    // Ocultamos "Lo más vendido" en colecciones, campañas o showroom mayorista
+    const featured = (selectedCollectionData || selectedPromoData || effectiveCatalogMode === 'wholesale')
       ? []
       : baseFiltered
         .filter((p: any) => p.is_featured)
         .sort((a: any, b: any) => (getAvailableStock(b) > 0 ? 1 : 0) - (getAvailableStock(a) > 0 ? 1 : 0));
 
     return { featured, standard: sortedStandard };
-  }, [products, debouncedSearch, selectedCategory, selectedCollectionData, selectedPromoData, displayPromotions, sortBy]);
+  }, [modeProducts, debouncedSearch, selectedCategory, selectedCollectionData, selectedPromoData, displayPromotions, sortBy, effectiveCatalogMode, wholesaleConfig]);
 
 
   // 🚀 INTERCEPTOR NATIVO: ENLACE MÁGICO (?add=ID)
@@ -1108,7 +1192,7 @@ const checkExploreScrollStatus = useCallback(() => {
     return () => subscription.unsubscribe()
   }, [supabase])
 
- // 🛡️ CARGA SEGURA DE FAVORITOS (Sin onboard_customer pasivo para evitar clientes fantasma $0.00)
+  // 🛡️ CARGA SEGURA DE FAVORITOS (Sin onboard_customer pasivo para evitar clientes fantasma $0.00)
   useEffect(() => {
     if (!currentUser?.id || !store?.id || !isValidUUID(currentUser.id) || !isValidUUID(store.id)) {
       setFavoriteIds(new Set())
@@ -1185,7 +1269,7 @@ const checkExploreScrollStatus = useCallback(() => {
     }
   }, [currentUser, favoriteIds, store?.id, supabase])
 
- useEffect(() => {
+  useEffect(() => {
     const timer = setTimeout(() => {
       checkFeaturedScrollStatus();
       checkExploreScrollStatus();
@@ -1488,6 +1572,27 @@ const checkExploreScrollStatus = useCallback(() => {
   }, [displayPromotions]);
 
   const getProductPricing = useCallback((product: any) => {
+    if (effectiveCatalogMode === 'wholesale') {
+      const w = resolveProductWholesalePricing(product, null, wholesaleConfig);
+      const fxSpread = Math.max(0, w.wholesaleListPrice - w.wholesaleCashPrice);
+      return {
+        cashPrice: w.wholesaleCashPrice,
+        priceInBs: w.wholesaleListPrice * activeRate,
+        discountPercent:
+          w.wholesaleListPrice > 0 ? Math.round((fxSpread / w.wholesaleListPrice) * 100) : 0,
+        hasDiscount: fxSpread > 0.009,
+        promoDiscountPct: 0,
+        bogoBadge: null,
+        isWholesaleMode: true,
+        wholesaleListPrice: w.wholesaleListPrice,
+        wholesaleCashPrice: w.wholesaleCashPrice,
+        wholesaleRetailCompare: wholesaleConfig.show_retail_comparison ? w.retailListPrice : 0,
+        wholesaleDiscountPct: w.effectiveDiscountPct,
+        wholesaleMinQty: w.minQty,
+        wholesaleUsesIndividualRule: w.usesIndividualRule,
+      };
+    }
+
     const rawCashPrice = Number(product.usd_cash_price || 0);
     const markup = Number(product.usd_penalty || 0);
     const rawListPrice = rawCashPrice + markup;
@@ -1515,9 +1620,10 @@ const checkExploreScrollStatus = useCallback(() => {
       discountPercent,
       hasDiscount: markup > 0,
       promoDiscountPct,
-      bogoBadge
+      bogoBadge,
+      isWholesaleMode: false,
     };
-  }, [activeRate, productBestPromoMap]);
+  }, [activeRate, productBestPromoMap, effectiveCatalogMode, wholesaleConfig]);
 
   // 🚀 DETECCIÓN INFALIBLE V2: Superposición de estados (Base de Datos + Motor de Luminancia)
   const isStoreDark = useMemo(() => {
@@ -1565,7 +1671,7 @@ const checkExploreScrollStatus = useCallback(() => {
   // ==========================================
   // 🚀 MOTOR MATEMÁTICO DE PAGINACIÓN INTELIGENTE
   // ==========================================
- // ==========================================
+  // ==========================================
   // 🚀 MOTOR MATEMÁTICO DE PAGINACIÓN INTELIGENTE (1 Fila Menos y Cierre Exacto sin Huecos)
   // ==========================================
   const itemsPerPage = isMobile
@@ -1602,7 +1708,7 @@ const checkExploreScrollStatus = useCallback(() => {
     return range;
   };
 
-// ==========================================
+  // ==========================================
   // 🚀 MOTOR DE 4 PASILLOS DE CATEGORÍAS EN CARRUSEL + DIRECTORIO SIN REDUNDANCIA (OPCIÓN A)
   // ==========================================
   const showCategoryAisles =
@@ -1610,9 +1716,10 @@ const checkExploreScrollStatus = useCallback(() => {
     debouncedSearch.trim() === '' &&
     !selectedCollectionData &&
     !selectedPromoData &&
-    !isBoutiqueMode;
+    !isBoutiqueMode &&
+    effectiveCatalogMode !== 'wholesale';
 
- const featuredCategoryAisles = useMemo(() => {
+  const featuredCategoryAisles = useMemo(() => {
     if (!showCategoryAisles) return [];
 
     const getStock = (item: any): number => {
@@ -1649,9 +1756,9 @@ const checkExploreScrollStatus = useCallback(() => {
 
         const visibleItems = sortedForAisle.slice(0, 8);
 
-      // Portada Editorial dedicada: solo se muestra si el comercio subió una portada en category_images
+        // Portada Editorial dedicada: solo se muestra si el comercio subió una portada en category_images
         const coverUrl = store?.category_images?.[catName] || null;
-  
+
 
         // Miniaturas para la Tarjeta Portal: prioriza productos aún NO mostrados (#9, #10, #11)
         const unseenImages = sortedForAisle
@@ -1664,9 +1771,9 @@ const checkExploreScrollStatus = useCallback(() => {
           unseenImages.length > 0
             ? unseenImages
             : visibleItems
-                .slice(-3)
-                .map((p: any) => p.image_url)
-                .filter(Boolean);
+              .slice(-3)
+              .map((p: any) => p.image_url)
+              .filter(Boolean);
 
         return {
           name: catName,
@@ -1704,7 +1811,7 @@ const checkExploreScrollStatus = useCallback(() => {
     );
 
     const computed = availableCats.map(catName => {
-      const catProducts = products.filter(p => normalizeCategory(p.category) === catName);
+      const catProducts = modeProducts.filter(p => normalizeCategory(p.category) === catName);
       if (catProducts.length === 0) return null;
 
       let coverUrl = null;
@@ -1731,7 +1838,7 @@ const checkExploreScrollStatus = useCallback(() => {
     }).filter(Boolean);
 
     return computed;
-  }, [categories, selectedCategory, products, store?.category_images, featuredCategoryAisles]);
+  }, [categories, selectedCategory, modeProducts, store?.category_images, featuredCategoryAisles]);
 
   // Manejador de transición ultra-rápida al elegir una nueva categoría (Limpia búsquedas activas)
   const handleExploreCategory = (catName: string) => {
@@ -1779,7 +1886,7 @@ const checkExploreScrollStatus = useCallback(() => {
       const hasActiveCollections = Boolean(collections && collections.length > 0)
       const injectAfterIndex = paginatedProducts.length < 4 ? paginatedProducts.length - 1 : 3
 
-      if (hasActiveCollections && index === injectAfterIndex && displayPromotions && displayPromotions.length > 0) {
+      if (effectiveCatalogMode !== 'wholesale' && hasActiveCollections && index === injectAfterIndex && displayPromotions && displayPromotions.length > 0) {
         const hasMultiple = displayPromotions.length > 1
 
         return (
@@ -1832,7 +1939,7 @@ const checkExploreScrollStatus = useCallback(() => {
       }
       return productCard
     })
-  }, [paginatedProducts, displayPromotions, collections, isBoutiqueMode, favoriteIds, showTaxInCatalog, taxPercentage, activeTheme, activeRate, store?.slug, router, getProductPricing, handleOpenProduct])
+  }, [paginatedProducts, displayPromotions, collections, isBoutiqueMode, favoriteIds, showTaxInCatalog, taxPercentage, activeTheme, activeRate, store?.slug, router, getProductPricing, handleOpenProduct, effectiveCatalogMode])
   // ==========================================
   // 🎨 PINTADO PRINCIPAL DE LA TIENDA VIVA
   // ==========================================
@@ -1923,7 +2030,7 @@ const checkExploreScrollStatus = useCallback(() => {
       <StoreHeader
         layoutStyle={activeTheme.layout?.header_style || 'classic'}
         store={store}
-        products={products}
+        products={modeProducts}
         promotions={displayPromotions}
         activeRate={activeRate}
         isEur={isEur}
@@ -1961,6 +2068,18 @@ const checkExploreScrollStatus = useCallback(() => {
         : 'px-4 md:px-8'
         }`}>
         <>
+        {/* 🚀 PORTAL MAYORISTA: SELECTOR TÁCTIL DETAL | MAYORISTA + SHOWROOM BRIEFING */}
+          {canShowWholesalePortal && !selectedPromoData && !selectedCollectionData && !isBoutiqueMode && (
+            <WholesalePortalBar
+              catalogMode={effectiveCatalogMode}
+              onModeChange={handleCatalogModeChange}
+              config={wholesaleConfig}
+              wholesaleCount={wholesaleEligibleCount}
+              summary={liveWholesaleSummary}
+              cardStyle={activeTheme.layout?.card_style || 'standard'}
+              onOpenBag={() => document.dispatchEvent(new CustomEvent('toggleCartDrawer'))}
+            />
+          )}
           {/* 🚀 ESCAPARATE DEDICADO DE CAMPAÑA (AUTÓNOMO Y DESACOPLADO) */}
           {selectedPromoData && (
             <div id="promo-view-anchor" className="mb-10 animate-in fade-in duration-500">
@@ -1972,7 +2091,7 @@ const checkExploreScrollStatus = useCallback(() => {
               />
             </div>
           )}
-{/* 🚀 ESCAPARATE DE COLECCIÓN ACTIVA (SHOWROOM LOOKBOOK CON FALLBACK DE IDENTIDAD) */}
+          {/* 🚀 ESCAPARATE DE COLECCIÓN ACTIVA (SHOWROOM LOOKBOOK CON FALLBACK DE IDENTIDAD) */}
           {selectedCollectionData && (
             <div id="collection-view-anchor" className="mb-10 relative overflow-hidden rounded-[var(--radius-card)] bg-[var(--store-surface)] border-[length:var(--border-width-ui)] border-[var(--store-border)] shadow-[var(--shadow-ui)] animate-in fade-in duration-500">
 
@@ -1990,11 +2109,10 @@ const checkExploreScrollStatus = useCallback(() => {
               ) : (activeTheme.layout?.logo_url || store?.logo_url) ? (
                 <div
                   aria-hidden="true"
-                  className={`pointer-events-none select-none absolute right-4 top-1/2 -translate-y-1/2 w-[220px] md:w-[320px] h-[100px] md:h-[135px] z-0 ${
-                    isStoreDark
+                  className={`pointer-events-none select-none absolute right-4 top-1/2 -translate-y-1/2 w-[220px] md:w-[320px] h-[100px] md:h-[135px] z-0 ${isStoreDark
                       ? 'opacity-[0.12] grayscale contrast-125 brightness-125'
                       : 'opacity-[0.09] grayscale contrast-125'
-                  }`}
+                    }`}
                 >
                   <Image
                     src={getOptimizedUrl(activeTheme.layout?.logo_url || store?.logo_url)}
@@ -2050,7 +2168,8 @@ const checkExploreScrollStatus = useCallback(() => {
           )}
 
           {/* 🚀 POSICIÓN PROTAGONISTA POST-HERO: COLECCIONES ACTIVAS O BANNERS DE PROMOCIÓN */}
-          {collections && collections.length > 0 ? (
+          
+          {effectiveCatalogMode !== 'wholesale' && (collections && collections.length > 0 ? (
             !selectedCollectionData && !debouncedSearch && (
               <section className="mb-14 animate-in fade-in">
                 <div className="flex items-end justify-between mb-5 px-1">
@@ -2111,8 +2230,8 @@ const checkExploreScrollStatus = useCallback(() => {
                       <div
                         key={`hero-promo-${promo.id}`}
                         className={`shrink-0 snap-start flex flex-col transition-all ${hasMultiple
-                            ? 'w-[88%] sm:w-[90%] md:w-[92%] lg:w-[94%]'
-                            : 'w-full'
+                          ? 'w-[88%] sm:w-[90%] md:w-[92%] lg:w-[94%]'
+                          : 'w-full'
                           }`}
                       >
                         <PromotionBanner
@@ -2137,7 +2256,8 @@ const checkExploreScrollStatus = useCallback(() => {
                 </div>
               </section>
             )
-          )}
+      
+      ))}
 
           {/* 🚀 ESCAPARATE EDITORIAL (Lo más vendido - Agnóstico) */}
           {featuredProducts.length > 0 && !debouncedSearch && !isBoutiqueMode && (
@@ -2264,22 +2384,22 @@ const checkExploreScrollStatus = useCallback(() => {
               isBoutiqueMode={isBoutiqueMode}
               cardStyle={activeTheme.layout?.card_style || 'standard'}
               templateId={activeTheme.template_id || 'classic'}
+              customTitle={effectiveCatalogMode === 'wholesale' ? wholesaleConfig.headline : null}
             />
           )}
 
           {/* 🚀 ENRUTADOR DE ESTADO (VACÍO VS CATÁLOGO - 100% AGNÓSTICO) */}
-        {standardProducts.length === 0 ? (
+          {standardProducts.length === 0 ? (
             <div className="w-full py-10 md:py-14 space-y-12 animate-in fade-in duration-500">
               {/* 1. Cabecera Empática y Guía de Retorno */}
               <div className="max-w-xl mx-auto text-center space-y-4 px-4">
                 <h3
-                  className={`text-xl md:text-2xl text-[var(--store-text-main)] tracking-tight ${
-                    activeTheme.layout?.card_style === 'editorial'
+                  className={`text-xl md:text-2xl text-[var(--store-text-main)] tracking-tight ${activeTheme.layout?.card_style === 'editorial'
                       ? 'font-heading font-normal text-2xl md:text-3xl'
                       : activeTheme.layout?.card_style === 'brutalist' || activeTheme.layout?.card_style === 'dense_hardware'
                         ? 'font-mono font-bold uppercase'
                         : 'font-semibold'
-                  }`}
+                    }`}
                 >
                   {debouncedSearch.trim()
                     ? `No encontramos coincidencias exactas para “${debouncedSearch}”`
@@ -2453,20 +2573,19 @@ const checkExploreScrollStatus = useCallback(() => {
               <button
                 type="button"
                 onClick={() => handleExploreCategory('Todos')}
-                className={`w-full sm:w-auto min-w-[220px] px-8 py-3.5 rounded-[var(--radius-btn)] border-[length:var(--border-width-ui)] border-[var(--store-border)] bg-[var(--store-surface)] hover:bg-[var(--store-primary)] text-[var(--store-text-main)] hover:text-[var(--store-primary-text)] hover:border-[var(--store-primary)] shadow-[var(--shadow-ui)] transition-all duration-300 active:scale-[0.98] cursor-pointer text-center ${
-                  activeTheme.layout?.card_style === 'dense_hardware' || activeTheme.layout?.card_style === 'brutalist'
+                className={`w-full sm:w-auto min-w-[220px] px-8 py-3.5 rounded-[var(--radius-btn)] border-[length:var(--border-width-ui)] border-[var(--store-border)] bg-[var(--store-surface)] hover:bg-[var(--store-primary)] text-[var(--store-text-main)] hover:text-[var(--store-primary-text)] hover:border-[var(--store-primary)] shadow-[var(--shadow-ui)] transition-all duration-300 active:scale-[0.98] cursor-pointer text-center ${activeTheme.layout?.card_style === 'dense_hardware' || activeTheme.layout?.card_style === 'brutalist'
                     ? 'font-mono text-xs font-bold uppercase tracking-widest'
                     : activeTheme.layout?.card_style === 'editorial'
                       ? 'text-[11px] font-semibold uppercase tracking-[0.2em]'
                       : 'text-xs md:text-sm font-semibold tracking-wide'
-                }`}
+                  }`}
               >
                 Ver todo el catálogo
               </button>
             </div>
           )}
 
-{/* 💎 PASILLOS EN CARRUSEL DE LAS 4 CATEGORÍAS DESTACADAS (Enfoque A: Alternancia Editorial) */}
+          {/* 💎 PASILLOS EN CARRUSEL DE LAS 4 CATEGORÍAS DESTACADAS (Enfoque A: Alternancia Editorial) */}
           {featuredCategoryAisles.length > 0 && (
             <div className="mt-12 md:mt-16 space-y-10 md:space-y-14">
               {featuredCategoryAisles.map((aisle, aisleIdx) => (
@@ -2491,7 +2610,7 @@ const checkExploreScrollStatus = useCallback(() => {
             </div>
           )}
 
-     {/* ========================================== */}
+          {/* ========================================== */}
           {/* 💎 COMPONENTE: BOTTOM NAVIGATION GRID (Centrado Dinámico, Scrim 3 Paradas, 4:5 y Controles Condicionales) */}
           {/* ========================================== */}
           {explorableCategories.length > 0 && (
@@ -2507,9 +2626,8 @@ const checkExploreScrollStatus = useCallback(() => {
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className={`flex gap-3 md:gap-4 overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
-                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
-                    }`}
+                    className={`flex gap-3 md:gap-4 overflow-x-auto no-scrollbar pb-4 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${!exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                      }`}
                   >
                     {explorableCategories.map((cat: any) => (
                       <button
@@ -2562,9 +2680,8 @@ const checkExploreScrollStatus = useCallback(() => {
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className={`flex gap-4 md:gap-6 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
-                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
-                    }`}
+                    className={`flex gap-4 md:gap-6 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${!exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                      }`}
                   >
                     {explorableCategories.map((cat: any) => (
                       <button
@@ -2616,9 +2733,8 @@ const checkExploreScrollStatus = useCallback(() => {
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className={`flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
-                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
-                    }`}
+                    className={`flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${!exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                      }`}
                   >
                     {explorableCategories.map((cat: any) => (
                       <button
@@ -2671,9 +2787,8 @@ const checkExploreScrollStatus = useCallback(() => {
                   <div
                     ref={exploreCarouselRef}
                     onScroll={checkExploreScrollStatus}
-                    className={`flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${
-                      !exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
-                    }`}
+                    className={`flex gap-3.5 md:gap-5 overflow-x-auto no-scrollbar pb-5 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory scroll-smooth ${!exploreScrollStatus.hasOverflow ? 'justify-center' : 'justify-start'
+                      }`}
                   >
                     {explorableCategories.map((cat: any) => (
                       <button
@@ -2706,20 +2821,18 @@ const checkExploreScrollStatus = useCallback(() => {
                         )}
                         <div className="relative z-10 p-4 md:p-5 w-full transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5">
                           <span
-                            className={`block font-semibold tracking-tight leading-tight line-clamp-1 ${
-                              cat.useSolidColor
+                            className={`block font-semibold tracking-tight leading-tight line-clamp-1 ${cat.useSolidColor
                                 ? 'text-[var(--store-primary-text)] text-lg md:text-xl'
                                 : 'text-white text-base md:text-xl'
-                            }`}
+                              }`}
                           >
                             {cat.name}
                           </span>
                           <span
-                            className={`text-[10px] md:text-[11px] font-medium uppercase tracking-widest mt-1.5 block opacity-90 ${
-                              cat.useSolidColor
+                            className={`text-[10px] md:text-[11px] font-medium uppercase tracking-widest mt-1.5 block opacity-90 ${cat.useSolidColor
                                 ? 'text-[var(--store-primary-text)]/80'
                                 : 'text-white/85'
-                            }`}
+                              }`}
                           >
                             {cat.count} {cat.count === 1 ? 'artículo' : 'artículos'}
                           </span>
@@ -2771,7 +2884,7 @@ const checkExploreScrollStatus = useCallback(() => {
 
             </div>
           )}
-          </>
+        </>
 
         {/* 🚀 MODAL CLEAN LOOK DE AFILIADO */}
         <AnimatePresence>
@@ -2856,29 +2969,27 @@ const checkExploreScrollStatus = useCallback(() => {
                 {/* COLUMNA 1: IDENTIDAD CON GHOST WATERMARK ASIMÉTRICO, TASA BCV, UBICACIÓN Y CONTACTO */}
                 <div className="relative overflow-hidden md:col-span-5 py-8 md:py-10 md:pr-8">
 
-                {/* 💎 WATERMARK MONUMENTAL DE IDENTIDAD (Alta Nitidez Retina y Escala Editorial) */}
+                  {/* 💎 WATERMARK MONUMENTAL DE IDENTIDAD (Alta Nitidez Retina y Escala Editorial) */}
                   {footerLogoUrl && (
                     <div
                       aria-hidden="true"
                       style={
                         !isPngLogo
                           ? {
-                              WebkitMaskImage:
-                                'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)',
-                              maskImage:
-                                'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)'
-                            }
+                            WebkitMaskImage:
+                              'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)',
+                            maskImage:
+                              'radial-gradient(circle at 50% 50%, black 30%, transparent 75%)'
+                          }
                           : undefined
                       }
-                      className={`pointer-events-none select-none absolute z-0 transition-opacity duration-500 ${
-                        isPngLogo
+                      className={`pointer-events-none select-none absolute z-0 transition-opacity duration-500 ${isPngLogo
                           ? 'right-1 sm:right-4 md:right-6 bottom-1 md:bottom-auto md:top-1/2 md:-translate-y-1/2 w-[250px] sm:w-[310px] md:w-[360px] lg:w-[420px] h-[105px] sm:h-[125px] md:h-[150px]'
                           : 'right-2 md:right-6 bottom-1 md:bottom-auto md:top-1/2 md:-translate-y-1/2 w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden'
-                      } ${
-                        isStoreDark
+                        } ${isStoreDark
                           ? 'opacity-[0.16] grayscale contrast-125 brightness-125'
                           : 'opacity-[0.13] grayscale contrast-125'
-                      }`}
+                        }`}
                     >
                       <Image
                         src={getOptimizedUrl(footerLogoUrl)}
@@ -2920,7 +3031,7 @@ const checkExploreScrollStatus = useCallback(() => {
                       </button>
                     </div>
 
-                   {physicalAddress && (
+                    {physicalAddress && (
                       <div className="flex items-start gap-2 text-xs text-[var(--store-surface-text)] leading-relaxed max-w-[275px] sm:max-w-[310px]">
                         <MapPin size={14} strokeWidth={1.75} className="shrink-0 mt-0.5 text-[var(--store-text-main)] opacity-80" />
                         <span>{physicalAddress}</span>
@@ -3045,7 +3156,7 @@ const checkExploreScrollStatus = useCallback(() => {
         );
       })()}
 
-     {/* 🚀 VIRAL LOOP 2: EL NUDGE DE ÉXITO (Centrado Vertical Exacto y Física Diagonal sin Doble Flecha) */}
+      {/* 🚀 VIRAL LOOP 2: EL NUDGE DE ÉXITO (Centrado Vertical Exacto y Física Diagonal sin Doble Flecha) */}
       <div className="mt-16 pb-24 pt-8 w-full flex justify-center relative z-20 border-t border-[var(--store-border)]/40">
         <motion.a
           href="https://preziso.shop?utm_source=tienda_cliente&utm_medium=store_footer&utm_campaign=viral_loop"
@@ -3203,18 +3314,21 @@ const checkExploreScrollStatus = useCallback(() => {
         currency={isEur ? 'eur' : 'usd'}
         phone={store.phone || '584120000000'}
         storeName={store.name}
+         products={modeProducts}
+        catalogMode={effectiveCatalogMode}
         storeId={store.id}
         storeConfig={store}
-        products={products}
         promotions={displayPromotions}
         affiliateCode={affiliateCode}
         favoriteIds={favoriteIds}
         campaignContext={campaignContext}
+       
       />
-   <ProductModal
+      <ProductModal
         isOpen={isModalOpen}
         onClose={handleCloseProductModal}
         product={selectedProductForModal}
+        catalogMode={effectiveCatalogMode}
         currency={isEur ? 'eur' : 'usd'}
         rates={normalizedRates}
         promotions={displayPromotions}

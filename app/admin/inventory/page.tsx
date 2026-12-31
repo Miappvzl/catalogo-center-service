@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { ArrowLeft, Search, AlertTriangle, CheckCircle2, XCircle, Package, Save, Loader2, ArrowUpRight, Receipt, Star, GripVertical, X, Zap, ChevronRight, Barcode, ArrowUpDown, ChevronDown, Check, Eye, EyeOff, Trash2, Tag, ArrowUp, Megaphone, Layers, DollarSign, Share2 } from 'lucide-react'
+import { ArrowLeft, Search, AlertTriangle, CheckCircle2, XCircle, Package, Save, Loader2, ArrowUpRight, Receipt, Star, GripVertical, X, Zap, ChevronRight, Barcode, ArrowUpDown, ChevronDown, Check, Eye, EyeOff, Trash2, Tag, ArrowUp, Megaphone, Layers, DollarSign, Share2, Plus } from 'lucide-react'
 import { AnimatePresence, motion, Reorder } from 'framer-motion'
 import Link from 'next/link'
 import { getSupabase } from '@/lib/supabase-client'
@@ -358,7 +358,7 @@ export default function InventoryPage() {
                 const { data: { user } } = await supabase.auth.getUser()
                 if (!user) return
 
-             const { data: store } = await supabase
+                const { data: store } = await supabase
                     .from('stores')
                     .select('id, slug, name, currency_type, fiscal_profile, default_tax_percentage, show_tax_in_catalog, store_type, onboarding_missions, wholesale_config, affiliate_config')
                     .eq('user_id', user.id)
@@ -866,7 +866,7 @@ export default function InventoryPage() {
     }, [collectionsList, selectedCollectionId]);
 
     // Bloqueo de scroll de fondo cuando cualquier modal está abierto
-   const isAnyModalOpen = Boolean(isReordering || visibilityModalTarget || selectorModalType || isCategoryMenuOpen || pricingModalTarget || shareModalTarget);
+    const isAnyModalOpen = Boolean(isReordering || visibilityModalTarget || selectorModalType || isCategoryMenuOpen || pricingModalTarget || shareModalTarget);
 
     // Construye el payload completo del producto y todas sus variantes desde la memoria RAM en 0ms
     const activePricingProductPayload = useMemo<QuickPricingProductPayload | null>(() => {
@@ -1272,75 +1272,198 @@ export default function InventoryPage() {
     }, [loading, items.length])
 
     return (
-        <div className="min-h-screen bg-[#FAFAFC] pb-24 font-sans text-neutral-900 flex flex-col antialiased selection:bg-neutral-950 selection:text-white">
+        <div className="min-h-screen bg-[#FAFAFB] pb-28 font-sans text-neutral-950 flex flex-col antialiased selection:bg-neutral-950 selection:text-white">
 
-            {/* HEADER STICKY (Con Acción "Ordenar Vitrina" integrada en la esquina en Mobile) */}
-            <div className="bg-[#FAFAFC]/95 backdrop-blur-md border-b border-neutral-200/50 sticky top-0 z-30 px-4 md:px-8 py-3.5 md:py-4 flex justify-between items-center gap-3 transition-all">
-                <div className="flex items-center gap-3 min-w-0">
-                    <Link href="/admin" className="w-9 h-9 bg-white rounded-lg flex items-center justify-center border border-neutral-200/50 hover:border-neutral-300 transition-colors shrink-0 shadow-xs active:scale-[0.98]">
-                        <ArrowLeft size={16} className="text-neutral-500 hover:text-neutral-900" />
-                    </Link>
-                    <div className="min-w-0">
-                        <h1 className="font-bold text-sm sm:text-base tracking-tight leading-none text-neutral-900 truncate">Control de Inventario</h1>
-                        <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider mt-1 font-mono truncate">Stock, Impuestos y Logística</p>
-                    </div>
-                </div>
+            {/* 1. LIENZO PRINCIPAL EDITORIAL (Misma arquitectura madura que /admin/wholesale) */}
+            <div className="w-full max-w-[100vw] flex-1 relative">
+                <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 md:pt-8 space-y-7">
 
-                {/* ACCIONES RÁPIDAS MOBILE EN HEADER STICKY: ORDENAR VITRINA + ÍNDICE SUIZO DE CATEGORÍAS */}
-                <div className="flex md:hidden items-center gap-1.5 shrink-0">
-                    {items.length > 1 && (
+                    {/* CABECERA EDITORIAL + COMANDO PRINCIPAL (CERO CAJAS ENVOLVENTES) */}
+                    <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 lg:gap-6">
+                        <div className="space-y-3 min-w-0">
+                            <div className="flex items-center gap-3 flex-wrap">
+                                <Link
+                                    href="/admin"
+                                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-white border border-neutral-200/80 hover:border-neutral-400 text-[11px] font-medium text-neutral-600 hover:text-neutral-950 transition-colors"
+                                >
+                                    <ArrowLeft size={12} strokeWidth={1.75} />
+                                    <span>Panel</span>
+                                </Link>
+
+                                <span className="inline-flex items-center gap-2 text-xs font-mono text-neutral-400">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
+                                    <span className="tabular-nums">{stats.active} en vitrina</span>
+                                    {stats.draft > 0 && (
+                                        <>
+                                            <span>·</span>
+                                            <span className="tabular-nums">{stats.draft} borradores</span>
+                                        </>
+                                    )}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-3">
+                                <h1 className="text-3xl sm:text-[34px] font-medium tracking-[-0.035em] text-neutral-950 leading-none truncate">
+                                    {isRestaurant ? 'Menú e Inventario' : 'Inventario'}
+                                </h1>
+
+                                {/* Acciones compactas Mobile: SKUs + Menú de Categorías (3 rayas) */}
+                                <div className="flex md:hidden items-center gap-2 shrink-0">
+                                    {!isRestaurant && (
+                                        <Link
+                                            href="/admin/inventory/skus"
+                                            className="h-10 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 whitespace-nowrap"
+                                        >
+                                            <Barcode size={14} strokeWidth={1.75} className="text-neutral-500" />
+                                            <span>SKUs</span>
+                                        </Link>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsCategoryMenuOpen(true)}
+                                        aria-label="Abrir categorías"
+                                        title="Filtrar por categoría"
+                                        className={`relative w-10 h-10 rounded-full border flex flex-col items-center justify-center gap-[3.5px] transition-all active:scale-95 cursor-pointer shrink-0 ${selectedCategory !== 'ALL'
+                                            ? 'bg-neutral-950 border-neutral-950 text-white'
+                                            : 'bg-white border-neutral-200/90 text-neutral-900 hover:border-neutral-400'
+                                            }`}
+                                    >
+                                        <span className="w-4 h-[1.5px] bg-current rounded-full" />
+                                        <span className="w-4 h-[1.5px] bg-current rounded-full" />
+                                        <span className="w-4 h-[1.5px] bg-current rounded-full" />
+                                        {selectedCategory !== 'ALL' && (
+                                            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-neutral-950 ring-2 ring-[#FAFAFB]" />
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* BOTONES ESCULTÓRICOS DE ALTA JERARQUÍA (En móvil: 2 botones simétricos 50/50) */}
+                        <div className="flex items-center gap-2.5 shrink-0">
+                            <Link
+                                href="/admin/product/new"
+                                className="group h-11 px-5 sm:px-6 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] shadow-[0_1px_2px_rgba(0,0,0,0.08)] flex-1 sm:flex-none whitespace-nowrap"
+                            >
+                                <Plus size={15} strokeWidth={2} />
+                                <span>{isRestaurant ? 'Nuevo plato' : 'Nuevo producto'}</span>
+                            </Link>
+
+                            {items.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={openReorderModal}
+                                    className="h-11 px-4 sm:px-5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-900 text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] cursor-pointer flex-1 sm:flex-none whitespace-nowrap"
+                                >
+                                    <GripVertical size={14} strokeWidth={1.75} className="text-neutral-500" />
+                                    <span>Ordenar vitrina</span>
+                                </button>
+                            )}
+
+                            {!isRestaurant && (
+                                <Link
+                                    href="/admin/inventory/skus"
+                                    className="hidden md:inline-flex h-11 px-4.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-700 hover:text-neutral-950 text-[13px] font-medium items-center justify-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] whitespace-nowrap"
+                                >
+                                    <Barcode size={15} strokeWidth={1.75} className="text-neutral-500" />
+                                    <span>SKUs</span>
+                                </Link>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={() => setIsCategoryMenuOpen(true)}
+                                className={`hidden md:inline-flex h-11 px-4.5 rounded-full border text-[13px] font-medium items-center justify-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] cursor-pointer whitespace-nowrap ${selectedCategory !== 'ALL'
+                                    ? 'bg-neutral-950 border-neutral-950 text-white'
+                                    : 'bg-white hover:bg-neutral-50 border-neutral-200/90 hover:border-neutral-950 text-neutral-700 hover:text-neutral-950'
+                                    }`}
+                            >
+                                <span>{selectedCategory !== 'ALL' ? selectedCategory : 'Categorías'}</span>
+                            </button>
+                        </div>
+                    </header>
+                    {/* 2. CINTA DE TELEMETRÍA ABIERTA (SIN CAJAS — LÍNEAS CAPILARES CLICKEABLES) */}
+                    <section className="grid grid-cols-2 lg:grid-cols-4 border-y border-neutral-200/70 divide-y lg:divide-y-0 lg:divide-x divide-neutral-200/70">
                         <button
                             type="button"
-                            onClick={openReorderModal}
-                            className="bg-neutral-950 text-white px-2.5 h-9 rounded-xl text-[11px] font-semibold shadow-2xs hover:bg-black active:scale-[0.97] transition-all flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                            onClick={() => setFilterStatus('all')}
+                            className="py-5 pr-6 text-left group cursor-pointer"
                         >
-                            <GripVertical size={12} className="text-neutral-300" />
-                            <span>Ordenar Vitrina</span>
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                Total Referencias
+                            </span>
+                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform">
+                                {stats.total}
+                                <span className="text-xs font-normal text-neutral-400 ml-2">
+                                    · {stats.active} activas
+                                </span>
+                            </p>
                         </button>
-                    )}
 
-                    {/* Botón Hamburguesa Minimalista (Estilo Suizo de 2 Trazos) */}
-                    <button
-                        type="button"
-                        onClick={() => setIsCategoryMenuOpen(true)}
-                        aria-label="Abrir índice de categorías"
-                        title="Filtrar por categoría"
-                        className={`relative w-9 h-9 rounded-xl border flex flex-col items-center justify-center gap-[4.5px] transition-all active:scale-95 cursor-pointer shrink-0 ${selectedCategory !== 'ALL'
-                                ? 'bg-neutral-950 border-neutral-950 text-white'
-                                : 'bg-white border-neutral-200/70 text-neutral-900 hover:border-neutral-400'
-                            }`}
-                    >
-                        <span className="w-4 h-[1.5px] bg-current rounded-full" />
-                        <span className="w-4 h-[1.5px] bg-current rounded-full" />
-                        {selectedCategory !== 'ALL' && (
-                            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#FAFAFC]" />
-                        )}
-                    </button>
-                </div>
+                        <button
+                            type="button"
+                            onClick={() => setFilterStatus('out')}
+                            className="py-5 pl-4 lg:px-6 text-left group cursor-pointer"
+                        >
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                Agotados
+                            </span>
+                            <p className={`text-xl sm:text-2xl font-medium tracking-[-0.025em] mt-1.5 tabular-nums flex items-center gap-2 group-hover:translate-x-0.5 transition-transform ${stats.out > 0 ? 'text-rose-600' : 'text-neutral-950'}`}>
+                                {stats.out > 0 && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />}
+                                <span>{stats.out}</span>
+                                <span className="text-xs font-normal text-neutral-400">
+                                    sin stock
+                                </span>
+                            </p>
+                        </button>
 
-                {/* KPI CHIPS (Desktop) */}
-                <div className="hidden md:flex gap-2.5 shrink-0">
-                    <div className="px-3.5 py-1.5 bg-white/80 rounded-lg flex items-center gap-2.5">
-                        <div className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></div>
-                        <div className="flex items-baseline gap-1.5">
-                            <span className="text-xs font-bold text-rose-700 font-mono">{stats.out}</span>
-                            <span className="text-[9px] font-semibold text-rose-600/80 uppercase tracking-wider">Agotados</span>
-                        </div>
-                    </div>
-                    <div className="px-3.5 py-1.5 bg-white/80 rounded-lg flex items-center gap-2.5">
-                        <div className="w-1.5 h-1.5 rounded-full bg-amber-500"></div>
-                        <div className="flex items-baseline gap-1.5">
-                            <span className="text-xs font-bold text-amber-700 font-mono">{stats.low}</span>
-                            <span className="text-[9px] font-semibold text-amber-600/80 uppercase tracking-wider">Stock Bajo</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
+                        <button
+                            type="button"
+                            onClick={() => setFilterStatus('low')}
+                            className="py-5 pr-6 lg:px-6 text-left group cursor-pointer"
+                        >
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                Stock Crítico
+                            </span>
+                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums flex items-center gap-2 group-hover:translate-x-0.5 transition-transform">
+                                {stats.low > 0 && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
+                                <span>{stats.low}</span>
+                                <span className="text-xs font-normal text-neutral-400">
+                                    ≤ 3 und
+                                </span>
+                            </p>
+                        </button>
 
-            <div className="w-full max-w-[100vw] flex-1 relative">
-                <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8 space-y-6">
+                        <button
+                            type="button"
+                            onClick={() => setFilterStatus(stats.belowCost > 0 ? 'below_cost' : 'featured')}
+                            className="py-5 pl-4 lg:pl-6 text-left group cursor-pointer"
+                        >
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                {stats.belowCost > 0 ? 'Alerta de Margen' : 'Destacados'}
+                            </span>
+                            <p className={`text-xl sm:text-2xl font-medium tracking-[-0.025em] mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform ${stats.belowCost > 0 ? 'text-rose-600' : 'text-neutral-950'}`}>
+                                {stats.belowCost > 0 ? (
+                                    <>
+                                        {stats.belowCost}
+                                        <span className="text-xs font-normal text-rose-500/80 ml-2">bajo costo</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        {stats.featured}
+                                        {stats.discounted > 0 && (
+                                            <span className="text-xs font-normal text-neutral-400 ml-2">
+                                                · {stats.discounted} en oferta
+                                            </span>
+                                        )}
+                                    </>
+                                )}
+                            </p>
+                        </button>
+                    </section>
 
-                    {/* INYECCIÓN: TOGGLE GLOBAL DE IVA */}
+                    {/* TOGGLE GLOBAL DE IVA (Sin modificar lógica) */}
                     {storeId && fiscalProfile && fiscalProfile !== 'informal' && !loading && (
                         <TaxCatalogToggle
                             storeId={storeId}
@@ -1349,168 +1472,144 @@ export default function InventoryPage() {
                         />
                     )}
 
-                    {/* BARRA DE CONTROLES (Buscador/Acciones Arriba + Riel de Filtros con Desvanecido Lateral Abajo) */}
-                    <div className="flex flex-col gap-3 w-full">
-
-                        {/* NIVEL 1: Buscador Omnicanal + Selector de Ordenamiento + Acciones */}
-                        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 w-full">
-                            <div className="relative group flex-1 min-w-0">
-                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-neutral-900 transition-colors" size={15} />
+                    {/* 3. BARRA DE CONTROLES ABIERTA (SIN CAJAS ANIDADAS) */}
+                    <div className="space-y-4">
+                      <div className="flex flex-row items-center justify-between gap-2 sm:gap-3">
+                            {/* Buscador Pill */}
+                            <div className="relative group flex-1 sm:max-w-md min-w-0">
+                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-neutral-950 transition-colors" size={14} strokeWidth={1.75} />
                                 <input
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
-                                    placeholder={isRestaurant ? "Filtrar por plato, categoría o SKU..." : "Filtrar por nombre del artículo, SKU, categoría, talla o color..."}
-                                    className="w-full bg-white border border-neutral-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.01)] rounded-xl pl-9 pr-9 py-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-900 transition-all"
+                                    placeholder={isRestaurant ? "Filtrar plato, categoría o SKU..." : "Filtrar producto, SKU, talla o color..."}
+                                    className="w-full h-10 bg-white border border-neutral-200/80 hover:border-neutral-300 focus:border-neutral-950 rounded-full pl-9 pr-9 text-xs font-normal text-neutral-950 placeholder:text-neutral-400 outline-none transition-colors"
                                 />
                                 {search && (
                                     <button
                                         type="button"
                                         onClick={() => setSearch('')}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900 transition-colors"
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-950 transition-colors cursor-pointer"
                                     >
-                                        <X size={14} />
+                                        <X size={13} />
                                     </button>
                                 )}
                             </div>
 
-                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-                                {/* SELECTOR DESPLEGABLE DE ORDENAMIENTO */}
-                                <div ref={sortDropdownRef} className="relative flex-1 sm:flex-initial shrink-0 z-20">
-                                    {(() => {
-                                        const activeSort = INVENTORY_SORT_OPTIONS.find(o => o.value === sortBy) || INVENTORY_SORT_OPTIONS[0];
-                                        const isCustomSort = sortBy !== 'recent';
+                            {/* Selector de Ordenamiento: Circular compacto (40px) al lado en Mobile · Pill completo en Desktop */}
+                            <div ref={sortDropdownRef} className="relative shrink-0 z-20">
+                                {(() => {
+                                    const activeSort = INVENTORY_SORT_OPTIONS.find(o => o.value === sortBy) || INVENTORY_SORT_OPTIONS[0];
+                                    const isCustomSort = sortBy !== 'recent';
 
-                                        return (
-                                            <>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setIsSortOpen(prev => !prev)}
-                                                    className={`w-full sm:w-auto min-h-[38px] px-3.5 py-2 rounded-xl border bg-white text-xs flex items-center justify-between gap-2.5 transition-all cursor-pointer active:scale-[0.99] shadow-2xs ${isCustomSort || isSortOpen
-                                                        ? 'border-neutral-900 text-neutral-950'
-                                                        : 'border-neutral-200/60 hover:border-neutral-400 text-neutral-700'
-                                                        }`}
-                                                >
-                                                    <div className="flex items-center gap-2">
-                                                        <ArrowUpDown size={13} className={isCustomSort ? 'text-neutral-950' : 'text-neutral-400'} />
-                                                        <span className="text-neutral-400 font-normal hidden sm:inline">Ordenar:</span>
-                                                        <span className="font-semibold text-neutral-900 whitespace-nowrap">
-                                                            {activeSort.label}
-                                                        </span>
-                                                    </div>
-                                                    <ChevronDown
-                                                        size={14}
-                                                        className={`text-neutral-400 transition-transform duration-200 ${isSortOpen ? 'rotate-180 text-neutral-900' : ''}`}
-                                                    />
-                                                </button>
+                                    return (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsSortOpen(prev => !prev)}
+                                                aria-label={`Ordenar: ${activeSort.label}`}
+                                                title={`Orden: ${activeSort.label}`}
+                                                className={`relative h-10 w-10 sm:w-auto sm:px-4 rounded-full border bg-white text-xs flex items-center justify-center sm:justify-between gap-2 transition-all cursor-pointer active:scale-[0.96] ${isCustomSort || isSortOpen
+                                                    ? 'border-neutral-950 text-neutral-950'
+                                                    : 'border-neutral-200/80 hover:border-neutral-400 text-neutral-700'
+                                                    }`}
+                                            >
+                                                <ArrowUpDown size={14} strokeWidth={1.75} className={isCustomSort ? 'text-neutral-950' : 'text-neutral-500'} />
+                                                <span className="text-neutral-400 font-normal hidden sm:inline">Orden:</span>
+                                                <span className="font-medium text-neutral-950 whitespace-nowrap hidden sm:inline">
+                                                    {activeSort.label}
+                                                </span>
+                                                <ChevronDown
+                                                    size={13}
+                                                    className={`hidden sm:block text-neutral-400 transition-transform duration-200 ${isSortOpen ? 'rotate-180 text-neutral-950' : ''}`}
+                                                />
+                                                {isCustomSort && (
+                                                    <span className="sm:hidden absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-neutral-950 ring-2 ring-[#FAFAFB]" />
+                                                )}
+                                            </button>
 
-                                                <AnimatePresence>
-                                                    {isSortOpen && (
-                                                        <motion.div
-                                                            initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                                                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                                                            exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                                                            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                                                            className="absolute right-0 mt-1.5 w-full sm:w-56 bg-white border border-neutral-200/80 rounded-xl p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.08)] z-30"
-                                                        >
-                                                            <div className="px-2.5 py-1.5 border-b border-neutral-100 mb-1">
-                                                                <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-neutral-400">
-                                                                    Criterio de Orden
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex flex-col gap-0.5">
-                                                                {INVENTORY_SORT_OPTIONS.map(option => {
-                                                                    const isSelected = sortBy === option.value;
-                                                                    return (
-                                                                        <button
-                                                                            key={option.value}
-                                                                            type="button"
-                                                                            onClick={() => {
-                                                                                setSortBy(option.value);
-                                                                                setIsSortOpen(false);
-                                                                            }}
-                                                                            className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${isSelected
-                                                                                ? 'bg-neutral-950 text-white font-semibold'
-                                                                                : 'text-neutral-700 hover:bg-neutral-100/80 font-medium'
-                                                                                }`}
-                                                                        >
-                                                                            <span>{option.label}</span>
-                                                                            {isSelected && <Check size={13} strokeWidth={2.5} />}
-                                                                        </button>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        </motion.div>
-                                                    )}
-                                                </AnimatePresence>
-                                            </>
-                                        );
-                                    })()}
-                                </div>
-
-                                {!isRestaurant && (
-                                    <Link
-                                        href="/admin/inventory/skus"
-                                        className="bg-white border border-neutral-200/60 hover:border-neutral-900 text-neutral-800 hover:text-neutral-950 px-3.5 py-2 rounded-xl text-xs font-semibold shadow-2xs transition-all min-h-[38px] flex items-center justify-center gap-2 whitespace-nowrap group active:scale-[0.98]"
-                                    >
-                                        <Barcode size={14} className="text-neutral-500 group-hover:text-neutral-950 transition-colors" />
-                                        <span>Matriz de SKUs</span>
-                                    </Link>
-                                )}
-
-                                {/* En Desktop vive aquí; en Mobile ya está en la esquina superior del Header */}
-                                {items.length > 1 && (
-                                    <button
-                                        type="button"
-                                        onClick={openReorderModal}
-                                        className="hidden md:flex bg-neutral-950 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-2xs hover:bg-black active:scale-[0.98] transition-all min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                                    >
-                                        <GripVertical size={13} className="text-neutral-300" />
-                                        <span>Ordenar Vitrina</span>
-                                    </button>
-                                )}
+                                            <AnimatePresence>
+                                                {isSortOpen && (
+                                                    <motion.div
+                                                        initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                        exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                                                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                                                        className="absolute right-0 mt-2 w-56 bg-white border border-neutral-200/80 rounded-2xl p-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.08)] z-30"
+                                                    >
+                                                        <div className="px-3 py-1.5 border-b border-neutral-100 mb-1">
+                                                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                                                                Ordenar por
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex flex-col gap-0.5">
+                                                            {INVENTORY_SORT_OPTIONS.map(option => {
+                                                                const isSelected = sortBy === option.value;
+                                                                return (
+                                                                    <button
+                                                                        key={option.value}
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setSortBy(option.value);
+                                                                            setIsSortOpen(false);
+                                                                        }}
+                                                                        className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${isSelected
+                                                                            ? 'bg-neutral-950 text-white font-medium'
+                                                                            : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100/70 font-normal'
+                                                                            }`}
+                                                                    >
+                                                                        <span>{option.label}</span>
+                                                                        {isSelected && <Check size={13} strokeWidth={2} />}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </motion.div>
+                                                )}
+                                            </AnimatePresence>
+                                        </>
+                                    );
+                                })()}
                             </div>
                         </div>
 
-                        {/* NIVEL 2: Riel de Filtros con Gatillos de Modal para Campañas y Colecciones */}
-                        <div className="relative w-full bg-neutral-100/70 p-1 rounded-xl border border-neutral-200/60 overflow-hidden">
+                        {/* Riel de Filtros Abierto (Sin Caja Gris) */}
+                        <div className="relative w-full">
                             <div
                                 ref={filterRailRef}
                                 onScroll={checkFilterRailScroll}
                                 style={filterRailMaskStyle}
-                                className="flex overflow-x-auto no-scrollbar w-full gap-1 items-center"
+                                className="flex overflow-x-auto no-scrollbar w-full gap-1.5 items-center py-0.5"
                             >
                                 {[
-                                    { id: 'all', label: 'Todo', count: stats.total, icon: null, isModalTrigger: false },
-                                    { id: 'active', label: 'En Vitrina', count: stats.active, icon: Eye, isModalTrigger: false },
-                                    { id: 'draft', label: 'Borradores', count: stats.draft, icon: EyeOff, isModalTrigger: false },
-                                    { id: 'featured', label: 'Lo Más Vendido', count: stats.featured, icon: Star, isModalTrigger: false },
-                                    { id: 'discounted', label: 'Con Descuento', count: stats.discounted, icon: Tag, isModalTrigger: false },
+                                    { id: 'all', label: 'Todo', count: stats.total, isModalTrigger: false },
+                                    { id: 'active', label: 'En vitrina', count: stats.active, isModalTrigger: false },
+                                    { id: 'draft', label: 'Borradores', count: stats.draft, isModalTrigger: false },
+                                    { id: 'featured', label: 'Destacados', count: stats.featured, isModalTrigger: false },
+                                    { id: 'discounted', label: 'En oferta', count: stats.discounted, isModalTrigger: false },
                                     ...(stats.belowCost > 0
-                                        ? [{ id: 'below_cost', label: 'Bajo Costo', count: stats.belowCost, icon: AlertTriangle, isModalTrigger: false }]
+                                        ? [{ id: 'below_cost', label: 'Bajo costo', count: stats.belowCost, isModalTrigger: false }]
                                         : []),
                                     {
                                         id: 'campaign',
                                         label: filterStatus === 'campaign'
-                                            ? (activeCampaignObj ? `Campaña: ${activeCampaignObj.title}` : 'Campañas: Todas')
+                                            ? (activeCampaignObj ? activeCampaignObj.title : 'Campañas')
                                             : 'Campañas',
                                         count: stats.campaignRows,
-                                        icon: Megaphone,
                                         isModalTrigger: true
                                     },
                                     {
                                         id: 'collection',
                                         label: filterStatus === 'collection'
-                                            ? (activeCollectionObj ? `Colección: ${activeCollectionObj.name}` : 'Colecciones: Todas')
+                                            ? (activeCollectionObj ? activeCollectionObj.name : 'Colecciones')
                                             : 'Colecciones',
                                         count: stats.collectionRows,
-                                        icon: Layers,
                                         isModalTrigger: true
                                     },
-                                    { id: 'low', label: 'Stock Bajo', count: stats.low, icon: null, isModalTrigger: false },
-                                    { id: 'out', label: 'Agotados', count: stats.out, icon: null, isModalTrigger: false }
+                                    { id: 'low', label: 'Stock bajo', count: stats.low, isModalTrigger: false },
+                                    { id: 'out', label: 'Agotados', count: stats.out, isModalTrigger: false }
                                 ].map(tab => {
                                     const isActive = filterStatus === tab.id;
-                                    const TabIcon = tab.icon;
+                                    const isDangerTab = tab.id === 'below_cost' || (tab.id === 'out' && tab.count > 0 && isActive);
                                     return (
                                         <button
                                             key={tab.id}
@@ -1524,32 +1623,24 @@ export default function InventoryPage() {
                                                     setFilterStatus(tab.id as InventoryFilterStatus);
                                                 }
                                             }}
-                                            className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${isActive
-                                                    ? 'bg-white text-neutral-950 shadow-2xs border border-neutral-200/60'
-                                                    : 'text-neutral-500 hover:text-neutral-900 border border-transparent hover:bg-white/50'
+                                            className={`shrink-0 h-8 px-3.5 rounded-full text-xs transition-all whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${isActive
+                                                ? isDangerTab
+                                                    ? 'bg-rose-600 text-white font-medium'
+                                                    : 'bg-neutral-950 text-white font-medium'
+                                                : tab.id === 'below_cost'
+                                                    ? 'bg-rose-50/80 text-rose-700 hover:bg-rose-100/70 font-medium'
+                                                    : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-200/50 font-normal'
                                                 }`}
                                         >
-                                            {TabIcon && (
-                                                <TabIcon
-                                                    size={11}
-                                                    className={
-                                                        tab.id === 'featured' && isActive
-                                                            ? 'text-amber-500 fill-amber-500'
-                                                            : tab.id === 'discounted' && isActive
-                                                                ? 'text-emerald-600'
-                                                                : (tab.id === 'campaign' || tab.id === 'collection') && isActive
-                                                                    ? 'text-neutral-950'
-                                                                    : 'opacity-70'
-                                                    }
-                                                />
-                                            )}
-                                            <span className="max-w-[160px] truncate">{tab.label}</span>
+                                            <span className="max-w-[150px] truncate">{tab.label}</span>
                                             {tab.isModalTrigger && (
-                                                <ChevronDown size={11} className="text-neutral-400 -ml-0.5 shrink-0" />
+                                                <ChevronDown size={11} className={isActive ? 'text-white/70 -ml-0.5' : 'text-neutral-400 -ml-0.5'} />
                                             )}
-                                            <span className={`font-mono text-[10px] tabular-nums px-1.5 py-0.2 rounded-md ${isActive
-                                                    ? 'bg-neutral-900 text-white font-bold'
-                                                    : 'bg-neutral-200/60 text-neutral-600'
+                                            <span className={`font-mono text-[10px] tabular-nums ${isActive
+                                                ? 'text-white/70'
+                                                : tab.id === 'below_cost'
+                                                    ? 'text-rose-600'
+                                                    : 'text-neutral-400'
                                                 }`}>
                                                 {tab.count}
                                             </span>
@@ -1559,139 +1650,118 @@ export default function InventoryPage() {
                             </div>
                         </div>
 
-                        {/* BARRA CONTEXTUAL CUANDO HAY UNA CAMPAÑA O COLECCIÓN ACTIVA */}
+                        {/* Indicadores Contextuales Limpios (Línea abierta sin caja pesada) */}
                         <AnimatePresence>
-                            {(filterStatus === 'campaign' || filterStatus === 'collection') && (
+                            {(filterStatus === 'campaign' || filterStatus === 'collection' || selectedCategory !== 'ALL') && (
                                 <motion.div
                                     initial={{ opacity: 0, y: -4 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -4 }}
                                     transition={{ duration: 0.16 }}
-                                    className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-white border border-neutral-200/70 shadow-2xs"
+                                    className="flex flex-wrap items-center gap-2 pt-1"
                                 >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-7 h-7 rounded-lg bg-neutral-100 border border-neutral-200/60 flex items-center justify-center shrink-0 text-neutral-800">
-                                            {filterStatus === 'campaign' ? <Megaphone size={13} /> : <Layers size={13} />}
-                                        </div>
-                                        <div className="min-w-0">
-                                            <p className="text-xs font-bold text-neutral-900 truncate">
+                                    {(filterStatus === 'campaign' || filterStatus === 'collection') && (
+                                        <div className="inline-flex items-center gap-2 h-8 pl-3.5 pr-2 rounded-full bg-white border border-neutral-200/80 text-xs">
+                                            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+                                                {filterStatus === 'campaign' ? 'Campaña' : 'Colección'}
+                                            </span>
+                                            <span className="font-medium text-neutral-950 truncate max-w-[200px]">
                                                 {filterStatus === 'campaign'
-                                                    ? (activeCampaignObj ? activeCampaignObj.title : 'Todas las Campañas (Banners)')
-                                                    : (activeCollectionObj ? activeCollectionObj.name : 'Todas las Colecciones')}
-                                            </p>
-                                            <p className="text-[10px] font-mono text-neutral-400 truncate">
-                                                Mostrando {filteredItems.length} {filteredItems.length === 1 ? 'fila vinculada' : 'filas vinculadas'}
-                                            </p>
+                                                    ? (activeCampaignObj ? activeCampaignObj.title : 'Todas')
+                                                    : (activeCollectionObj ? activeCollectionObj.name : 'Todas')}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectorModalType(filterStatus === 'campaign' ? 'campaign' : 'collection')}
+                                                className="text-[11px] text-neutral-500 hover:text-neutral-950 underline underline-offset-2 ml-1 cursor-pointer"
+                                            >
+                                                Cambiar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setFilterStatus('all')}
+                                                className="w-5 h-5 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-400 hover:text-neutral-950 cursor-pointer"
+                                                title="Quitar filtro"
+                                            >
+                                                <X size={12} />
+                                            </button>
                                         </div>
-                                    </div>
+                                    )}
 
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => setSelectorModalType(filterStatus === 'campaign' ? 'campaign' : 'collection')}
-                                            className="px-2.5 py-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200/70 text-neutral-800 text-[11px] font-semibold transition-colors cursor-pointer"
-                                        >
-                                            {filterStatus === 'campaign' ? 'Cambiar campaña' : 'Cambiar colección'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setFilterStatus('all')}
-                                            className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer"
-                                            title="Quitar filtro"
-                                        >
-                                            <X size={14} strokeWidth={2.5} />
-                                        </button>
-                                    </div>
+                                    {selectedCategory !== 'ALL' && (
+                                        <div className="inline-flex items-center gap-2 h-8 pl-3.5 pr-2 rounded-full bg-white border border-neutral-200/80 text-xs">
+                                            <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+                                                Categoría
+                                            </span>
+                                            <span className="font-medium text-neutral-950 truncate max-w-[180px]">
+                                                {selectedCategory}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsCategoryMenuOpen(true)}
+                                                className="text-[11px] text-neutral-500 hover:text-neutral-950 underline underline-offset-2 ml-1 cursor-pointer"
+                                            >
+                                                Cambiar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedCategory('ALL')}
+                                                className="w-5 h-5 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-400 hover:text-neutral-950 cursor-pointer"
+                                                title="Ver todas las categorías"
+                                            >
+                                                <X size={12} />
+                                            </button>
+                                        </div>
+                                    )}
                                 </motion.div>
                             )}
                         </AnimatePresence>
-
-                        {/* BARRA CONTEXTUAL SUIZA CUANDO HAY UNA CATEGORÍA SELECCIONADA */}
-                        <AnimatePresence>
-                            {selectedCategory !== 'ALL' && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: -4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -4 }}
-                                    transition={{ duration: 0.16 }}
-                                    className="flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl bg-white border border-neutral-200/70 shadow-2xs"
-                                >
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <span className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-neutral-400">
-                                            CATEGORÍA //
-                                        </span>
-                                        <span className="text-xs font-bold text-neutral-950 truncate">
-                                            {selectedCategory}
-                                        </span>
-                                        <span className="font-mono text-[10px] text-neutral-400">
-                                            ({filteredItems.length})
-                                        </span>
-                                    </div>
-
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsCategoryMenuOpen(true)}
-                                            className="px-2 py-1 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer"
-                                        >
-                                            Cambiar
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setSelectedCategory('ALL')}
-                                            className="p-1 rounded-lg text-neutral-400 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer"
-                                            title="Ver todas las categorías"
-                                        >
-                                            <X size={13} strokeWidth={2.5} />
-                                        </button>
-                                    </div>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-
                     </div>
-                    {/* TABLA ELITE (Executive Cleanlook) */}
-                    <div className="bg-white rounded-xl border border-neutral-200/50 shadow-[0_1px_3px_rgba(0,0,0,0.01)] w-full max-w-full relative overflow-hidden">
+
+                    {/* 4. TABLA EDITORIAL (Flujo Natural, Paleta Monocromática Sobria, Cero Ruido Visual) */}
+                    <div className="bg-white rounded-2xl border border-neutral-200/70 w-full max-w-full relative overflow-hidden">
                         {loading ? (
-                            <div className="p-20 flex justify-center"><Loader2 className="animate-spin text-neutral-300" size={24} /></div>
+                            <div className="py-24 flex flex-col items-center justify-center gap-3">
+                                <Loader2 className="animate-spin text-neutral-400" size={20} strokeWidth={1.5} />
+                                <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                                    Cargando inventario
+                                </span>
+                            </div>
                         ) : filteredItems.length === 0 ? (
-                            <div className="p-16 text-center flex flex-col items-center gap-2.5">
-                                <div className="w-12 h-12 bg-neutral-50 border border-neutral-100 rounded-xl flex items-center justify-center">
-                                    <Package size={20} className="text-neutral-300" />
-                                </div>
-                                <p className="text-neutral-400 font-semibold text-xs">No se encontraron artículos en el inventario.</p>
+                            <div className="py-20 px-6 text-center flex flex-col items-center gap-2.5">
+                                <Package size={22} strokeWidth={1.5} className="text-neutral-300" />
+                                <p className="text-neutral-600 font-medium text-sm">Sin artículos en esta vista</p>
+                                <p className="text-neutral-400 text-xs">Ajusta el buscador o los filtros activos.</p>
                             </div>
                         ) : (
                             <div className="relative w-full max-w-full">
-                                {/* INDICADOR DE PROFUNDIDAD Y PÍLDORA MAGNÉTICA (Mobile Scroll Hint) */}
+                                {/* Indicador de scroll lateral Mobile */}
                                 <div
-                                    className={`absolute right-0 top-0 h-full w-12 bg-gradient-to-l from-neutral-900/5 via-neutral-900/[0.02] to-transparent pointer-events-none z-10 md:hidden transition-opacity duration-500 ${isScrollable && !isScrolledToEnd ? 'opacity-100' : 'opacity-0'}`}
+                                    className={`absolute right-0 top-0 h-full w-12 bg-gradient-to-l from-white via-white/80 to-transparent pointer-events-none z-10 md:hidden transition-opacity duration-300 ${isScrollable && !isScrolledToEnd ? 'opacity-100' : 'opacity-0'}`}
                                 >
                                     <div
                                         onClick={scrollRight}
-                                        className="sticky top-[50vh] ml-auto mr-1.5 w-7 h-7 flex items-center justify-center bg-white/90 backdrop-blur-md border border-neutral-200/50 rounded-full shadow-sm pointer-events-auto cursor-pointer active:scale-95 transition-transform"
+                                        className="sticky top-[50vh] ml-auto mr-1.5 w-7 h-7 flex items-center justify-center bg-white border border-neutral-200/80 rounded-full shadow-xs pointer-events-auto cursor-pointer active:scale-95 transition-transform"
                                     >
-                                        <ChevronRight size={14} className="text-neutral-600 animate-pulse" />
+                                        <ChevronRight size={14} className="text-neutral-700" />
                                     </div>
                                 </div>
 
                                 <div
-
                                     ref={tableScrollRef}
                                     onScroll={checkScroll}
                                     data-first-col-hidden="false"
                                     className="group/table overflow-x-auto w-full max-w-full no-scrollbar relative z-0"
                                 >
-                                    <table className="w-full text-left border-collapse min-w-[700px]">
-                                        <thead className="bg-neutral-50/50 border-b border-neutral-200/50 text-[10px] font-semibold text-neutral-500 uppercase tracking-wider">
+                                    <table className="w-full text-left border-collapse min-w-[760px]">
+                                        <thead className="border-b border-neutral-200/60 bg-neutral-50/40 text-[10px] font-mono font-medium text-neutral-400 uppercase tracking-widest">
                                             <tr>
-                                                <th className="px-4 py-3 md:px-6 md:py-3.5">{isRestaurant ? 'Plato / Menú' : 'Producto'}</th>
-                                                {/* Columna Ancla 0px para la Miniatura Flotante */}
+                                                <th className="px-5 py-3.5 md:px-6">{isRestaurant ? 'Plato' : 'Producto'}</th>
                                                 <th className="sticky left-0 z-20 w-0 p-0 border-0" aria-hidden="true" />
-                                                <th className="px-4 py-3 md:px-6 md:py-3.5 hidden md:table-cell">{isRestaurant ? 'Personalización' : 'Variante'}</th>
-                                                <th className="px-4 py-3 md:px-6 md:py-3.5 text-center">Gestión Rápida</th>
-                                                <th className="px-4 py-3 md:px-6 md:py-3.5 text-center">Exhibición</th>
-                                                <th className="px-4 py-3 md:px-6 md:py-3.5 text-right">Estado</th>
+                                                <th className="px-4 py-3.5 hidden md:table-cell">{isRestaurant ? 'Tipo' : 'Variante'}</th>
+                                                <th className="px-4 py-3.5 text-center">Stock y ajustes</th>
+                                                <th className="px-3 py-3.5 text-center">Destacado</th>
+                                                <th className="px-5 py-3.5 md:px-6 text-right">Estado</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-neutral-100">
@@ -1700,18 +1770,18 @@ export default function InventoryPage() {
                                                 const currentStockDisplay = isPending ? pendingChanges[item.rowId] : item.stock
                                                 const isSaving = savingButtons[item.rowId]
 
-                                                let statusColor = 'bg-emerald-50 text-emerald-700 border-emerald-100/40'
-                                                let StatusIcon = CheckCircle2
+                                                let statusDot = 'bg-emerald-600'
+                                                let statusTextClass = 'text-neutral-500'
                                                 let statusText = 'Disponible'
 
                                                 if (currentStockDisplay === 0 || currentStockDisplay === '') {
-                                                    statusColor = 'bg-rose-50 text-rose-700 border-rose-100/40'
-                                                    StatusIcon = XCircle
+                                                    statusDot = 'bg-rose-500'
+                                                    statusTextClass = 'text-rose-600 font-medium'
                                                     statusText = 'Agotado'
                                                 } else if (currentStockDisplay <= 3) {
-                                                    statusColor = 'bg-amber-50 text-amber-700 border-amber-100/40'
-                                                    StatusIcon = AlertTriangle
-                                                    statusText = 'Bajo'
+                                                    statusDot = 'bg-amber-500'
+                                                    statusTextClass = 'text-amber-700 font-medium'
+                                                    statusText = 'Stock bajo'
                                                 }
 
                                                 const isRecentlyEdited = recentlyEditedProductId === String(item.productId)
@@ -1721,45 +1791,60 @@ export default function InventoryPage() {
                                                         key={item.rowId}
                                                         id={`inv-row-${item.rowId}`}
                                                         data-product-id={item.productId}
-                                                        className={`group transition-colors duration-500 ${isRecentlyEdited
-                                                            ? 'bg-emerald-50/60 hover:bg-emerald-50/80'
-                                                            : 'hover:bg-neutral-50/40'
+                                                        className={`group transition-colors duration-300 ${isRecentlyEdited
+                                                            ? 'bg-neutral-100/80'
+                                                            : 'hover:bg-neutral-50/50'
                                                             }`}
                                                     >
-                                                        <td className="px-4 py-3 md:px-6 md:py-4 align-middle">
-                                                            <Link
-                                                                href={`/admin/product/edit/${item.productId}`}
-                                                                prefetch={false}
-                                                                onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
-                                                                className="flex items-center gap-3.5 group/portal active:scale-[0.98] transition-all duration-200 origin-left"
-                                                                title="Editar producto"
-                                                            >
-                                                                <div className={`w-10 h-10 md:w-11 md:h-11 rounded-lg bg-neutral-50 border overflow-hidden shrink-0 relative transition-colors ${isRecentlyEdited ? 'border-emerald-400 ring-2 ring-emerald-500/20' : 'border-neutral-200/50 group-hover/portal:border-neutral-300'
-                                                                    }`}>
+                                                        {/* 1. PRODUCTO + PRECIO/MARGEN SILENCIOSO */}
+                                                        <td className="px-5 py-4 md:px-6 align-middle">
+                                                            <div className="flex items-center gap-3.5 min-w-0">
+                                                                <Link
+                                                                    href={`/admin/product/edit/${item.productId}`}
+                                                                    prefetch={false}
+                                                                    onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
+                                                                    className={`w-11 h-11 rounded-xl bg-neutral-100/70 overflow-hidden shrink-0 relative transition-all block ${isRecentlyEdited ? 'ring-2 ring-neutral-950/20' : ''}`}
+                                                                    title="Editar producto"
+                                                                >
                                                                     {item.image ? (
                                                                         <Image
                                                                             src={getOptimizedUrl(item.image)}
                                                                             alt={item.name}
                                                                             fill
                                                                             sizes="44px"
-                                                                            className="object-cover mix-blend-multiply group-hover/portal:scale-105 transition-transform duration-500"
+                                                                            className="object-cover mix-blend-multiply group-hover:scale-105 transition-transform duration-500"
                                                                         />
                                                                     ) : (
-                                                                        <div className="w-full h-full flex items-center justify-center text-neutral-300"><Package size={14} /></div>
+                                                                        <div className="w-full h-full flex items-center justify-center text-neutral-300">
+                                                                            <Package size={15} strokeWidth={1.5} />
+                                                                        </div>
                                                                     )}
-                                                                </div>
-                                                                <div className="min-w-0 flex-1 space-y-0.5">
-                                                                    <div className="flex items-center gap-1.5">
-                                                                        <p className="font-bold text-xs text-neutral-900 leading-tight truncate">{item.name}</p>
-                                                                        {isRecentlyEdited && (
-                                                                            <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-mono font-bold uppercase tracking-wider bg-emerald-600 text-white animate-in fade-in">
-                                                                                Recién editado
+                                                                </Link>
+
+                                                                <div className="min-w-0 flex-1 space-y-1">
+                                                                    <div className="flex items-center gap-2 min-w-0">
+                                                                        <Link
+                                                                            href={`/admin/product/edit/${item.productId}`}
+                                                                            prefetch={false}
+                                                                            onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
+                                                                            className="font-medium text-[13px] text-neutral-950 hover:opacity-70 transition-opacity leading-snug truncate tracking-[-0.01em]"
+                                                                        >
+                                                                            {item.name}
+                                                                        </Link>
+                                                                        {item.status === 'draft' && (
+                                                                            <span className="shrink-0 text-[10px] font-mono text-neutral-400 bg-neutral-100 px-1.5 py-0.5 rounded">
+                                                                                Borrador
                                                                             </span>
                                                                         )}
-                                                                        <ArrowUpRight size={12} className="text-neutral-400 md:opacity-0 md:-translate-x-2 md:group-hover/portal:opacity-100 md:group-hover/portal:translate-x-0 transition-all duration-300 shrink-0" />
+                                                                        {isRecentlyEdited && (
+                                                                            <span className="shrink-0 text-[9px] font-mono uppercase tracking-wider bg-neutral-950 text-white px-1.5 py-0.5 rounded-full">
+                                                                                Actualizado
+                                                                            </span>
+                                                                        )}
                                                                     </div>
-                                                                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                                                        {/* 💎 GATILLO PRIMARIO TÁCTIL: Abre el Modal de Precios y Costos en 0ms sin navegar */}
+
+                                                                    {/* Fila de Precio + Margen + Metadatos (Cero spam de colores) */}
+                                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                                                         <button
                                                                             type="button"
                                                                             onClick={(e) => {
@@ -1770,344 +1855,318 @@ export default function InventoryPage() {
                                                                                     variantId: item.variantId ? String(item.variantId) : null
                                                                                 })
                                                                             }}
-                                                                            title="Clic para configurar precio, costo y margen de ganancia"
-                                                                            className="inline-flex items-center gap-1.5 px-2 py-0.5 -ml-1 rounded-md hover:bg-neutral-100 active:scale-95 transition-all cursor-pointer group/pricebtn border border-transparent hover:border-neutral-200/80"
+                                                                            title="Editar precio, costo y margen"
+                                                                            className="inline-flex items-center gap-1.5 -ml-1.5 px-1.5 py-0.5 rounded-md hover:bg-neutral-100 transition-colors cursor-pointer group/pricebtn"
                                                                         >
-                                                                            <span className="font-mono text-[11px] font-bold text-neutral-900 tabular-nums leading-none">
+                                                                            <span className="font-mono text-xs font-medium text-neutral-950 tabular-nums leading-none">
                                                                                 {formatUSD(item.listPrice)}
                                                                             </span>
                                                                             {item.compareAtPrice && item.compareAtPrice > item.listPrice && (
-                                                                                <span className="font-mono text-[9.5px] text-neutral-400 line-through tabular-nums leading-none">
+                                                                                <span className="font-mono text-[10px] text-neutral-400 line-through tabular-nums leading-none">
                                                                                     {formatUSD(item.compareAtPrice)}
                                                                                 </span>
                                                                             )}
-
                                                                             {item.unitCost !== null ? (
                                                                                 item.isBelowCost ? (
-                                                                                    <span className="inline-flex items-center gap-1 font-mono text-[8.5px] font-bold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200/80 px-1.5 py-0.5 rounded leading-none">
-                                                                                        <AlertTriangle size={8.5} /> Bajo Costo ({formatUSD(item.profitUsd || 0)})
+                                                                                    <span className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-rose-600 tabular-nums leading-none">
+                                                                                        <AlertTriangle size={10} />
+                                                                                        <span>{formatUSD(item.profitUsd || 0)}</span>
                                                                                     </span>
                                                                                 ) : item.marginPct !== null ? (
-                                                                                    <span className={`inline-flex items-center font-mono text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border leading-none ${
-                                                                                        item.marginPct < 10
-                                                                                            ? 'bg-amber-50 text-amber-800 border-amber-200/70'
-                                                                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-                                                                                    }`}>
+                                                                                    <span className="font-mono text-[10px] text-neutral-500 tabular-nums leading-none">
                                                                                         +{formatUSD(item.profitUsd || 0)} ({item.marginPct}%)
                                                                                     </span>
                                                                                 ) : null
                                                                             ) : (
-                                                                                <span className="inline-flex items-center gap-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wider text-[#2d2929e1] group-hover/pricebtn:text-neutral-950 bg-neutral-100/80 group-hover/pricebtn:bg-white border border-dashed border-[#353131aa] px-1.5 py-0.5 rounded leading-none transition-colors">
-                                                                                    + Costo / Ganancia
+                                                                                <span className="font-mono text-[10px] text-neutral-400 group-hover/pricebtn:text-neutral-900 transition-colors leading-none">
+                                                                                    + costo
                                                                                 </span>
                                                                             )}
                                                                         </button>
 
                                                                         {item.hasActiveDiscount && item.discountLabel && (
-                                                                            <span className="inline-flex items-center gap-1 font-mono text-[8.5px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-1.5 py-0.5 rounded leading-none">
-                                                                                <Tag size={8.5} /> {item.discountLabel}
+                                                                            <span className="font-mono text-[10px] text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded leading-none">
+                                                                                {item.discountLabel}
                                                                             </span>
                                                                         )}
 
                                                                         {item.category && (
-                                                                            <p className="text-[9px] text-neutral-400 uppercase tracking-wider font-semibold hidden md:block">
+                                                                            <span className="text-[11px] text-neutral-400 hidden md:inline truncate max-w-[140px]">
                                                                                 · {item.category}
-                                                                            </p>
-                                                                        )}
-
-                                                                        {item.status === 'draft' && (
-                                                                            <span className="inline-flex items-center gap-1 font-mono text-[8.5px] font-bold uppercase tracking-wider bg-neutral-200/80 text-neutral-700 px-1.5 py-0.5 rounded leading-none">
-                                                                                <EyeOff size={9} /> Borrador
                                                                             </span>
                                                                         )}
 
-                                                                        {item.sku ? (
-                                                                            <span className="hidden md:inline-flex items-center font-mono text-[9px] font-bold tabular-nums uppercase tracking-widest bg-neutral-100/90 text-neutral-600 border border-neutral-200/60 px-1.5 py-0.2 rounded leading-none">
-                                                                                {item.sku}
-                                                                            </span>
-                                                                        ) : (
-                                                                            <span className="hidden md:inline-flex items-center font-mono text-[8px] font-semibold uppercase tracking-wider text-amber-700 bg-amber-50/80 border border-amber-200/50 px-1.5 py-0.2 rounded leading-none">
-                                                                                Sin SKU
+                                                                        {item.sku && (
+                                                                            <span className="hidden md:inline font-mono text-[10px] text-neutral-400 tabular-nums uppercase">
+                                                                                · {item.sku}
                                                                             </span>
                                                                         )}
                                                                     </div>
 
+                                                                    {/* Sub-metadata compacta en Mobile */}
                                                                     {!isRestaurant ? (
-                                                                        <div className="flex flex-wrap items-center gap-1.5 mt-1 md:hidden">
+                                                                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-neutral-400 md:hidden">
                                                                             {!item.variantId ? (
-                                                                                <div className="flex items-center px-1.5 py-0.5 bg-neutral-50 border border-neutral-200/50 rounded text-[9px] font-mono text-neutral-500">
-                                                                                    <span>Único</span>
-                                                                                </div>
+                                                                                <span>Único</span>
                                                                             ) : (
                                                                                 <>
                                                                                     {item.color && !['talla', 'tallas', 'medida', 'medidas'].includes(item.color.trim().toLowerCase()) && (
-                                                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 bg-neutral-50 border border-neutral-200/50 rounded text-[9px] font-mono text-neutral-600 transition-colors">
+                                                                                        <span className="inline-flex items-center gap-1 text-neutral-600">
                                                                                             {item.hex && item.hex !== 'transparent' && item.hex !== '#transparent' && (
                                                                                                 <span
-                                                                                                    className="w-2 h-2 rounded-full shrink-0 border border-neutral-200/50"
+                                                                                                    className="w-2 h-2 rounded-full shrink-0 border border-neutral-300"
                                                                                                     style={getVariantSwatchStyle(item.hex)}
                                                                                                 />
                                                                                             )}
                                                                                             <span className="truncate max-w-[80px]">{item.color}</span>
-                                                                                        </div>
+                                                                                        </span>
                                                                                     )}
                                                                                     {item.size && !['única', 'unica', 'u'].includes(item.size.trim().toLowerCase()) && (
-                                                                                        <div className="flex items-center px-1.5 py-0.5 bg-neutral-50 border border-neutral-200/50 rounded text-[9px] font-mono text-neutral-600 transition-colors">
-                                                                                            <span>Talla: {item.size}</span>
-                                                                                        </div>
+                                                                                        <span>Talla {item.size}</span>
                                                                                     )}
                                                                                 </>
                                                                             )}
-                                                                            {item.sku ? (
-                                                                                <span className="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200/60 rounded text-[8px] font-mono font-bold uppercase tracking-widest text-neutral-600">
-                                                                                    {item.sku}
-                                                                                </span>
-                                                                            ) : (
-                                                                                <span className="px-1 py-0.5 bg-amber-50 border border-amber-200/60 rounded text-[8px] font-mono font-semibold text-amber-700">
-                                                                                    Sin SKU
-                                                                                </span>
-                                                                            )}
+                                                                            {item.sku && <span>· {item.sku}</span>}
                                                                         </div>
                                                                     ) : (
-                                                                        <div className="flex items-center gap-1.5 mt-1 md:hidden">
-                                                                            {item.hasModifiers ? (
-                                                                                <span className="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200/60 rounded text-[8px] font-mono font-bold uppercase tracking-wider text-neutral-800">
-                                                                                    Con Modificadores
-                                                                                </span>
-                                                                            ) : (
-                                                                                <span className="px-1.5 py-0.5 bg-neutral-50 border border-neutral-200/40 rounded text-[8px] font-mono text-neutral-400 uppercase tracking-wider">
-                                                                                    Plato Directo
-                                                                                </span>
-                                                                            )}
+                                                                        <div className="text-[10px] font-mono text-neutral-400 md:hidden">
+                                                                            {item.hasModifiers ? 'Con modificadores' : 'Plato directo'}
                                                                         </div>
                                                                     )}
                                                                 </div>
-                                                            </Link>
+                                                            </div>
                                                         </td>
 
-                                                        {/* 🚀 CELDA ANCLA STICKY (0px): Renderiza la Miniatura Flotante en cuanto la 1ra columna sale de vista */}
+                                                        {/* CELDA ANCLA STICKY (0px): Miniatura flotante en scroll lateral Mobile */}
                                                         <td className="sticky left-0 z-20 w-0 p-0 border-0 align-middle">
                                                             <div className="relative flex items-center">
                                                                 <Link
                                                                     href={`/admin/product/edit/${item.productId}`}
                                                                     prefetch={false}
                                                                     title={`${item.name}${item.variantId ? ` (${item.color} / ${item.size})` : ''}`}
-                                                                    className="ml-2 flex items-center gap-1.5 p-1 pr-2 rounded-xl bg-white/95 backdrop-blur-md border border-neutral-200/90 shadow-[0_6px_18px_rgba(0,0,0,0.09)] opacity-0 -translate-x-3 scale-90 pointer-events-none group-data-[first-col-hidden=true]/table:opacity-100 group-data-[first-col-hidden=true]/table:translate-x-0 group-data-[first-col-hidden=true]/table:scale-100 group-data-[first-col-hidden=true]/table:pointer-events-auto transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu"
+                                                                    className="ml-2 flex items-center gap-2 p-1 pr-2.5 rounded-full bg-white/95 backdrop-blur-md border border-neutral-200/80 shadow-[0_8px_24px_rgba(0,0,0,0.08)] opacity-0 -translate-x-3 scale-95 pointer-events-none group-data-[first-col-hidden=true]/table:opacity-100 group-data-[first-col-hidden=true]/table:translate-x-0 group-data-[first-col-hidden=true]/table:scale-100 group-data-[first-col-hidden=true]/table:pointer-events-auto transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] transform-gpu"
                                                                 >
-                                                                    <div className="w-8 h-8 rounded-lg bg-neutral-50 border border-neutral-200/60 overflow-hidden shrink-0 relative">
+                                                                    <div className="w-7 h-7 rounded-full bg-neutral-100 overflow-hidden shrink-0 relative">
                                                                         {item.image ? (
                                                                             <Image
                                                                                 src={getOptimizedUrl(item.image)}
                                                                                 alt={item.name}
                                                                                 fill
-                                                                                sizes="32px"
+                                                                                sizes="28px"
                                                                                 className="object-cover"
                                                                             />
                                                                         ) : (
                                                                             <div className="w-full h-full flex items-center justify-center text-neutral-300">
-                                                                                <Package size={12} />
+                                                                                <Package size={11} />
                                                                             </div>
                                                                         )}
                                                                     </div>
-                                                                    <div className="flex flex-col min-w-0 max-w-[64px]">
-                                                                        <span className="font-bold text-[10px] text-neutral-900 truncate leading-tight">
+                                                                    <div className="flex flex-col min-w-0 max-w-[68px]">
+                                                                        <span className="font-medium text-[10px] text-neutral-950 truncate leading-tight">
                                                                             {item.name}
                                                                         </span>
-                                                                        <div className="flex items-center gap-1 mt-0.5">
-                                                                            {item.variantId && item.hex && item.hex !== 'transparent' && item.hex !== '#transparent' && (
-                                                                                <span
-                                                                                    className="w-2 h-2 rounded-full border border-neutral-300 shrink-0"
-                                                                                    style={getVariantSwatchStyle(item.hex)}
-                                                                                />
-                                                                            )}
-                                                                            <span className="font-mono text-[8.5px] font-semibold text-neutral-500 truncate leading-none">
-                                                                                {item.variantId && item.size && !['única', 'unica', 'u'].includes(item.size.trim().toLowerCase())
-                                                                                    ? item.size
-                                                                                    : formatUSD(item.listPrice)}
-                                                                            </span>
-                                                                        </div>
+                                                                        <span className="font-mono text-[9px] text-neutral-400 truncate leading-none mt-0.5">
+                                                                            {item.variantId && item.size && !['única', 'unica', 'u'].includes(item.size.trim().toLowerCase())
+                                                                                ? item.size
+                                                                                : formatUSD(item.listPrice)}
+                                                                        </span>
                                                                     </div>
                                                                 </Link>
                                                             </div>
                                                         </td>
 
-                                                        <td className="px-4 py-3 md:px-6 md:py-4 hidden md:table-cell align-middle">
+                                                        {/* 2. VARIANTE (Desktop) */}
+                                                        <td className="px-4 py-4 hidden md:table-cell align-middle">
                                                             {!item.variantId ? (
-                                                                <span className="px-2 py-1 rounded bg-neutral-50 border border-neutral-200/50 text-[10px] font-mono font-medium text-neutral-400">
-                                                                    Producto Único
+                                                                <span className="text-xs text-neutral-400">
+                                                                    {isRestaurant ? (item.hasModifiers ? 'Modificadores' : 'Directo') : 'Único'}
                                                                 </span>
                                                             ) : (
-                                                                <div className="flex items-center gap-1.5">
+                                                                <div className="flex items-center gap-2 text-xs text-neutral-600">
                                                                     {item.color && !['talla', 'tallas', 'medida', 'medidas'].includes(item.color.trim().toLowerCase()) && (
-                                                                        <div className="px-2 py-1 rounded bg-neutral-50 border border-neutral-200/50 flex items-center gap-1.5 max-w-[130px]">
+                                                                        <span className="inline-flex items-center gap-1.5 max-w-[115px]">
                                                                             {item.hex && item.hex !== 'transparent' && item.hex !== '#transparent' && (
                                                                                 <span
-                                                                                    className="w-2.5 h-2.5 rounded-full border border-neutral-200/50 shrink-0"
+                                                                                    className="w-2.5 h-2.5 rounded-full border border-neutral-300 shrink-0"
                                                                                     style={getVariantSwatchStyle(item.hex)}
                                                                                 />
                                                                             )}
-                                                                            <span className="text-[10px] font-mono font-semibold text-neutral-600 truncate">{item.color}</span>
-                                                                        </div>
+                                                                            <span className="truncate font-medium text-neutral-800">{item.color}</span>
+                                                                        </span>
                                                                     )}
                                                                     {item.size && (
-                                                                        <div className="px-2 py-1 rounded bg-neutral-50 border border-neutral-200/50 flex items-center">
-                                                                            <span className="text-[10px] font-mono font-semibold text-neutral-600 leading-none">
-                                                                                {['única', 'unica', 'u'].includes(item.size.trim().toLowerCase()) ? item.size : `Talla: ${item.size}`}
-                                                                            </span>
-                                                                        </div>
+                                                                        <span className="font-mono text-[11px] text-neutral-500 bg-neutral-100/80 px-2 py-0.5 rounded-md leading-none">
+                                                                            {item.size}
+                                                                        </span>
                                                                     )}
                                                                 </div>
                                                             )}
                                                         </td>
 
-                                                        {/* GESTIÓN RÁPIDA (STOCK, VISIBILIDAD, IVA, LOGÍSTICA) */}
-                                                        <td className="px-4 py-3 md:px-6 md:py-4 align-middle">
-                                                            <div className="flex flex-col items-center justify-center gap-1.5">
+                                                        {/* 3. STOCK Y CONTROLES COMPACTOS (Input silencioso + fila horizontal sobria) */}
+                                                        <td className="px-4 py-4 align-middle">
+                                                            <div className="flex flex-col items-center justify-center gap-2">
                                                                 <div className="flex items-center gap-1.5">
                                                                     <input
                                                                         type="text"
                                                                         inputMode="numeric"
                                                                         value={currentStockDisplay}
                                                                         onChange={(e) => handleStockChange(item.rowId, e.target.value)}
-                                                                        className={`w-16 md:w-21 text-center font-mono font-bold text-xs py-1.5 border-b rounded-md transition-all outline-none ${isPending
-                                                                            ? 'border-black/10 bg-white text-neutral-900 shadow-xs'
-                                                                            : 'border-black/10 bg-neutral-50/50 text-neutral-700 hover:bg-white focus:bg-white'
+                                                                        className={`w-16 h-8 text-center font-mono font-medium text-xs rounded-xl border transition-all outline-none tabular-nums ${isPending
+                                                                            ? 'border-neutral-950 bg-white text-neutral-950'
+                                                                            : 'border-transparent bg-neutral-100/70 hover:bg-neutral-100 hover:border-neutral-200 focus:bg-white focus:border-neutral-950 text-neutral-900'
                                                                             }`}
                                                                     />
                                                                     {isPending && (
                                                                         <button
                                                                             onClick={() => saveStock(item)}
                                                                             disabled={isSaving}
-                                                                            className="bg-neutral-950 text-white p-1.5 md:px-2.5 md:py-1.5 rounded-md shadow-xs hover:bg-black transition-all active:scale-95 flex items-center justify-center gap-1"
+                                                                            className="h-8 px-2.5 rounded-full bg-neutral-950 text-white hover:bg-black transition-all active:scale-95 flex items-center justify-center gap-1 cursor-pointer"
                                                                             title="Guardar Stock"
                                                                         >
                                                                             {isSaving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-                                                                            <span className="hidden md:block text-[10px] font-semibold">Guardar</span>
+                                                                            <span className="hidden md:inline text-[11px] font-medium">Guardar</span>
                                                                         </button>
                                                                     )}
                                                                 </div>
 
-                                                                
-                                                                {/* GATILLO SECUNDARIO: MODAL RÁPIDO DE PRECIOS Y COSTO */}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        setPricingModalTarget({
-                                                                            productId: String(item.productId),
-                                                                            variantId: item.variantId ? String(item.variantId) : null
-                                                                        })
-                                                                    }
-                                                                    className={`flex items-center justify-center gap-1 px-2 py-0.5 w-[84px] rounded text-[8px] font-bold uppercase tracking-wider transition-all border cursor-pointer ${
-                                                                        item.isBelowCost
-                                                                            ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100/70'
-                                                                            : 'bg-white border-neutral-200/70 text-neutral-700 hover:border-neutral-900 hover:text-neutral-950'
-                                                                    }`}
-                                                                    title="Configurar precios, costo y margen sin salir del inventario"
-                                                                >
-                                                                    <DollarSign size={9.5} />
-                                                                    <span>{item.unitCost !== null ? 'Margen' : 'Precios'}</span>
-                                                                </button>
-
-                                                                {/* GATILLO CON MODAL DE CONFIRMACIÓN (En Vitrina vs Borrador Oculto) */}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setVisibilityModalTarget(item)}
-                                                                    className={`flex items-center justify-center gap-1 px-2 py-0.5 w-[84px] rounded text-[8px] font-bold uppercase tracking-wider transition-all border cursor-pointer ${item.status === 'active'
-                                                                        ? 'bg-white border-neutral-200/70 text-neutral-700 hover:border-neutral-400'
-                                                                        : 'bg-neutral-200/70 border-neutral-300/80 text-neutral-600 hover:bg-neutral-300/70'
-                                                                        }`}
-                                                                    title="Cambiar visibilidad del producto"
-                                                                >
-                                                                    {item.status === 'active' ? (
-                                                                        <><Eye size={10} /> Vitrina</>
-                                                                    ) : (
-                                                                        <><EyeOff size={10} /> Borrador</>
-                                                                    )}
-                                                                </button>
-
-                                                                {fiscalProfile !== 'informal' && (
+                                                                {/* Micro-acciones monocromáticas horizontales (Sin pila de cajas) */}
+                                                                <div className="flex flex-wrap items-center justify-center gap-1">
                                                                     <button
-                                                                        onClick={() => toggleTaxExempt(item.productId, item.isTaxExempt)}
-                                                                        className={`flex items-center justify-center gap-1 px-2 py-0.5 w-[84px] rounded text-[8px] font-bold uppercase tracking-wider transition-all border ${item.isTaxExempt ? 'bg-neutral-50 border-neutral-200/50 text-neutral-400 hover:bg-neutral-100' : 'bg-emerald-50 border-emerald-100/40 text-emerald-700 hover:bg-emerald-100/60'}`}
-                                                                        title="Toca para alternar si este producto paga IVA"
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            setPricingModalTarget({
+                                                                                productId: String(item.productId),
+                                                                                variantId: item.variantId ? String(item.variantId) : null
+                                                                            })
+                                                                        }
+                                                                        className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.isBelowCost
+                                                                            ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                                                            : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100'
+                                                                            }`}
+                                                                        title="Configurar precios, costo y margen"
                                                                     >
-                                                                        <Receipt size={10} className={item.isTaxExempt ? "opacity-50" : ""} />
-                                                                        {item.isTaxExempt ? 'Exento' : 'IVA 16%'}
+                                                                        <DollarSign size={10} />
+                                                                        <span>{item.unitCost !== null ? 'Margen' : 'Precio'}</span>
                                                                     </button>
-                                                                )}
 
-                                                                {!isRestaurant && (
                                                                     <button
-                                                                        onClick={() => toggleRequiresShipping(item.productId, item.requiresShipping)}
-                                                                        className={`flex items-center justify-center gap-1 px-2 py-0.5 w-[84px] rounded text-[8px] font-bold uppercase tracking-wider transition-all border ${item.requiresShipping ? 'bg-neutral-50 border-neutral-200/50 text-neutral-500 hover:bg-neutral-100' : 'bg-purple-50 border-purple-100/40 text-purple-700 hover:bg-purple-100/60'}`}
-                                                                        title="Toca para cambiar entre Producto Físico o Servicio (Experiencia)"
+                                                                        type="button"
+                                                                        onClick={() => setVisibilityModalTarget(item)}
+                                                                        className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.status === 'draft'
+                                                                            ? 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200/70'
+                                                                            : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100'
+                                                                            }`}
+                                                                        title="Cambiar visibilidad del producto"
                                                                     >
-                                                                        {item.requiresShipping ? (
-                                                                            <><Package size={10} /> Físico</>
+                                                                        {item.status === 'active' ? (
+                                                                            <><Eye size={10} /><span>Vitrina</span></>
                                                                         ) : (
-                                                                            <><Zap size={10} /> Servicio</>
+                                                                            <><EyeOff size={10} /><span>Oculto</span></>
                                                                         )}
                                                                     </button>
-                                                                )}
+
+                                                                    {fiscalProfile !== 'informal' && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => toggleTaxExempt(item.productId, item.isTaxExempt)}
+                                                                            className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.isTaxExempt
+                                                                                ? 'text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100'
+                                                                                : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100'
+                                                                                }`}
+                                                                            title="Alternar exención de IVA"
+                                                                        >
+                                                                            <Receipt size={10} />
+                                                                            <span>{item.isTaxExempt ? 'Exento' : 'IVA'}</span>
+                                                                        </button>
+                                                                    )}
+
+                                                                    {!isRestaurant && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => toggleRequiresShipping(item.productId, item.requiresShipping)}
+                                                                            className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.requiresShipping
+                                                                                ? 'text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100'
+                                                                                : 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200/70'
+                                                                                }`}
+                                                                            title="Alternar entre Producto Físico o Servicio"
+                                                                        >
+                                                                            {item.requiresShipping ? (
+                                                                                <><Package size={10} /><span>Físico</span></>
+                                                                            ) : (
+                                                                                <><Zap size={10} /><span>Servicio</span></>
+                                                                            )}
+                                                                        </button>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                         </td>
 
-                                                        {/* CELDA: EXHIBICIÓN */}
-                                                        <td className="px-4 py-3 md:px-6 md:py-4 align-middle text-center">
+                                                        {/* 4. DESTACADO */}
+                                                        <td className="px-3 py-4 align-middle text-center">
                                                             <button
+                                                                type="button"
                                                                 onClick={() => toggleFeatured(item.productId, item.isFeatured)}
-                                                                className={`p-2 rounded-lg transition-all active:scale-95 flex items-center justify-center mx-auto border ${item.isFeatured ? 'bg-amber-50 text-amber-500 border-amber-200/50 shadow-xs' : 'bg-neutral-50/50 text-neutral-300 border-neutral-200/50 hover:bg-white hover:text-neutral-400'}`}
+                                                                className={`w-8 h-8 rounded-full transition-all active:scale-90 inline-flex items-center justify-center cursor-pointer ${item.isFeatured
+                                                                    ? 'text-amber-500 bg-amber-50/80 hover:bg-amber-100/70'
+                                                                    : 'text-neutral-300 hover:text-neutral-700 hover:bg-neutral-100'
+                                                                    }`}
                                                                 title="Destacar en la tienda (Lo más vendido)"
                                                             >
-                                                                <Star size={16} fill={item.isFeatured ? "currentColor" : "none"} strokeWidth={2} />
+                                                                <Star size={15} fill={item.isFeatured ? "currentColor" : "none"} strokeWidth={1.75} />
                                                             </button>
                                                         </td>
 
-                                                        {/* CELDA: ESTADO */}
-                                                        <td className="px-4 py-3 md:px-6 md:py-4 text-right align-middle">
-                                                           <div className="flex justify-end items-center gap-2">
-                                                                <div className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[9px] font-bold uppercase tracking-wider shrink-0 ${statusColor}`}>
-                                                                    <StatusIcon size={10} strokeWidth={2.5} /> <span className="hidden sm:inline">{statusText}</span>
+                                                        {/* 5. ESTADO SOBRIO + ACCIONES GHOST */}
+                                                        <td className="px-5 py-4 md:px-6 text-right align-middle">
+                                                            <div className="flex justify-end items-center gap-2.5">
+                                                                <div className={`inline-flex items-center gap-1.5 text-[11px] shrink-0 ${statusTextClass}`}>
+                                                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot}`} />
+                                                                    <span className="hidden sm:inline">{statusText}</span>
                                                                 </div>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        const isGenericColor = !item.color || ['talla', 'tallas', 'medida', 'medidas', 'único', 'unico', 'estándar', 'estandar'].includes(item.color.trim().toLowerCase())
-                                                                        const isGenericSize = !item.size || ['única', 'unica', 'u'].includes(item.size.trim().toLowerCase())
-                                                                        const cleanVar = !item.variantId
-                                                                            ? null
-                                                                            : [
-                                                                                !isGenericColor ? item.color : null,
-                                                                                !isGenericSize ? `Talla ${item.size}` : null
-                                                                            ].filter(Boolean).join(' · ') || null
 
-                                                                        setShareModalTarget({
-                                                                            productId: String(item.productId),
-                                                                            name: item.name,
-                                                                            image: item.image,
-                                                                            listPrice: item.listPrice,
-                                                                            cashPrice: item.cashPrice,
-                                                                            compareAtPrice: item.compareAtPrice,
-                                                                            status: item.status,
-                                                                            stock: item.stock,
-                                                                            variantLabel: cleanVar
-                                                                        })
-                                                                    }}
-                                                                    className="flex text-neutral-500 hover:text-neutral-950 transition-colors bg-white border border-neutral-200/70 hover:border-neutral-400 hover:bg-neutral-50 p-1.5 rounded-md shrink-0 shadow-xs active:scale-95 cursor-pointer"
-                                                                    title="Compartir enlace o ficha de este producto"
-                                                                    aria-label={`Compartir ${item.name}`}
-                                                                >
-                                                                    <Share2 size={14} />
-                                                                </button>
-                                                                <Link
-                                                                    href={`/admin/product/edit/${item.productId}`}
-                                                                    prefetch={false}
-                                                                    onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
-                                                                    className="hidden md:flex text-neutral-400 hover:text-neutral-900 transition-colors bg-white border border-neutral-200/50 hover:bg-neutral-50 p-1.5 rounded-md shrink-0 shadow-xs"
-                                                                    title="Editar producto completo"
-                                                                >
-                                                                    <ArrowUpRight size={14} />
-                                                                </Link>
+                                                                <div className="flex items-center gap-1 shrink-0">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const isGenericColor = !item.color || ['talla', 'tallas', 'medida', 'medidas', 'único', 'unico', 'estándar', 'estandar'].includes(item.color.trim().toLowerCase())
+                                                                            const isGenericSize = !item.size || ['única', 'unica', 'u'].includes(item.size.trim().toLowerCase())
+                                                                            const cleanVar = !item.variantId
+                                                                                ? null
+                                                                                : [
+                                                                                    !isGenericColor ? item.color : null,
+                                                                                    !isGenericSize ? `Talla ${item.size}` : null
+                                                                                ].filter(Boolean).join(' · ') || null
+
+                                                                            setShareModalTarget({
+                                                                                productId: String(item.productId),
+                                                                                name: item.name,
+                                                                                image: item.image,
+                                                                                listPrice: item.listPrice,
+                                                                                cashPrice: item.cashPrice,
+                                                                                compareAtPrice: item.compareAtPrice,
+                                                                                status: item.status,
+                                                                                stock: item.stock,
+                                                                                variantLabel: cleanVar
+                                                                            })
+                                                                        }}
+                                                                        className="w-8 h-8 rounded-full text-neutral-400 hover:text-neutral-950 hover:bg-neutral-100 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                                                                        title="Compartir enlace o ficha de este producto"
+                                                                        aria-label={`Compartir ${item.name}`}
+                                                                    >
+                                                                        <Share2 size={14} strokeWidth={1.75} />
+                                                                    </button>
+
+                                                                    <Link
+                                                                        href={`/admin/product/edit/${item.productId}`}
+                                                                        prefetch={false}
+                                                                        onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
+                                                                        className="hidden md:flex w-8 h-8 rounded-full text-neutral-400 hover:text-neutral-950 hover:bg-neutral-100 items-center justify-center transition-colors"
+                                                                        title="Editar producto completo"
+                                                                    >
+                                                                        <ArrowUpRight size={15} strokeWidth={1.75} />
+                                                                    </Link>
+                                                                </div>
                                                             </div>
                                                         </td>
                                                     </tr>
@@ -2119,14 +2178,15 @@ export default function InventoryPage() {
                             </div>
                         )}
                     </div>
-                    {/* 🚀 ENLACE EDITORIAL: LIMPIEZA DE PRODUCTOS DEL TUTORIAL AL PIE DE LA TABLA */}
+
+                    {/* ENLACE EDITORIAL: LIMPIEZA DE PRODUCTOS DEL TUTORIAL */}
                     {hasDemoProducts && !loading && (
-                        <div className="px-4 md:px-6 py-3.5 border-t border-t-[#d3cdcdfc]  flex items-center justify-center sm:justify-end bg-neutral-50/40">
+                        <div className="pt-2 flex items-center justify-center sm:justify-end">
                             <button
                                 type="button"
                                 onClick={handleCleanDemoProducts}
                                 disabled={isCleaningDemos}
-                                className="text-[11px] font-normal text-neutral-400 hover:text-rose-600 underline underline-offset-4 decoration-neutral-300 hover:decoration-rose-400 transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                className="text-xs font-normal text-neutral-400 hover:text-rose-600 underline underline-offset-4 decoration-neutral-300 hover:decoration-rose-400 transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                             >
                                 {isCleaningDemos && <Loader2 size={12} className="animate-spin text-rose-500" />}
                                 <span>Limpiar productos de prueba del tutorial ({detectedDemoIds.length})</span>
@@ -2136,7 +2196,7 @@ export default function InventoryPage() {
                 </div>
             </div>
 
-            {/* 💎 MENÚ LATERAL ESTILO SUIZO: DIRECTORIO DE CATEGORÍAS EN MOBILE (Z-9999 & Overscroll-Contain) */}
+        {/* 💎 PANEL LATERAL EDITORIAL: CATEGORÍAS (Lenguaje Unificado Preziso) */}
             <AnimatePresence>
                 {isCategoryMenuOpen && (
                     <div className="fixed inset-0 z-[9999] flex justify-end">
@@ -2145,7 +2205,7 @@ export default function InventoryPage() {
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.2 }}
-                            className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
+                            className="absolute inset-0 bg-neutral-950/30 backdrop-blur-xs"
                             onClick={() => setIsCategoryMenuOpen(false)}
                         />
 
@@ -2153,16 +2213,16 @@ export default function InventoryPage() {
                             initial={{ x: '100%' }}
                             animate={{ x: 0 }}
                             exit={{ x: '100%' }}
-                            transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-                            className="relative w-full max-w-[320px] h-dvh bg-white border-l border-neutral-200 flex flex-col z-10 select-none"
+                            transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+                            className="relative w-[88vw] max-w-[360px] h-dvh bg-[#FAFAFB] rounded-l-3xl border-l border-neutral-200/80 shadow-[-16px_0_48px_rgba(0,0,0,0.08)] flex flex-col z-10 select-none overflow-hidden"
                         >
-                            {/* Cabecera Tipográfica Suiza */}
-                            <div className="px-6 py-5 border-b border-neutral-900 flex items-baseline justify-between shrink-0">
-                                <div>
-                                    <span className="block font-mono text-[9px] font-bold uppercase tracking-[0.24em] text-neutral-400">
-                                        ÍNDICE // {categoriesDirectory.length.toString().padStart(2, '0')}
+                            {/* Cabecera Limpia */}
+                            <div className="px-6 pt-7 pb-5 border-b border-neutral-200/70 flex items-start justify-between gap-3 shrink-0 bg-white">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                        {categoriesDirectory.length} {categoriesDirectory.length === 1 ? 'categoría' : 'categorías'} · {items.length} ref.
                                     </span>
-                                    <h3 className="font-bold text-lg tracking-tight text-neutral-950 mt-0.5 leading-none">
+                                    <h3 className="text-2xl font-medium tracking-[-0.03em] text-neutral-950 leading-none">
                                         Categorías
                                     </h3>
                                 </div>
@@ -2170,16 +2230,15 @@ export default function InventoryPage() {
                                 <button
                                     type="button"
                                     onClick={() => setIsCategoryMenuOpen(false)}
-                                    className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-neutral-500 hover:text-neutral-950 transition-colors py-1 flex items-center gap-1 cursor-pointer"
+                                    aria-label="Cerrar categorías"
+                                    className="w-9 h-9 rounded-full bg-white border border-neutral-200/90 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
                                 >
-                                    <span>Cerrar</span>
-                                    <X size={13} strokeWidth={1.75} />
+                                    <X size={15} strokeWidth={1.75} />
                                 </button>
                             </div>
 
-                            {/* Lista Modular Suiza (Hilos de 1px, Cero Cajas) */}
-                            <div className="flex-1 overflow-y-auto overscroll-contain no-scrollbar divide-y divide-neutral-200/70">
-                                {/* Fila 00: Todas las Categorías */}
+                            {/* Lista de Píldoras Suaves y Espaciadas */}
+                            <div className="flex-1 overflow-y-auto overscroll-contain no-scrollbar p-4 space-y-1">
                                 {(() => {
                                     const isAllSelected = selectedCategory === 'ALL';
                                     return (
@@ -2189,23 +2248,20 @@ export default function InventoryPage() {
                                                 setSelectedCategory('ALL');
                                                 setIsCategoryMenuOpen(false);
                                             }}
-                                            className={`w-full px-6 py-4 flex items-baseline justify-between gap-3 text-left transition-colors cursor-pointer ${isAllSelected
-                                                    ? 'bg-neutral-950 text-white'
-                                                    : 'bg-white text-neutral-900 hover:bg-neutral-50'
+                                            className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between gap-3 text-left transition-all cursor-pointer active:scale-[0.99] ${isAllSelected
+                                                ? 'bg-neutral-950 text-white'
+                                                : 'text-neutral-700 hover:text-neutral-950 hover:bg-white'
                                                 }`}
                                         >
-                                            <div className="flex items-baseline gap-4 min-w-0">
-                                                <span className={`font-mono text-[10px] tabular-nums shrink-0 ${isAllSelected ? 'text-neutral-400' : 'text-neutral-400'
-                                                    }`}>
-                                                    00
-                                                </span>
-                                                <span className={`text-sm tracking-tight truncate ${isAllSelected ? 'font-bold' : 'font-medium'
-                                                    }`}>
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                {isAllSelected && <Check size={14} strokeWidth={2} className="shrink-0" />}
+                                                <span className={`text-[13px] tracking-[-0.01em] truncate ${isAllSelected ? 'font-medium' : 'font-normal'}`}>
                                                     Todas las categorías
                                                 </span>
                                             </div>
-
-                                            <span className={`font-mono text-xs tabular-nums shrink-0 ${isAllSelected ? 'text-white font-bold' : 'text-neutral-400'
+                                            <span className={`font-mono text-[11px] tabular-nums px-2 py-0.5 rounded-full shrink-0 ${isAllSelected
+                                                ? 'bg-white/15 text-white'
+                                                : 'text-neutral-400'
                                                 }`}>
                                                 {items.length}
                                             </span>
@@ -2213,10 +2269,10 @@ export default function InventoryPage() {
                                     );
                                 })()}
 
-                                {/* Filas 01..N: Categorías Reales del Inventario */}
-                                {categoriesDirectory.map((cat, idx) => {
+                                <div className="my-2 border-t border-neutral-200/60" />
+
+                                {categoriesDirectory.map((cat) => {
                                     const isSelected = selectedCategory.toLowerCase() === cat.name.toLowerCase();
-                                    const indexLabel = (idx + 1).toString().padStart(2, '0');
 
                                     return (
                                         <button
@@ -2226,17 +2282,14 @@ export default function InventoryPage() {
                                                 setSelectedCategory(cat.name);
                                                 setIsCategoryMenuOpen(false);
                                             }}
-                                            className={`w-full px-6 py-4 flex items-baseline justify-between gap-3 text-left transition-colors cursor-pointer ${isSelected
-                                                    ? 'bg-neutral-950 text-white'
-                                                    : 'bg-white text-neutral-900 hover:bg-neutral-50'
+                                            className={`w-full px-4 py-3 rounded-2xl flex items-center justify-between gap-3 text-left transition-all cursor-pointer active:scale-[0.99] ${isSelected
+                                                ? 'bg-neutral-950 text-white'
+                                                : 'text-neutral-700 hover:text-neutral-950 hover:bg-white'
                                                 }`}
                                         >
-                                            <div className="flex items-baseline gap-4 min-w-0">
-                                                <span className="font-mono text-[10px] text-neutral-400 tabular-nums shrink-0">
-                                                    {indexLabel}
-                                                </span>
-                                                <span className={`text-sm tracking-tight truncate ${isSelected ? 'font-bold' : 'font-medium'
-                                                    }`}>
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                {isSelected && <Check size={14} strokeWidth={2} className="shrink-0" />}
+                                                <span className={`text-[13px] tracking-[-0.01em] truncate ${isSelected ? 'font-medium' : 'font-normal'}`}>
                                                     {cat.name}
                                                 </span>
                                             </div>
@@ -2244,12 +2297,13 @@ export default function InventoryPage() {
                                             <div className="flex items-center gap-2 shrink-0">
                                                 {cat.outCount > 0 && (
                                                     <span
-                                                        className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-rose-400' : 'bg-rose-500'
-                                                            }`}
+                                                        className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-rose-400' : 'bg-rose-500'}`}
                                                         title={`${cat.outCount} agotados en esta categoría`}
                                                     />
                                                 )}
-                                                <span className={`font-mono text-xs tabular-nums ${isSelected ? 'text-white font-bold' : 'text-neutral-400'
+                                                <span className={`font-mono text-[11px] tabular-nums px-2 py-0.5 rounded-full ${isSelected
+                                                    ? 'bg-white/15 text-white'
+                                                    : 'text-neutral-400'
                                                     }`}>
                                                     {cat.rowCount}
                                                 </span>
@@ -2259,19 +2313,32 @@ export default function InventoryPage() {
                                 })}
                             </div>
 
-                            {/* Pie de Página Suizo */}
-                            <div className="px-6 py-3.5 border-t border-neutral-200/80 bg-neutral-50/50 flex items-center justify-between text-[10px] font-mono text-neutral-400 shrink-0">
-                                <span>TOTAL FILAS: {items.length}</span>
-                                <span className="flex items-center gap-1.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> Con agotados
+                            {/* Pie Minimalista */}
+                            <div className="px-6 py-4 border-t border-neutral-200/70 bg-white flex items-center justify-between gap-3 shrink-0 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                                <span className="inline-flex items-center gap-2 text-[11px] text-neutral-400">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                    <span>Con agotados</span>
                                 </span>
+
+                                {selectedCategory !== 'ALL' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedCategory('ALL');
+                                            setIsCategoryMenuOpen(false);
+                                        }}
+                                        className="h-8 px-3.5 rounded-full border border-neutral-200/90 hover:border-neutral-950 text-[11px] font-medium text-neutral-700 hover:text-neutral-950 transition-colors cursor-pointer"
+                                    >
+                                        Restablecer
+                                    </button>
+                                )}
                             </div>
                         </motion.aside>
                     </div>
                 )}
             </AnimatePresence>
 
-            {/* MODAL EJECUTIVO SELECTOR DE CAMPAÑA (BANNERS) O COLECCIÓN ESPECÍFICA */}
+            {/* MODAL EDITORIAL SELECTOR DE CAMPAÑA O COLECCIÓN */}
             <AnimatePresence>
                 {selectorModalType && (() => {
                     const isCampaignMode = selectorModalType === 'campaign';
@@ -2294,114 +2361,94 @@ export default function InventoryPage() {
                     };
 
                     return (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-6">
+                        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
                             <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="absolute inset-0 bg-neutral-900/35 backdrop-blur-xs"
+                                className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
                                 onClick={() => setSelectorModalType(null)}
                             />
 
                             <motion.div
-                                initial={{ opacity: 0, scale: 0.97, y: 10 }}
-                                animate={{ opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 420, damping: 30 } }}
-                                exit={{ opacity: 0, scale: 0.97, y: 10, transition: { duration: 0.16 } }}
-                                className="relative bg-[#FAFAFC] w-full max-w-lg rounded-2xl overflow-hidden shadow-[0_20px_50px_-12px_rgba(0,0,0,0.16)] border border-neutral-200/70 flex flex-col max-h-[82vh] z-10"
+                                initial={{ opacity: 0, scale: 0.98, y: 12 }}
+                                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] } }}
+                                exit={{ opacity: 0, scale: 0.98, y: 10, transition: { duration: 0.16 } }}
+                                className="relative bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-[0_24px_64px_-16px_rgba(0,0,0,0.18)] border border-neutral-200/70 flex flex-col max-h-[82vh] z-10"
                             >
                                 {/* Cabecera */}
-                                <div className="p-5 bg-white border-b border-neutral-200/60 flex items-center justify-between gap-3 shrink-0">
-                                    <div className="flex items-center gap-2.5">
-                                        <div className="w-9 h-9 rounded-xl bg-neutral-100 border border-neutral-200/70 flex items-center justify-center text-neutral-900 shrink-0">
-                                            {isCampaignMode ? <Megaphone size={16} /> : <Layers size={16} />}
-                                        </div>
-                                        <div>
-                                            <h3 className="font-bold text-sm md:text-base text-neutral-900 tracking-tight leading-none">
-                                                {isCampaignMode ? 'Filtrar por Campaña (Banner)' : 'Filtrar por Colección'}
-                                            </h3>
-                                            <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-neutral-400 mt-1">
-                                                {isCampaignMode
-                                                    ? 'Selecciona una campaña para auditar sus productos'
-                                                    : 'Selecciona una colección para revisar su inventario'}
-                                            </p>
-                                        </div>
+                                <div className="px-6 py-5 border-b border-neutral-200/70 flex items-center justify-between gap-3 shrink-0">
+                                    <div>
+                                        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                            {isCampaignMode ? 'Filtro · Campañas' : 'Filtro · Colecciones'}
+                                        </span>
+                                        <h3 className="font-medium text-lg text-neutral-950 tracking-[-0.02em] mt-0.5 leading-none">
+                                            {isCampaignMode ? 'Seleccionar campaña' : 'Seleccionar colección'}
+                                        </h3>
                                     </div>
 
                                     <button
                                         type="button"
                                         onClick={() => setSelectorModalType(null)}
-                                        className="p-1.5 bg-neutral-50 hover:bg-neutral-100 rounded-full text-neutral-400 hover:text-neutral-900 border border-neutral-200/60 transition-colors cursor-pointer"
+                                        className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer"
                                     >
-                                        <X size={15} strokeWidth={2.5} />
+                                        <X size={14} strokeWidth={1.75} />
                                     </button>
                                 </div>
 
-                                {/* Cuerpo de Selección */}
-                                <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-2.5 no-scrollbar">
+                                {/* Cuerpo en Lista Limpia (Sin Cajas Anidadas) */}
+                                <div className="flex-1 overflow-y-auto no-scrollbar">
                                     {entities.length === 0 ? (
-                                        <div className="py-12 px-4 text-center flex flex-col items-center gap-3 bg-white rounded-xl border border-neutral-200/60">
-                                            <div className="w-11 h-11 rounded-xl bg-neutral-50 border border-neutral-200/60 flex items-center justify-center text-neutral-400">
-                                                {isCampaignMode ? <Megaphone size={18} /> : <Layers size={18} />}
+                                        <div className="py-16 px-6 text-center flex flex-col items-center gap-3">
+                                            <div className="w-11 h-11 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400">
+                                                {isCampaignMode ? <Megaphone size={18} strokeWidth={1.5} /> : <Layers size={18} strokeWidth={1.5} />}
                                             </div>
                                             <div className="space-y-1 max-w-xs">
-                                                <p className="font-bold text-xs text-neutral-900">
-                                                    {isCampaignMode ? 'No tienes campañas creadas' : 'No tienes colecciones creadas'}
+                                                <p className="font-medium text-sm text-neutral-950">
+                                                    {isCampaignMode ? 'Sin campañas creadas' : 'Sin colecciones creadas'}
                                                 </p>
-                                                <p className="text-[11px] text-neutral-500 leading-relaxed">
+                                                <p className="text-xs text-neutral-400 leading-relaxed">
                                                     {isCampaignMode
-                                                        ? 'Crea banners promocionales y vincula productos para auditar su stock desde aquí.'
-                                                        : 'Agrupa productos en colecciones temáticas o combos para filtrarlos rápidamente.'}
+                                                        ? 'Crea campañas promocionales para auditar su stock desde el inventario.'
+                                                        : 'Agrupa productos en colecciones para filtrarlos rápidamente.'}
                                                 </p>
                                             </div>
                                             <Link
                                                 href={isCampaignMode ? '/admin/promotions' : '/admin/collections'}
-                                                className="mt-1 px-4 py-2 rounded-xl bg-neutral-950 text-white text-xs font-semibold hover:bg-black transition-colors inline-flex items-center gap-1.5"
+                                                className="mt-2 h-10 px-5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium transition-colors inline-flex items-center gap-1.5"
                                             >
-                                                <span>{isCampaignMode ? 'Ir a Campañas' : 'Ir a Colecciones'}</span>
+                                                <span>{isCampaignMode ? 'Ir a campañas' : 'Ir a colecciones'}</span>
                                                 <ArrowUpRight size={13} />
                                             </Link>
                                         </div>
                                     ) : (
-                                        <>
-                                            {/* Opción Global: Ver todas las campañas / todas las colecciones */}
+                                        <div className="divide-y divide-neutral-100">
+                                            {/* Vista combinada */}
                                             <button
                                                 type="button"
                                                 onClick={() => handleSelectEntity('ALL')}
-                                                className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] ${isCurrentFilterTypeActive && currentSelectedId === 'ALL'
-                                                        ? 'bg-neutral-950 text-white border-neutral-950 shadow-xs'
-                                                        : 'bg-white text-neutral-900 border-neutral-200/70 hover:border-neutral-400'
+                                                className={`w-full px-6 py-4 text-left transition-colors flex items-center justify-between gap-3 cursor-pointer ${isCurrentFilterTypeActive && currentSelectedId === 'ALL'
+                                                    ? 'bg-neutral-950 text-white'
+                                                    : 'bg-white text-neutral-950 hover:bg-neutral-50'
                                                     }`}
                                             >
-                                                <div className="flex items-center gap-3 min-w-0">
-                                                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${isCurrentFilterTypeActive && currentSelectedId === 'ALL'
-                                                            ? 'bg-white/10 border-white/15 text-white'
-                                                            : 'bg-neutral-50 border-neutral-200/60 text-neutral-700'
-                                                        }`}>
-                                                        {isCampaignMode ? <Megaphone size={16} /> : <Layers size={16} />}
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <p className="font-bold text-xs truncate">
-                                                            {isCampaignMode ? 'Todas las campañas (Vista combinada)' : 'Todas las colecciones (Vista combinada)'}
-                                                        </p>
-                                                        <p className={`text-[10px] font-mono mt-0.5 ${isCurrentFilterTypeActive && currentSelectedId === 'ALL' ? 'text-neutral-300' : 'text-neutral-400'
-                                                            }`}>
-                                                            {entities.length} {isCampaignMode ? 'campañas registradas' : 'colecciones registradas'} · {allAssociatedRowsCount} filas en total
-                                                        </p>
-                                                    </div>
+                                                <div className="min-w-0">
+                                                    <p className="font-medium text-[13px] truncate">
+                                                        {isCampaignMode ? 'Todas las campañas' : 'Todas las colecciones'}
+                                                    </p>
+                                                    <p className={`text-[11px] font-mono mt-0.5 tabular-nums ${isCurrentFilterTypeActive && currentSelectedId === 'ALL' ? 'text-neutral-400' : 'text-neutral-400'}`}>
+                                                        {entities.length} registradas · {allAssociatedRowsCount} referencias
+                                                    </p>
                                                 </div>
                                                 {isCurrentFilterTypeActive && currentSelectedId === 'ALL' && (
-                                                    <Check size={15} strokeWidth={2.5} className="shrink-0" />
+                                                    <Check size={15} strokeWidth={2} className="shrink-0" />
                                                 )}
                                             </button>
 
-                                            {/* Lista Individual de cada Campaña o Colección con Telemetría de Stock */}
+                                            {/* Lista individual */}
                                             {entities.map((entity: any) => {
                                                 const isSelected = isCurrentFilterTypeActive && currentSelectedId === entity.id;
                                                 const entityTitle = isCampaignMode ? entity.title : entity.name;
-                                                const entitySubtitle = isCampaignMode
-                                                    ? (entity.tagline || entity.typeLabel)
-                                                    : (entity.badgeText || entity.description || 'Colección curada');
-
                                                 const matchingRows = items.filter(i => entity.productIds.has(String(i.productId)));
                                                 const outOfStockRows = matchingRows.filter(i => i.stock === 0).length;
                                                 const lowStockRows = matchingRows.filter(i => i.stock > 0 && i.stock <= 3).length;
@@ -2411,84 +2458,70 @@ export default function InventoryPage() {
                                                         key={entity.id}
                                                         type="button"
                                                         onClick={() => handleSelectEntity(entity.id)}
-                                                        className={`w-full p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] ${isSelected
-                                                                ? 'bg-neutral-950 text-white border-neutral-950 shadow-xs'
-                                                                : 'bg-white text-neutral-900 border-neutral-200/70 hover:border-neutral-400'
+                                                        className={`w-full px-6 py-4 text-left transition-colors flex items-center justify-between gap-3.5 cursor-pointer ${isSelected
+                                                            ? 'bg-neutral-950 text-white'
+                                                            : 'bg-white text-neutral-950 hover:bg-neutral-50'
                                                             }`}
                                                     >
-                                                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                                                            {/* Miniatura de Banner o Portada de Colección */}
+                                                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
                                                             <div
-                                                                className="w-11 h-11 rounded-lg overflow-hidden shrink-0 relative border border-neutral-200/60 flex items-center justify-center bg-neutral-100"
+                                                                className="w-10 h-10 rounded-xl overflow-hidden shrink-0 relative flex items-center justify-center bg-neutral-100"
                                                                 style={isCampaignMode && !entity.imageUrl ? { backgroundColor: entity.bgColor, color: entity.textColor } : undefined}
                                                             >
                                                                 {entity.imageUrl ? (
-                                                                    <Image src={getOptimizedUrl(entity.imageUrl)} alt={entityTitle} fill sizes="44px" className="object-cover" />
+                                                                    <Image src={getOptimizedUrl(entity.imageUrl)} alt={entityTitle} fill sizes="40px" className="object-cover" />
                                                                 ) : isCampaignMode ? (
-                                                                    <Megaphone size={15} />
+                                                                    <Megaphone size={14} strokeWidth={1.75} />
                                                                 ) : (
-                                                                    <Layers size={15} className="text-neutral-400" />
+                                                                    <Layers size={14} strokeWidth={1.75} className="text-neutral-400" />
                                                                 )}
                                                             </div>
 
                                                             <div className="min-w-0 flex-1 space-y-1">
-                                                                <div className="flex items-center gap-2 flex-wrap">
-                                                                    <p className="font-bold text-xs truncate">{entityTitle}</p>
-                                                                    {/* Estado Operativo */}
-                                                                    {entity.isExpired ? (
-                                                                        <span className="text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
-                                                                            Expirada
+                                                                <div className="flex items-center gap-2">
+                                                                    <p className="font-medium text-[13px] truncate">{entityTitle}</p>
+                                                                    <span className="inline-flex items-center gap-1 text-[10px] font-mono shrink-0">
+                                                                        <span
+                                                                            className={`w-1.5 h-1.5 rounded-full ${entity.isExpired
+                                                                                ? 'bg-rose-500'
+                                                                                : entity.isActive
+                                                                                    ? 'bg-emerald-600'
+                                                                                    : 'bg-neutral-300'
+                                                                                }`}
+                                                                        />
+                                                                        <span className={isSelected ? 'text-neutral-300' : 'text-neutral-400'}>
+                                                                            {entity.isExpired ? 'Expirada' : entity.isActive ? 'Activa' : 'Oculta'}
                                                                         </span>
-                                                                    ) : entity.isActive ? (
-                                                                        <span className={`text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${isSelected ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
-                                                                            }`}>
-                                                                            Activa
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className={`text-[8px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${isSelected ? 'bg-white/15 text-neutral-300' : 'bg-neutral-100 text-neutral-500'
-                                                                            }`}>
-                                                                            Oculta
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
-                                                                    <span className={isSelected ? 'text-neutral-300' : 'text-neutral-500'}>
-                                                                        {entity.productIds.size} {entity.productIds.size === 1 ? 'producto' : 'productos'} ({matchingRows.length} filas)
                                                                     </span>
+                                                                </div>
 
+                                                                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+                                                                    <span className={isSelected ? 'text-neutral-400' : 'text-neutral-400'}>
+                                                                        {entity.productIds.size} {entity.productIds.size === 1 ? 'producto' : 'productos'}
+                                                                    </span>
                                                                     {outOfStockRows > 0 && (
-                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold ${isSelected ? 'bg-rose-500/25 text-rose-200' : 'bg-rose-50 text-rose-700'
-                                                                            }`}>
-                                                                            ⚠️ {outOfStockRows} agotados
+                                                                        <span className={isSelected ? 'text-rose-300' : 'text-rose-600'}>
+                                                                            · {outOfStockRows} agotados
                                                                         </span>
                                                                     )}
-
                                                                     {outOfStockRows === 0 && lowStockRows > 0 && (
-                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold ${isSelected ? 'bg-amber-500/25 text-amber-200' : 'bg-amber-50 text-amber-700'
-                                                                            }`}>
-                                                                            {lowStockRows} stock bajo
+                                                                        <span className={isSelected ? 'text-amber-300' : 'text-amber-700'}>
+                                                                            · {lowStockRows} bajo stock
                                                                         </span>
                                                                     )}
                                                                 </div>
-
-                                                                {entitySubtitle && (
-                                                                    <p className={`text-[10px] truncate ${isSelected ? 'text-neutral-400' : 'text-neutral-400'}`}>
-                                                                        {entitySubtitle}
-                                                                    </p>
-                                                                )}
                                                             </div>
                                                         </div>
 
                                                         {isSelected ? (
-                                                            <Check size={15} strokeWidth={2.5} className="shrink-0" />
+                                                            <Check size={15} strokeWidth={2} className="shrink-0" />
                                                         ) : (
-                                                            <ChevronRight size={15} className="text-neutral-300 shrink-0" />
+                                                            <ChevronRight size={15} strokeWidth={1.5} className="text-neutral-300 shrink-0" />
                                                         )}
                                                     </button>
                                                 );
                                             })}
-                                        </>
+                                        </div>
                                     )}
                                 </div>
                             </motion.div>
@@ -2497,7 +2530,7 @@ export default function InventoryPage() {
                 })()}
             </AnimatePresence>
 
-            {/* MODAL EJECUTIVO DE CONFIRMACIÓN DE VISIBILIDAD (VITRINA ⇄ BORRADOR) */}
+            {/* MODAL EDITORIAL DE CONFIRMACIÓN DE VISIBILIDAD (VITRINA ⇄ BORRADOR) */}
             <AnimatePresence>
                 {visibilityModalTarget && (() => {
                     const isCurrentlyActive = visibilityModalTarget.status === 'active';
@@ -2506,67 +2539,60 @@ export default function InventoryPage() {
                     const variantCount = siblingRows.length;
 
                     return (
-                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
                             <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="absolute inset-0 bg-neutral-900/35 backdrop-blur-xs"
+                                className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
                                 onClick={() => !isUpdatingVisibility && setVisibilityModalTarget(null)}
                             />
 
                             <motion.div
-                                initial={{ opacity: 0, scale: 0.96, y: 8 }}
-                                animate={{ opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 420, damping: 30 } }}
-                                exit={{ opacity: 0, scale: 0.96, y: 8, transition: { duration: 0.16 } }}
-                                className="relative bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)] border border-neutral-200/70 z-10"
+                                initial={{ opacity: 0, scale: 0.98, y: 12 }}
+                                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] } }}
+                                exit={{ opacity: 0, scale: 0.98, y: 10, transition: { duration: 0.16 } }}
+                                className="relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-[0_24px_64px_-16px_rgba(0,0,0,0.18)] border border-neutral-200/70 z-10"
                             >
                                 {/* Cabecera */}
-                                <div className="p-5 pb-4 border-b border-neutral-100 flex items-start justify-between gap-3">
-                                    <div className="flex items-center gap-2.5">
-                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shrink-0 ${isCurrentlyActive
-                                            ? 'bg-neutral-100 border-neutral-200/80 text-neutral-800'
-                                            : 'bg-emerald-50 border-emerald-200/60 text-emerald-700'
-                                            }`}>
-                                            {isCurrentlyActive ? <EyeOff size={17} /> : <Eye size={17} />}
-                                        </div>
-                                        <div>
-                                            <h3 className="font-bold text-sm text-neutral-900 tracking-tight leading-snug">
-                                                {isCurrentlyActive ? '¿Ocultar producto en Borradores?' : '¿Publicar producto en la Vitrina?'}
-                                            </h3>
-                                            <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-neutral-400 mt-0.5">
-                                                {isCurrentlyActive ? 'Pasará de Vitrina a Oculto' : 'Pasará de Borrador a Público'}
-                                            </p>
-                                        </div>
+                                <div className="px-6 py-5 border-b border-neutral-200/70 flex items-start justify-between gap-3">
+                                    <div>
+                                        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                            {isCurrentlyActive ? 'Vitrina → Borrador' : 'Borrador → Vitrina'}
+                                        </span>
+                                        <h3 className="font-medium text-lg text-neutral-950 tracking-[-0.02em] mt-1 leading-snug">
+                                            {isCurrentlyActive ? 'Ocultar de la tienda' : 'Publicar en la vitrina'}
+                                        </h3>
                                     </div>
 
                                     <button
                                         type="button"
                                         disabled={isUpdatingVisibility}
                                         onClick={() => setVisibilityModalTarget(null)}
-                                        className="p-1.5 rounded-full text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer"
+                                        className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                     >
-                                        <X size={15} strokeWidth={2.5} />
+                                        <X size={14} strokeWidth={1.75} />
                                     </button>
                                 </div>
 
-                                {/* Cuerpo del Modal */}
-                                <div className="p-5 space-y-4">
-                                    {/* Ficha Resumen del Producto */}
-                                    <div className="flex items-center gap-3 p-3 rounded-xl bg-neutral-50/80 border border-neutral-200/60">
-                                        <div className="w-11 h-11 rounded-lg bg-white border border-neutral-200/60 overflow-hidden shrink-0 relative">
+                                {/* Resumen Sin Caja Anidada */}
+                                <div className="px-6 py-5 space-y-5">
+                                    <div className="flex items-center gap-3.5 pb-5 border-b border-neutral-100">
+                                        <div className="w-12 h-12 rounded-xl bg-neutral-100 overflow-hidden shrink-0 relative">
                                             {visibilityModalTarget.image ? (
-                                                <Image src={getOptimizedUrl(visibilityModalTarget.image)} alt={visibilityModalTarget.name} fill sizes="44px" className="object-cover" />
+                                                <Image src={getOptimizedUrl(visibilityModalTarget.image)} alt={visibilityModalTarget.name} fill sizes="48px" className="object-cover" />
                                             ) : (
-                                                <div className="w-full h-full flex items-center justify-center text-neutral-300"><Package size={16} /></div>
+                                                <div className="w-full h-full flex items-center justify-center text-neutral-300">
+                                                    <Package size={16} strokeWidth={1.5} />
+                                                </div>
                                             )}
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                            <p className="font-bold text-xs text-neutral-900 truncate">{visibilityModalTarget.name}</p>
-                                            <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-neutral-500">
-                                                <span className="font-bold text-neutral-800">{formatUSD(visibilityModalTarget.listPrice)}</span>
+                                            <p className="font-medium text-sm text-neutral-950 truncate">{visibilityModalTarget.name}</p>
+                                            <div className="flex items-center gap-2 mt-1 text-xs font-mono text-neutral-500 tabular-nums">
+                                                <span className="text-neutral-900">{formatUSD(visibilityModalTarget.listPrice)}</span>
                                                 <span>·</span>
-                                                <span>Stock total: <strong className="text-neutral-800">{totalProductStock} und</strong></span>
+                                                <span>{totalProductStock} und</span>
                                                 {variantCount > 1 && (
                                                     <>
                                                         <span>·</span>
@@ -2577,39 +2603,31 @@ export default function InventoryPage() {
                                         </div>
                                     </div>
 
-                                    {/* Explicación Clara del Cambio */}
-                                    <div className="text-xs text-neutral-600 leading-relaxed space-y-2">
-                                        {isCurrentlyActive ? (
-                                            <p>
-                                                Al pasar a <strong className="text-neutral-900">Borrador (Oculto)</strong>, este artículo {variantCount > 1 ? `y sus ${variantCount} variantes dejarán` : 'dejará'} de mostrarse a los clientes en tu tienda pública. Su inventario, precios y fotos se mantendrán guardados para cuando decidas volver a activarlo.
-                                            </p>
-                                        ) : (
-                                            <p>
-                                                Al pasar a <strong className="text-neutral-900">En Vitrina</strong>, este artículo {variantCount > 1 ? `y sus ${variantCount} variantes serán` : 'será'} visible de inmediato para todos los clientes que visiten tu catálogo y podrá ser agregado al carrito.
-                                            </p>
-                                        )}
+                                    <p className="text-xs text-neutral-500 leading-relaxed">
+                                        {isCurrentlyActive
+                                            ? `Este artículo${variantCount > 1 ? ` y sus ${variantCount} variantes dejarán` : ' dejará'} de mostrarse en tu tienda pública. Su inventario y precios quedarán intactos.`
+                                            : `Este artículo${variantCount > 1 ? ` y sus ${variantCount} variantes serán` : ' será'} visible de inmediato para tus clientes.`}
+                                    </p>
 
-                                        {/* Aviso Defensivo si intenta publicar a vitrina un producto sin stock o con precio $0 */}
-                                        {!isCurrentlyActive && (totalProductStock <= 0 || visibilityModalTarget.listPrice <= 0) && (
-                                            <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50/80 border border-amber-200/60 text-[11px] text-amber-800 mt-2">
-                                                <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
-                                                <span>
-                                                    {visibilityModalTarget.listPrice <= 0
-                                                        ? 'Atención: Este artículo tiene un precio de $0,00. Verifica su precio antes de publicarlo.'
-                                                        : 'Nota: Este artículo tiene 0 unidades disponibles, por lo que se mostrará como "Agotado" en la vitrina.'}
-                                                </span>
-                                            </div>
-                                        )}
-                                    </div>
+                                    {!isCurrentlyActive && (totalProductStock <= 0 || visibilityModalTarget.listPrice <= 0) && (
+                                        <div className="flex items-start gap-2.5 pt-3 border-t border-neutral-100 text-xs text-amber-700">
+                                            <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                                            <span>
+                                                {visibilityModalTarget.listPrice <= 0
+                                                    ? 'Este artículo tiene precio $0,00. Revisa su precio antes de publicarlo.'
+                                                    : 'Este artículo tiene 0 unidades y se mostrará como agotado.'}
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
 
-                                {/* Footer de Acción */}
-                                <div className="px-5 py-4 bg-neutral-50/70 border-t border-neutral-100 flex items-center justify-end gap-2.5">
+                                {/* Footer con Botón Escultórico Monocromático */}
+                                <div className="px-6 py-4 bg-[#FAFAFB] border-t border-neutral-200/70 flex items-center justify-end gap-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
                                     <button
                                         type="button"
                                         disabled={isUpdatingVisibility}
                                         onClick={() => setVisibilityModalTarget(null)}
-                                        className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/50 transition-colors cursor-pointer disabled:opacity-50"
+                                        className="h-10 px-4 rounded-full text-xs font-medium text-neutral-500 hover:text-neutral-950 hover:bg-neutral-200/50 transition-colors cursor-pointer disabled:opacity-50"
                                     >
                                         Cancelar
                                     </button>
@@ -2618,10 +2636,7 @@ export default function InventoryPage() {
                                         type="button"
                                         disabled={isUpdatingVisibility}
                                         onClick={confirmToggleProductStatus}
-                                        className={`px-4 py-2 rounded-xl text-xs font-semibold text-white transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-[0.98] disabled:opacity-50 ${isCurrentlyActive
-                                            ? 'bg-neutral-950 hover:bg-black'
-                                            : 'bg-emerald-600 hover:bg-emerald-700'
-                                            }`}
+                                        className="h-10 px-5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium transition-all flex items-center gap-2 cursor-pointer active:scale-[0.97] disabled:opacity-50"
                                     >
                                         {isUpdatingVisibility ? (
                                             <Loader2 size={13} className="animate-spin" />
@@ -2631,7 +2646,7 @@ export default function InventoryPage() {
                                             <Eye size={13} />
                                         )}
                                         <span>
-                                            {isCurrentlyActive ? 'Sí, ocultar en Borrador' : 'Sí, publicar en Vitrina'}
+                                            {isCurrentlyActive ? 'Ocultar producto' : 'Publicar ahora'}
                                         </span>
                                     </button>
                                 </div>
@@ -2641,56 +2656,56 @@ export default function InventoryPage() {
                 })()}
             </AnimatePresence>
 
-
-            {/* MODAL DE REORDENAMIENTO (VISUAL MERCHANDISING) */}
+            {/* MODAL EDITORIAL: ORDENAR VITRINA (VISUAL MERCHANDISING) */}
             <AnimatePresence>
                 {isReordering && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-6">
-                        {/* Backdrop Cleanlook */}
+                    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
-                            className="absolute inset-0 bg-neutral-900/30 backdrop-blur-xs"
+                            className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
                             onClick={() => setIsReordering(false)}
                         />
 
-                        {/* Tarjeta del Modal */}
                         <motion.div
-                            initial={{ opacity: 0, scale: 0.98, y: 10 }}
-                            animate={{ opacity: 1, scale: 1, y: 0, transition: { type: "spring", stiffness: 400, damping: 30 } }}
-                            exit={{ opacity: 0, scale: 0.98, y: 10, transition: { duration: 0.2 } }}
-                            className="relative bg-[#FAFAFC] w-full max-w-lg rounded-2xl overflow-hidden shadow-[0_15px_40px_-10px_rgba(0,0,0,0.1)] flex flex-col max-h-[85vh] border border-neutral-200/50 z-10"
+                            initial={{ opacity: 0, scale: 0.98, y: 12 }}
+                            animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] } }}
+                            exit={{ opacity: 0, scale: 0.98, y: 10, transition: { duration: 0.16 } }}
+                            className="relative bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-[0_24px_64px_-16px_rgba(0,0,0,0.18)] flex flex-col max-h-[86vh] border border-neutral-200/70 z-10"
                         >
-
-                            {/* Cabecera del Modal */}
-                            <div className="p-5 md:p-6 bg-white border-b border-neutral-200/50 flex justify-between items-center shrink-0">
+                            {/* Cabecera */}
+                            <div className="px-6 py-5 border-b border-neutral-200/70 flex items-start justify-between gap-3 shrink-0">
                                 <div>
-                                    <div className="flex items-center gap-1.5">
-                                        <GripVertical size={15} className="text-neutral-900" />
-                                        <h3 className="font-bold text-sm md:text-base text-neutral-900 tracking-tight">Ordenar Vitrina</h3>
-                                    </div>
-                                    <p className="text-[10px] font-semibold text-neutral-400 mt-1 uppercase tracking-wider font-mono">Arrastra los artículos o toca el # para elegir en qué orden se ven en tu tienda</p>
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                        Merchandising · {reorderList.length} artículos
+                                    </span>
+                                    <h3 className="font-medium text-lg text-neutral-950 tracking-[-0.02em] mt-0.5 leading-none">
+                                        Ordenar vitrina
+                                    </h3>
+                                    <p className="text-xs text-neutral-400 mt-1.5">
+                                        Arrastra o toca el número para fijar su posición exacta.
+                                    </p>
                                 </div>
                                 <button
+                                    type="button"
                                     onClick={() => setIsReordering(false)}
-                                    className="p-1.5 bg-neutral-50 hover:bg-neutral-100 rounded-full text-neutral-400 hover:text-neutral-900 transition-colors border border-neutral-200/50 active:scale-95 shadow-xs"
+                                    className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                 >
-                                    <X size={15} strokeWidth={2.5} />
+                                    <X size={14} strokeWidth={1.75} />
                                 </button>
                             </div>
 
-                            {/* Lista de Arrastre Reorder */}
-                            <div className="flex-1 overflow-y-auto p-4 md:p-6 no-scrollbar space-y-2.5">
-                                <Reorder.Group axis="y" values={reorderList} onReorder={setReorderList} className="space-y-2.5">
+                            {/* Lista Arrastrable con Líneas Capilares */}
+                            <div className="flex-1 overflow-y-auto no-scrollbar">
+                                <Reorder.Group axis="y" values={reorderList} onReorder={setReorderList} className="divide-y divide-neutral-100">
                                     {reorderList.map((item, index) => (
                                         <Reorder.Item
                                             key={item.id}
                                             value={item}
-                                            className="bg-white p-2.5 rounded-xl border border-neutral-200/50 flex items-center gap-3 cursor-grab active:cursor-grabbing relative group hover:border-neutral-300 transition-colors shadow-xs"
+                                            className="bg-white px-6 py-3 flex items-center gap-3.5 cursor-grab active:cursor-grabbing relative group hover:bg-neutral-50/70 transition-colors"
                                         >
-
-                                            {/* El Salto Cuántico (Input de Posición) */}
+                                            {/* Salto Cuántico */}
                                             <div className="shrink-0 flex items-center justify-center">
                                                 {editingIndex === item.id ? (
                                                     <input
@@ -2698,62 +2713,65 @@ export default function InventoryPage() {
                                                         type="number"
                                                         min="1"
                                                         max={reorderList.length}
-                                                        className="w-9 h-7 text-center font-mono font-bold text-xs bg-white border border-neutral-400 rounded-md outline-none shadow-xs text-neutral-900"
+                                                        className="w-10 h-7 text-center font-mono font-medium text-xs bg-white border border-neutral-950 rounded-lg outline-none text-neutral-950"
                                                         onBlur={(e) => { setEditingIndex(null); handleQuantumLeap(item.id, e.target.value) }}
                                                         onKeyDown={(e) => { if (e.key === 'Enter') { setEditingIndex(null); handleQuantumLeap(item.id, e.currentTarget.value) } }}
                                                     />
                                                 ) : (
                                                     <button
+                                                        type="button"
                                                         onClick={() => setEditingIndex(item.id)}
-                                                        className="w-9 h-7 flex items-center justify-center font-mono font-bold text-xs text-neutral-600 hover:text-neutral-900 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/60 rounded-md transition-colors shadow-xs"
-                                                        title="Clic para cambiar posición exacta"
+                                                        className="w-10 h-7 flex items-center justify-center font-mono text-xs text-neutral-500 hover:text-neutral-950 bg-neutral-100/70 hover:bg-neutral-200/70 rounded-lg transition-colors cursor-pointer tabular-nums"
+                                                        title="Toca para asignar posición exacta"
                                                     >
-                                                        #{index + 1}
+                                                        {String(index + 1).padStart(2, '0')}
                                                     </button>
                                                 )}
                                             </div>
 
-                                            {/* Miniatura e Info */}
-                                            <div className="w-10 h-10 rounded-lg bg-neutral-50 overflow-hidden shrink-0 relative border border-neutral-200/50">
+                                            {/* Miniatura */}
+                                            <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 relative">
                                                 {item.image ? (
                                                     <Image src={getOptimizedUrl(item.image)} alt={item.name} fill sizes="40px" className="object-cover" />
                                                 ) : (
-                                                    <div className="w-full h-full flex items-center justify-center text-neutral-300"><Package size={14} /></div>
+                                                    <div className="w-full h-full flex items-center justify-center text-neutral-300">
+                                                        <Package size={14} strokeWidth={1.5} />
+                                                    </div>
                                                 )}
                                             </div>
 
-                                            <div className="flex-1 min-w-0 pr-2 space-y-0.5">
+                                            <div className="flex-1 min-w-0 pr-2">
                                                 <div className="flex items-center gap-1.5">
-                                                    <p className="font-semibold text-xs text-neutral-900 truncate">{item.name}</p>
+                                                    <p className="font-medium text-[13px] text-neutral-950 truncate">{item.name}</p>
                                                     {item.isFeatured && (
                                                         <Star size={11} className="fill-amber-500 text-amber-500 shrink-0" />
                                                     )}
                                                 </div>
                                                 {item.isFeatured && (
-                                                    <span className="inline-block text-[8px] font-semibold text-amber-700 bg-amber-50 border border-amber-100/40 uppercase tracking-wider px-1.5 py-0.5 rounded">
-                                                        Destacado en Carrusel
+                                                    <span className="text-[10px] font-mono text-neutral-400">
+                                                        Destacado
                                                     </span>
                                                 )}
                                             </div>
 
-                                            {/* Icono de Arrastre */}
-                                            <div className="pr-1 text-neutral-300 group-hover:text-neutral-600 transition-colors">
-                                                <GripVertical size={16} />
+                                            <div className="text-neutral-300 group-hover:text-neutral-700 transition-colors shrink-0">
+                                                <GripVertical size={15} />
                                             </div>
                                         </Reorder.Item>
                                     ))}
                                 </Reorder.Group>
                             </div>
 
-                            {/* Footer de Guardado */}
-                            <div className="p-4 md:p-5 bg-white border-t border-neutral-200/50 shrink-0">
+                            {/* Footer de Guardado Escultórico */}
+                            <div className="px-6 py-4 bg-[#FAFAFB] border-t border-neutral-200/70 shrink-0 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
                                 <button
+                                    type="button"
                                     onClick={saveReorder}
                                     disabled={isSavingOrder}
-                                    className="w-full bg-neutral-950 text-white py-3 rounded-lg font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-black active:scale-[0.98] transition-all disabled:opacity-50 shadow-xs"
+                                    className="w-full h-11 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white font-medium text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
                                 >
                                     {isSavingOrder ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                                    <span>Guardar Posición Exacta</span>
+                                    <span>Guardar orden de vitrina</span>
                                 </button>
                             </div>
                         </motion.div>
@@ -2761,7 +2779,7 @@ export default function InventoryPage() {
                 )}
             </AnimatePresence>
 
-              {/* 💎 MODAL EJECUTIVO DE EDICIÓN RÁPIDA DE PRECIOS, COSTOS Y MARGEN EN 0MS */}
+            {/* MODAL DE EDICIÓN RÁPIDA DE PRECIOS, COSTOS Y MARGEN */}
             <AnimatePresence>
                 {pricingModalTarget && activePricingProductPayload && pricingStoreContext && (
                     <QuickPricingModal
@@ -2774,7 +2792,7 @@ export default function InventoryPage() {
                 )}
             </AnimatePresence>
 
-            {/* 🔗 MODAL EJECUTIVO DE COMPARTIDO RÁPIDO DE PRODUCTO */}
+            {/* MODAL DE COMPARTIDO RÁPIDO DE PRODUCTO */}
             <AnimatePresence>
                 {shareModalTarget && pricingStoreContext?.storeSlug && (
                     <ProductShareModal
@@ -2788,25 +2806,24 @@ export default function InventoryPage() {
                 )}
             </AnimatePresence>
 
-            {/* 🚀 BOTÓN FLOTANTE DISCRETO: VOLVER ARRIBA (Detecta scroll en window o contenedores internos) */}
+            {/* BOTÓN FLOTANTE DISCRETO: VOLVER ARRIBA (Respeta MobileBottomBar) */}
             <AnimatePresence>
                 {showScrollTop && !isReordering && !visibilityModalTarget && !selectorModalType && (
                     <motion.button
                         type="button"
                         onClick={scrollToTop}
-                        initial={{ opacity: 0, scale: 0.8, y: 12 }}
+                        initial={{ opacity: 0, scale: 0.85, y: 12 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.8, y: 12 }}
+                        exit={{ opacity: 0, scale: 0.85, y: 12 }}
                         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                         aria-label="Volver al principio"
                         title="Volver arriba"
-                        className="fixed bottom-6 right-5 md:bottom-8 md:right-8 z-[90] w-10 h-10 rounded-full bg-neutral-950 hover:bg-black text-white border border-white/15 shadow-[0_10px_28px_rgba(0,0,0,0.25)] flex items-center justify-center cursor-pointer active:scale-90 transition-colors"
+                        className="fixed bottom-20 right-5 lg:bottom-8 lg:right-8 z-[40] w-10 h-10 rounded-full bg-neutral-950/90 backdrop-blur-md hover:bg-neutral-950 text-white border border-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.2)] flex items-center justify-center cursor-pointer active:scale-90 transition-colors"
                     >
-                        <ArrowUp size={16} strokeWidth={2.4} />
+                        <ArrowUp size={15} strokeWidth={2} />
                     </motion.button>
                 )}
             </AnimatePresence>
         </div>
     )
 }
-

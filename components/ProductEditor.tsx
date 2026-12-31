@@ -36,6 +36,11 @@ import Image from 'next/image'
 import { getOptimizedUrl } from '@/utils/cdn'
 import { NumberInput } from './NumberInput'
 import ProductWholesaleConfig from '@/components/admin/ProductWholesaleConfig';
+import {
+    normalizeCatalogVisibility,
+    toPositiveNumberOrNull,
+    type CatalogVisibility
+} from '@/utils/wholesale'
 import FoodModifierManager from './admin/FoodModifierManager';
 import { generateSmartSKU } from '@/utils/skuGenerator';
 import EliteVariantColorPicker from './admin/EliteVariantColorPicker'
@@ -273,6 +278,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
         wholesale_active: false,
         wholesale_min_qty: 6,
         wholesale_discount_pct: 0,
+        wholesale_price_usd: null as number | null,
+        catalog_visibility: 'both' as CatalogVisibility,
     })
 
     const [productGallery, setProductGallery] = useState<string[]>([])
@@ -650,7 +657,7 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
         const isCompareAtValid = rawCompareAt > listPrice && listPrice > 0
         const isCompareAtInvalid = rawCompareAt > 0 && rawCompareAt <= listPrice
 
-     // Precio tachado sugerido: +15% fijo sobre el precio de vitrina redondeado a entero (No salta mientras el usuario escribe)
+        // Precio tachado sugerido: +15% fijo sobre el precio de vitrina redondeado a entero (No salta mientras el usuario escribe)
         const suggestedCompareAt = Math.ceil(listPrice * 1.15)
 
         // Impacto si el producto está dentro de una Campaña Activa (Porcentual o BOGO 2x1 / 3x2)
@@ -794,30 +801,43 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                     }
                 }
 
-                // Canal B: Regla Mayorista (Individual o Global de la Tienda)
-                const isIndividualWholesale = formData.wholesale_active && Number(formData.wholesale_discount_pct) > 0
-                const isGlobalWholesale = !formData.wholesale_active && Boolean(storeSettings?.wholesaleConfig?.active) && Number(storeSettings?.wholesaleConfig?.discount_percentage) > 0
-                const activeWholesalePct = isIndividualWholesale
-                    ? Number(formData.wholesale_discount_pct)
-                    : isGlobalWholesale
-                        ? Number(storeSettings?.wholesaleConfig?.discount_percentage)
-                        : 0
+                // Canal B: Regla Mayorista (Precio Fijo / Individual / Global de la Tienda)
+                if (formData.catalog_visibility !== 'retail_only') {
+                    const fixedWholesale = toPositiveNumberOrNull(formData.wholesale_price_usd)
+                    const isIndividualWholesale = formData.wholesale_active && Number(formData.wholesale_discount_pct) > 0
+                    const isGlobalWholesale = !formData.wholesale_active && Boolean(storeSettings?.wholesaleConfig?.active) && Number(storeSettings?.wholesaleConfig?.discount_percentage) > 0
+                    const activeWholesalePct = isIndividualWholesale
+                        ? Number(formData.wholesale_discount_pct)
+                        : isGlobalWholesale
+                            ? Number(storeSettings?.wholesaleConfig?.discount_percentage)
+                            : 0
 
-                if (activeWholesalePct > 0 && activeWholesalePct < 100) {
-                    const wholesaleRev = cashPrice * (1 - activeWholesalePct / 100)
-                    const maxSafePct = Math.max(0, Math.floor(((cashPrice - unitCost) / cashPrice) * 100))
-                    const recommendedSafeWholesalePct = Math.max(5, Math.min(15, Math.floor(maxSafePct * 0.7)))
-                    checkDiscountChannel(
-                        'wholesale',
-                        isIndividualWholesale ? 'Pérdida en tu Regla Mayorista Individual' : 'Pérdida con tu Descuento Mayorista Global',
-                        `tu descuento al mayor de -${activeWholesalePct}%`,
-                        wholesaleRev,
-                        isIndividualWholesale
-                            ? `Con tu precio actual ($${cashPrice.toFixed(2)}) y costo ($${unitCost.toFixed(2)}), el descuento al mayor máximo sin perder dinero es ${maxSafePct}%. Toca el botón para bajarlo a un ${recommendedSafeWholesalePct}% seguro.`
-                            : `Tienes un descuento al mayor global de -${activeWholesalePct}% en tu tienda. Toca el botón para asignarle a este producto una regla individual segura del ${recommendedSafeWholesalePct}%, o baja el descuento general en Configuración > Reglas de Negocio.`,
-                        null,
-                        recommendedSafeWholesalePct
-                    )
+                    if (fixedWholesale !== null && fixedWholesale < unitCost) {
+                        checkDiscountChannel(
+                            'wholesale',
+                            'Pérdida en tu Precio Fijo al Mayor',
+                            `tu precio fijo mayorista ($${fixedWholesale.toFixed(2)})`,
+                            fixedWholesale,
+                            `Tu precio fijo al mayor ($${fixedWholesale.toFixed(2)}) está por debajo de tu costo ($${unitCost.toFixed(2)}). Súbelo en el bloque "Catálogo Mayorista" por encima de $${unitCost.toFixed(2)}.`,
+                            null,
+                            null
+                        )
+                    } else if (fixedWholesale === null && activeWholesalePct > 0 && activeWholesalePct < 100) {
+                        const wholesaleRev = cashPrice * (1 - activeWholesalePct / 100)
+                        const maxSafePct = Math.max(0, Math.floor(((cashPrice - unitCost) / cashPrice) * 100))
+                        const recommendedSafeWholesalePct = Math.max(5, Math.min(15, Math.floor(maxSafePct * 0.7)))
+                        checkDiscountChannel(
+                            'wholesale',
+                            isIndividualWholesale ? 'Pérdida en tu Regla Mayorista Individual' : 'Pérdida con tu Descuento Mayorista Global',
+                            `tu descuento al mayor de -${activeWholesalePct}%`,
+                            wholesaleRev,
+                            isIndividualWholesale
+                                ? `Con tu precio actual ($${cashPrice.toFixed(2)}) y costo ($${unitCost.toFixed(2)}), el descuento al mayor máximo sin perder dinero es ${maxSafePct}%. Toca el botón para bajarlo a un ${recommendedSafeWholesalePct}% seguro.`
+                                : `Tienes un descuento al mayor global de -${activeWholesalePct}% en tu tienda. Toca el botón para asignarle a este producto una regla individual segura del ${recommendedSafeWholesalePct}%, o baja el descuento general en Configuración > Reglas de Negocio.`,
+                            null,
+                            recommendedSafeWholesalePct
+                        )
+                    }
                 }
 
                 // Canal C: Programa de Afiliados / Promotores
@@ -901,6 +921,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
         formData.wholesale_active,
         formData.wholesale_min_qty,
         formData.wholesale_discount_pct,
+        formData.wholesale_price_usd,
+        formData.catalog_visibility,
         activeRate,
         bestActiveCampaign,
         storeSettings,
@@ -998,6 +1020,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                     wholesale_active: product.wholesale_active || false,
                     wholesale_min_qty: product.wholesale_min_qty || 6,
                     wholesale_discount_pct: product.wholesale_discount_pct || 0,
+                    wholesale_price_usd: toPositiveNumberOrNull(product.wholesale_price_usd),
+                    catalog_visibility: normalizeCatalogVisibility(product.catalog_visibility),
                 })
 
                 setProductGallery(product.gallery || [])
@@ -1324,9 +1348,12 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                 shipping_badge_desc: formData.shipping_badge_desc || null,
                 is_tax_exempt: formData.is_tax_exempt,
                 is_featured: formData.is_featured,
-                wholesale_active: formData.wholesale_active,
+                cost_usd: formData.cost !== '' && !isNaN(Number(formData.cost)) ? Number(formData.cost) : null,
+                wholesale_active: formData.catalog_visibility === 'retail_only' ? false : formData.wholesale_active,
                 wholesale_min_qty: formData.wholesale_min_qty,
-                wholesale_discount_pct: formData.wholesale_discount_pct
+                wholesale_discount_pct: formData.wholesale_discount_pct,
+                wholesale_price_usd: formData.catalog_visibility === 'retail_only' ? null : toPositiveNumberOrNull(formData.wholesale_price_usd),
+                catalog_visibility: normalizeCatalogVisibility(formData.catalog_visibility)
             }
 
             let currentId = productId
@@ -1441,7 +1468,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                 override_usd_price: v.override_usd_price ?? null,
                                 override_usd_penalty: v.override_usd_penalty ?? null,
                                 override_compare_at_usd: v.override_compare_at_usd ?? null,
-                                override_cost_usd: v.override_cost_usd ?? null
+                                override_cost_usd: v.override_cost_usd ?? null,
+                                override_wholesale_price_usd: v.override_wholesale_price_usd ?? null
                             }
                             if (v.id.startsWith('temp-')) toInsert.push(vPayload)
                             else toUpdate.push({ ...vPayload, id: v.id })
@@ -2206,8 +2234,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                     math.hasCost && math.cashPrice > 0 && math.netProfitCash !== null ? (
                                         <div className="flex items-center gap-1.5 shrink-0">
                                             <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border shrink-0 leading-none ${math.netProfitCash < 0
-                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                 }`}>
                                                 {math.netProfitCash >= 0 ? `+$${math.netProfitCash.toFixed(2)}` : `-$${Math.abs(math.netProfitCash).toFixed(2)}`}
                                                 {math.grossMarginCashPct !== null && math.grossMarginCashPct >= 0 ? ` (${math.grossMarginCashPct}%)` : ' · En pérdida'}
@@ -2240,8 +2268,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                             </div>
 
                             <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md transition-colors shrink-0 ${isCostPanelOpen
-                                    ? 'bg-neutral-950 text-white'
-                                    : 'bg-neutral-100 text-neutral-600 group-hover/cost:bg-neutral-200/70'
+                                ? 'bg-neutral-950 text-white'
+                                : 'bg-neutral-100 text-neutral-600 group-hover/cost:bg-neutral-200/70'
                                 }`}>
                                 {isCostPanelOpen ? 'Cerrar' : 'Calcular'}
                             </span>
@@ -2289,10 +2317,10 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                         <span className={`w-2 h-2 rounded-full shrink-0 ${math.netProfitCash < 0 ? 'bg-rose-500' : math.netProfitCash === 0 ? 'bg-neutral-400' : 'bg-emerald-500'
                                                             }`} />
                                                         <span className={`font-mono text-xl font-black tabular-nums tracking-tight leading-none ${math.netProfitCash < 0
-                                                                ? 'text-rose-600'
-                                                                : math.netProfitCash === 0
-                                                                    ? 'text-neutral-700'
-                                                                    : 'text-emerald-600'
+                                                            ? 'text-rose-600'
+                                                            : math.netProfitCash === 0
+                                                                ? 'text-neutral-700'
+                                                                : 'text-emerald-600'
                                                             }`}>
                                                             {math.netProfitCash >= 0
                                                                 ? `+$${math.netProfitCash.toFixed(2)}`
@@ -2331,10 +2359,10 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                 <>
                                                     <div className="flex items-baseline gap-2 mt-1">
                                                         <span className={`font-mono text-xl font-black tabular-nums tracking-tight leading-none ${math.grossMarginCashPct < 0
-                                                                ? 'text-rose-600'
-                                                                : math.grossMarginCashPct < 10
-                                                                    ? 'text-amber-600'
-                                                                    : 'text-neutral-900'
+                                                            ? 'text-rose-600'
+                                                            : math.grossMarginCashPct < 10
+                                                                ? 'text-amber-600'
+                                                                : 'text-neutral-900'
                                                             }`}>
                                                             {math.grossMarginCashPct > 0
                                                                 ? `${math.grossMarginCashPct}%`
@@ -2450,7 +2478,7 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                 )
                                             })}
 
-                                         {math.variantsBelowCost.length > 0 && (() => {
+                                            {math.variantsBelowCost.length > 0 && (() => {
                                                 const isVarGuideOpen = openWhatToDoId === 'variants_loss'
                                                 const firstBadVar = math.variantsBelowCost[0]
                                                 const firstBadPrice = Number(firstBadVar?.override_usd_price || math.cashPrice || 0)
@@ -2836,31 +2864,34 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                         </div>
                     </div>
                 </div>
-                {/* REGLA MAYORISTA INDIVIDUAL */}
+             {/* CATÁLOGO MAYORISTA Y PRECIOS POR VOLUMEN */}
                 {storeSettings?.storeType !== 'restaurant' && (
                     <div id="tour-step-3-wholesale" className={`p-2.5 -m-2.5 rounded-xl mb-2 mt-2 ${getUniversalSpotlightClass('tour-step-3-wholesale')}`}>
-                        <div className="bg-white p-6 md:p-8 rounded-xl border border-neutral-200/50 shadow-[0_1px_3px_rgba(0,0,0,0.01)] space-y-4">
-                            <div className="flex items-center gap-2 text-neutral-900 pb-3 border-b border-neutral-200/50">
-                                <Percent size={16} className="text-neutral-500" />
-                                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">Regla Mayorista Individual</h3>
-                            </div>
-                            <ProductWholesaleConfig
-                                initialActive={formData.wholesale_active}
-                                initialMinQty={formData.wholesale_min_qty}
-                                initialDiscountPct={formData.wholesale_discount_pct}
-                                basePrice={Number(formData.price) || 0}
-                                unitCost={math.unitCost}
-                                onChange={(wholesaleData) => {
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        wholesale_active: wholesaleData.wholesale_active,
-                                        wholesale_min_qty: wholesaleData.wholesale_min_qty,
-                                        wholesale_discount_pct: wholesaleData.wholesale_discount_pct
-                                    }));
-                                    setIsDirty(true);
-                                }}
-                            />
-                        </div>
+                        <ProductWholesaleConfig
+                            initialActive={formData.wholesale_active}
+                            initialMinQty={formData.wholesale_min_qty}
+                            initialDiscountPct={formData.wholesale_discount_pct}
+                            initialWholesalePriceUsd={formData.wholesale_price_usd}
+                            initialCatalogVisibility={formData.catalog_visibility}
+                            globalDiscountPct={
+                                storeSettings?.wholesaleConfig?.active
+                                    ? Number(storeSettings?.wholesaleConfig?.discount_percentage || 0)
+                                    : 0
+                            }
+                            basePrice={Number(formData.price) || 0}
+                            unitCost={math.unitCost}
+                            onChange={(wholesaleData) => {
+                                setFormData(prev => ({
+                                    ...prev,
+                                    wholesale_active: wholesaleData.wholesale_active,
+                                    wholesale_min_qty: wholesaleData.wholesale_min_qty,
+                                    wholesale_discount_pct: wholesaleData.wholesale_discount_pct,
+                                    wholesale_price_usd: wholesaleData.wholesale_price_usd,
+                                    catalog_visibility: wholesaleData.catalog_visibility
+                                }));
+                                setIsDirty(true);
+                            }}
+                        />
                     </div>
                 )}
                 {/* CARD 4: INVENTARIO Y VARIANTES */}
@@ -3171,8 +3202,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                 </div>
 
                                                 <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md transition-colors shrink-0 ${showVariantPricing
-                                                        ? 'bg-neutral-900 text-white'
-                                                        : 'bg-neutral-100 text-neutral-600 group-hover/price:bg-neutral-200/70'
+                                                    ? 'bg-neutral-900 text-white'
+                                                    : 'bg-neutral-100 text-neutral-600 group-hover/price:bg-neutral-200/70'
                                                     }`}>
                                                     {showVariantPricing ? 'Cerrar' : 'Personalizar'}
                                                 </span>
@@ -3230,8 +3261,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                                                 value={variantInput.compareAtOverride}
                                                                                 onChangeValue={(val) => updateVariantInput('compareAtOverride', val)}
                                                                                 className={`w-full bg-neutral-50/70 border focus:bg-white rounded-xl pl-6 pr-14 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums ${bCompareInvalid
-                                                                                        ? 'border-amber-400 ring-2 ring-amber-400/15 focus:border-amber-500'
-                                                                                        : 'border-neutral-200/80 focus:border-neutral-950'
+                                                                                    ? 'border-amber-400 ring-2 ring-amber-400/15 focus:border-amber-500'
+                                                                                    : 'border-neutral-200/80 focus:border-neutral-950'
                                                                                     }`}
                                                                             />
                                                                             {bCompareValid && (
@@ -3268,8 +3299,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                                             <div className="flex items-center gap-2">
                                                                                 <span className="text-[11px] text-neutral-500">Tu ganancia:</span>
                                                                                 <span className={`font-mono font-black text-xs px-2 py-0.5 rounded-md border ${bProfit < 0
-                                                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                                                     }`}>
                                                                                     {bProfit >= 0 ? `+$${bProfit.toFixed(2)} (${bMarginPct}%)` : `-$${Math.abs(bProfit).toFixed(2)} · En pérdida`}
                                                                                 </span>
@@ -3340,8 +3371,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                     <div
                                         id="tour-step-2-matrix"
                                         className={`space-y-3 scroll-mt-28 md:scroll-mt-32 p-3 rounded-xl transition-all ${currentTargetId === 'tour-step-2-matrix'
-                                                ? 'relative z-[60] bg-white ring-4 ring-neutral-900/15 shadow-2xl pointer-events-auto'
-                                                : ''
+                                            ? 'relative z-[60] bg-white ring-4 ring-neutral-900/15 shadow-2xl pointer-events-auto'
+                                            : ''
                                             }`}
                                     >
                                         <div className="flex justify-between items-center mb-3 mt-2 px-1">
@@ -3357,7 +3388,7 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                         ) : (
                                             <div className="space-y-2.5">
                                                 {variants.map((v, i) => {
-                                                   // 💎 MATEMÁTICA INDIVIDUAL DE ESTA VARIANTE (Hereda del padre lo que sea null)
+                                                    // 💎 MATEMÁTICA INDIVIDUAL DE ESTA VARIANTE (Hereda del padre lo que sea null)
                                                     const hasCustomPrice = Number(v.override_usd_price || 0) > 0
                                                     const hasCustomPenalty = v.override_usd_penalty !== null && v.override_usd_penalty !== undefined && v.override_usd_penalty !== ''
                                                     const hasCustomCompare = Number(v.override_compare_at_usd || 0) > 0
@@ -3396,13 +3427,12 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                     return (
                                                         <div
                                                             key={v.id || i}
-                                                            className={`flex flex-col bg-white border rounded-xl transition-colors animate-in fade-in shadow-xs overflow-hidden ${
-                                                                (vNetProfit !== null && vNetProfit < 0)
-                                                                    ? 'border-rose-300 hover:border-rose-400'
-                                                                    : vIsCompareInvalid
-                                                                        ? 'border-amber-300 hover:border-amber-400'
-                                                                        : 'border-neutral-200/60 hover:border-neutral-400'
-                                                            }`}
+                                                            className={`flex flex-col bg-white border rounded-xl transition-colors animate-in fade-in shadow-xs overflow-hidden ${(vNetProfit !== null && vNetProfit < 0)
+                                                                ? 'border-rose-300 hover:border-rose-400'
+                                                                : vIsCompareInvalid
+                                                                    ? 'border-amber-300 hover:border-amber-400'
+                                                                    : 'border-neutral-200/60 hover:border-neutral-400'
+                                                                }`}
                                                         >
                                                             {/* Cabecera SKU con Píldoras de Precio y Ganancia en Vivo */}
                                                             <div className="flex items-center justify-between p-3.5 cursor-pointer select-none" onClick={() => setExpandedVariantId(expandedVariantId === v.id ? null : v.id)}>
@@ -3455,11 +3485,10 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                                             )}
 
                                                                             {vNetProfit !== null && (
-                                                                                <span className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded border leading-none ${
-                                                                                    vNetProfit < 0
-                                                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                                                }`}>
+                                                                                <span className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded border leading-none ${vNetProfit < 0
+                                                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                                    }`}>
                                                                                     {vNetProfit >= 0 ? `+$${vNetProfit.toFixed(2)} (${vMarginPct}%)` : `-$${Math.abs(vNetProfit).toFixed(2)} · En pérdida`}
                                                                                 </span>
                                                                             )}
@@ -3614,7 +3643,7 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                                                             <NumberInput min="0" placeholder={`Hereda $${math.cashPrice.toFixed(2)}`} value={v.override_usd_price ?? ''} onChangeValue={(val) => updateVariantOverride(v.id, 'override_usd_price', val)} className="w-full bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl pl-6 pr-2.5 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums" />
                                                                                         </div>
                                                                                     </div>
-{/* 2. Margen Propio (Simétrico y sin truncamiento "...") */}
+                                                                                    {/* 2. Margen Propio (Simétrico y sin truncamiento "...") */}
                                                                                     <div>
                                                                                         <div className="h-4 flex items-center justify-between gap-1 mb-1.5 whitespace-nowrap">
                                                                                             <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider">
@@ -3659,11 +3688,10 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                                                                 placeholder={math.rawCompareAt > 0 ? `Hereda $${math.rawCompareAt.toFixed(2)}` : '0.00 (Opcional)'}
                                                                                                 value={v.override_compare_at_usd ?? ''}
                                                                                                 onChangeValue={(val) => updateVariantOverride(v.id, 'override_compare_at_usd', val)}
-                                                                                                className={`w-full bg-white border rounded-xl pl-6 pr-14 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums ${
-                                                                                                    vIsCompareInvalid
-                                                                                                        ? 'border-amber-400 ring-2 ring-amber-400/15 focus:border-amber-500'
-                                                                                                        : 'border-neutral-200/80 focus:border-neutral-950'
-                                                                                                }`}
+                                                                                                className={`w-full bg-white border rounded-xl pl-6 pr-14 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums ${vIsCompareInvalid
+                                                                                                    ? 'border-amber-400 ring-2 ring-amber-400/15 focus:border-amber-500'
+                                                                                                    : 'border-neutral-200/80 focus:border-neutral-950'
+                                                                                                    }`}
                                                                                             />
                                                                                             {vIsCompareValid && (
                                                                                                 <span className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 font-mono text-[9px] font-bold">
@@ -3715,9 +3743,8 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                                                                     {vNetProfit !== null && vMarginPct !== null ? (
                                                                                         <div className="flex items-center gap-2">
                                                                                             <span className="text-[11px] text-neutral-500">Tu ganancia libre:</span>
-                                                                                            <span className={`font-mono font-black text-xs ${
-                                                                                                vNetProfit < 0 ? 'text-rose-600' : 'text-emerald-600'
-                                                                                            }`}>
+                                                                                            <span className={`font-mono font-black text-xs ${vNetProfit < 0 ? 'text-rose-600' : 'text-emerald-600'
+                                                                                                }`}>
                                                                                                 {vNetProfit >= 0 ? `+$${vNetProfit.toFixed(2)}` : `-$${Math.abs(vNetProfit).toFixed(2)}`}
                                                                                             </span>
                                                                                             <span className="text-[11px] font-mono font-bold text-neutral-700">
@@ -4139,8 +4166,11 @@ export default function ProductEditor({ productId, rates, storeSettings }: Produ
                                 updateForm('compareAt', 60);
                             }
                         }
-                        if (!isRestaurant) {
-                            if (tourStep === 2 && !formData.wholesale_active) return Swal.fire({ title: 'Acción requerida', text: 'Enciende el interruptor de Venta al Mayor.', icon: 'info', confirmButtonColor: '#171717' })
+                      if (!isRestaurant) {
+                            const hasWholesaleConfigured =
+                                formData.wholesale_active ||
+                                (formData.wholesale_price_usd !== null && Number(formData.wholesale_price_usd) > 0)
+                            if (tourStep === 2 && !hasWholesaleConfigured) return Swal.fire({ title: 'Acción requerida', text: 'Configura un precio al mayor o activa el mínimo individual para continuar.', icon: 'info', confirmButtonColor: '#171717' })
                         } else {
                             if (tourStep === 2 && !formData.shipping_badge_title) return Swal.fire({ title: 'Acción requerida', text: 'Elige o escribe un tiempo estimado de cocina.', icon: 'info', confirmButtonColor: '#171717' })
                         }

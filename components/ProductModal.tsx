@@ -16,6 +16,12 @@ import { ZoomIcon } from '@/components/ui/icons/ZoomIcon'
 import { TealcaIcon } from '@/components/ui/icons/TealcaIcon'
 import { buildProductShareUrl, tryNativeShareProduct } from '@/lib/products/share'
 import { feedback } from '@/app/store/useFeedBackStore'
+import WholesaleCurvePicker from './WholesaleCurvePicker'
+import {
+    normalizeWholesaleConfig,
+    resolveProductWholesalePricing,
+    type CatalogMode
+} from '@/utils/wholesale'
 
 const ProductReviewsSection = dynamic(
     () => import('@/components/reviews/ProductReviewsSection'),
@@ -373,14 +379,20 @@ interface ProductModalProps {
     activePromoContext?: any
     storeConfig?: any
     isFavorite?: boolean // 🚀 ASEGÚRATE DE QUE ESTA LÍNEA ESTÉ AQUÍ
+    catalogMode?: CatalogMode
 }
 
-export default function ProductModal({ isOpen, onClose, product, currency, rates, promotions = [], activePromoContext, storeConfig, isFavorite = false }: ProductModalProps) {
+export default function ProductModal({ isOpen, onClose, product, currency, rates, promotions = [], activePromoContext, storeConfig, isFavorite = false, catalogMode = 'retail' }: ProductModalProps) {
     const addItem = useCart(state => state.addItem)
 
 
     // 🚀 INYECCIÓN DEL CEREBRO DE TOKENS
     const activeTheme = useMemo(() => normalizeThemeConfig(storeConfig?.theme_config), [storeConfig?.theme_config])
+    const wholesaleConfig = useMemo(
+        () => normalizeWholesaleConfig(storeConfig?.wholesale_config, storeConfig?.store_type),
+        [storeConfig?.wholesale_config, storeConfig?.store_type]
+    )
+    const isWholesaleView = catalogMode === 'wholesale' && storeConfig?.store_type !== 'restaurant'
 
     // 🚀 LECTOR GEOMÉTRICO (The Tight Wrapper Math)
     const mediaRatio = activeTheme.layout?.card_media?.ratio || 'aspect-[4/5]';
@@ -650,49 +662,108 @@ export default function ProductModal({ isOpen, onClose, product, currency, rates
         }, applicablePromos[0]);
     }, [product, promotions, activePromoContext, isOpen]);
 
-    // 🚀 MOTOR DE PRECIOS Y UI (Suspendido cuando está cerrado)
+
+  // 🚀 MOTOR DE PRECIOS Y UI (Soporta Detal, Campañas y Showroom Mayorista)
     const pricing = useMemo(() => {
-        if (!isOpen || !product) return { listPrice: 0, cashPrice: 0, priceInBs: 0, hasDiscount: false, exactSavings: 0, compareAt: 0, isPromo: false, promoPercent: 0, promoBadgeText: null }
+        if (!isOpen || !product) {
+            return {
+                listPrice: 0,
+                cashPrice: 0,
+                priceInBs: 0,
+                hasDiscount: false,
+                exactSavings: 0,
+                compareAt: 0,
+                isPromo: false,
+                promoPercent: 0,
+                promoBadgeText: null
+            }
+        }
+
+        const specificVariant =
+            selectedColor && selectedSize && variants.length > 0
+                ? variants.find(v => v.color_name === selectedColor && v.size === selectedSize) || null
+                : null
+
+        if (isWholesaleView) {
+            const w = resolveProductWholesalePricing(product, specificVariant, wholesaleConfig)
+            const listPrice = w.wholesaleListPrice
+            const cashPrice = w.wholesaleCashPrice
+            const compareAt =
+                wholesaleConfig.show_retail_comparison && w.retailListPrice > listPrice
+                    ? w.retailListPrice
+                    : listPrice
+            const isPromo = compareAt > listPrice
+            const promoPercent = isPromo
+                ? Math.round(w.effectiveDiscountPct || ((compareAt - listPrice) / compareAt) * 100)
+                : 0
+            const exactSavings = Math.max(0, Number((listPrice - cashPrice).toFixed(2)))
+
+            const promoBadgeText =
+                w.usesIndividualRule && w.minQty
+                    ? `Tarifa Mayorista · Mín. ${w.minQty} und`
+                    : wholesaleConfig.active
+                        ? wholesaleConfig.requirement_type === 'min_amount_usd'
+                            ? `Tarifa Mayorista · Mín. ${formatUSD(wholesaleConfig.min_amount_usd)}`
+                            : `Tarifa Mayorista · Mín. ${wholesaleConfig.min_items} pzas surtidas`
+                        : 'Precio al Mayor Publicado'
+
+            return {
+                listPrice,
+                cashPrice,
+                priceInBs: listPrice * activeRate,
+                hasDiscount: exactSavings > 0.009,
+                exactSavings,
+                compareAt,
+                isPromo,
+                promoPercent,
+                promoBadgeText
+            }
+        }
 
         let targetCashPrice = Number(product.usd_cash_price || 0)
         let targetPenalty = Number(product.usd_penalty || 0)
         let targetCompareAt = Number(product.compare_at_usd || 0)
 
-        if (selectedColor && selectedSize && variants.length > 0) {
-            const specificVariant = variants.find(v => v.color_name === selectedColor && v.size === selectedSize)
-            if (specificVariant) {
-                if (specificVariant.override_usd_price !== null && specificVariant.override_usd_price !== undefined) targetCashPrice = Number(specificVariant.override_usd_price)
-                if (specificVariant.override_usd_penalty !== null && specificVariant.override_usd_penalty !== undefined) targetPenalty = Number(specificVariant.override_usd_penalty)
-                if (specificVariant.override_compare_at_usd !== null && specificVariant.override_compare_at_usd !== undefined) {
-                    targetCompareAt = Number(specificVariant.override_compare_at_usd)
-                } else {
-                    targetCompareAt = Number(product.compare_at_usd || 0)
-                }
+        if (specificVariant) {
+            if (specificVariant.override_usd_price !== null && specificVariant.override_usd_price !== undefined) targetCashPrice = Number(specificVariant.override_usd_price)
+            if (specificVariant.override_usd_penalty !== null && specificVariant.override_usd_penalty !== undefined) targetPenalty = Number(specificVariant.override_usd_penalty)
+            if (specificVariant.override_compare_at_usd !== null && specificVariant.override_compare_at_usd !== undefined) {
+                targetCompareAt = Number(specificVariant.override_compare_at_usd)
+            } else {
+                targetCompareAt = Number(product.compare_at_usd || 0)
             }
         }
 
-        let listPrice = targetCashPrice + targetPenalty;
-        if (targetCompareAt < listPrice && targetCompareAt > 0) targetCompareAt = listPrice;
+        let listPrice = targetCashPrice + targetPenalty
+        if (targetCompareAt < listPrice && targetCompareAt > 0) targetCompareAt = listPrice
 
-        let promoBadgeText = null;
+        let promoBadgeText = null
         if (bestPromo) {
             if (bestPromo.promo_type === 'percentage' && bestPromo.discount_percentage > 0) {
-                const discount = listPrice * (bestPromo.discount_percentage / 100);
-                targetCompareAt = listPrice;
-                listPrice = listPrice - discount;
-                targetCashPrice = targetCashPrice - (targetCashPrice * (bestPromo.discount_percentage / 100));
-                promoBadgeText = `Campaña ${bestPromo.title} (-${bestPromo.discount_percentage}%)`;
+                const discount = listPrice * (bestPromo.discount_percentage / 100)
+                targetCompareAt = listPrice
+                listPrice = listPrice - discount
+                targetCashPrice = targetCashPrice - (targetCashPrice * (bestPromo.discount_percentage / 100))
+                promoBadgeText = `Campaña ${bestPromo.title} (-${bestPromo.discount_percentage}%)`
             } else if (bestPromo.promo_type === 'bogo' && bestPromo.bogo_buy > 0) {
-                promoBadgeText = `Campaña ${bestPromo.title}: Lleva ${bestPromo.bogo_buy}, Paga ${bestPromo.bogo_pay}`;
+                promoBadgeText = `Campaña ${bestPromo.title}: Lleva ${bestPromo.bogo_buy}, Paga ${bestPromo.bogo_pay}`
             } else {
-                promoBadgeText = `Campaña Activa: ${bestPromo.title}`;
+                promoBadgeText = `Campaña Activa: ${bestPromo.title}`
             }
         }
 
         return {
-            listPrice, cashPrice: targetCashPrice, priceInBs: listPrice * activeRate, hasDiscount: targetPenalty > 0, exactSavings: listPrice - targetCashPrice, compareAt: targetCompareAt, isPromo: targetCompareAt > listPrice, promoPercent: targetCompareAt > listPrice ? Math.round(((targetCompareAt - listPrice) / targetCompareAt) * 100) : 0, promoBadgeText
+            listPrice,
+            cashPrice: targetCashPrice,
+            priceInBs: listPrice * activeRate,
+            hasDiscount: targetPenalty > 0,
+            exactSavings: listPrice - targetCashPrice,
+            compareAt: targetCompareAt,
+            isPromo: targetCompareAt > listPrice,
+            promoPercent: targetCompareAt > listPrice ? Math.round(((targetCompareAt - listPrice) / targetCompareAt) * 100) : 0,
+            promoBadgeText
         }
-    }, [product, activeRate, selectedColor, selectedSize, variants, bestPromo, isOpen])
+    }, [product, activeRate, selectedColor, selectedSize, variants, bestPromo, isOpen, isWholesaleView, wholesaleConfig])
 
     // --- STOCK ENGINE (Cortocircuitado) ---
     const availableColors = useMemo(() => {
@@ -1069,11 +1140,19 @@ Mi duda es la siguiente: `;
         }, 4200);
     };
 
+  const fixedProductWholesale =
+        product?.wholesale_price_usd !== null &&
+        product?.wholesale_price_usd !== undefined &&
+        Number(product?.wholesale_price_usd) > 0
+            ? Number(product.wholesale_price_usd)
+            : null;
+
     const hasWholesaleOffer = Boolean(
+        !isCompletelyOutOfStock &&
+        product?.catalog_visibility !== 'retail_only' &&
         product?.wholesale_active &&
         Number(product?.wholesale_min_qty) > 0 &&
-        Number(product?.wholesale_discount_pct) > 0 &&
-        !isCompletelyOutOfStock
+        (Number(product?.wholesale_discount_pct) > 0 || fixedProductWholesale !== null)
     );
 
     const handleApplyWholesaleQty = () => {
@@ -1126,14 +1205,72 @@ Mi duda es la siguiente: `;
         if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(15);
     };
 
-    // 💎 4. COMPONENTE POLIMÓRFICO: COMPARADOR MAYORISTA DE 2 COLUMNAS (Cero Saltos de Línea)
+    // 💎 4. COMPONENTE POLIMÓRFICO: BULK CURVE PICKER (MODO MAYORISTA) O COMPARADOR 2 COLUMNAS (DETAL)
     const renderWholesaleMatrix = (styleVariant: 'editorial' | 'brutalist' | 'modular_tech' | 'food_menu' | 'universal') => {
+        // A. MODO SHOWROOM MAYORISTA: Selector de Curva para Variantes o Atajos Rápidos para Producto Simple
+        if (isWholesaleView && !isCompletelyOutOfStock) {
+            if (variants.length > 1) {
+                return (
+                    <WholesaleCurvePicker
+                        product={product}
+                        variants={variants}
+                        wholesaleConfig={wholesaleConfig}
+                        activeRate={activeRate}
+                        cardStyle={activeTheme.layout?.card_style || 'standard'}
+                        onAdded={() => onClose()}
+                    />
+                );
+            }
+
+            const baseQuickMin = product?.wholesale_active
+                ? Math.max(2, Number(product.wholesale_min_qty || 6))
+                : wholesaleConfig.requirement_type === 'min_items'
+                    ? wholesaleConfig.min_items
+                    : 6;
+
+            const quickSteps = Array.from(new Set([3, baseQuickMin, baseQuickMin * 2]))
+                .filter((n) => n > 1 && n <= Math.max(currentMaxStock, 1))
+                .slice(0, 3);
+
+            if (quickSteps.length === 0) return null;
+
+            const isSharp = styleVariant === 'brutalist';
+
+            return (
+                <div className="flex items-center justify-between gap-2 py-2.5 border-y border-[var(--store-border)]/45">
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-[var(--store-surface-text)]">
+                        Cantidad rápida
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                        {quickSteps.map((stepQty) => (
+                            <button
+                                key={stepQty}
+                                type="button"
+                                onClick={() => setQuantity(stepQty)}
+                                className={`px-3 py-1 text-[11px] font-mono font-semibold border transition-colors cursor-pointer ${
+                                    isSharp ? 'rounded-none' : 'rounded-full'
+                                } ${
+                                    quantity === stepQty
+                                        ? 'bg-[var(--store-primary)] text-[var(--store-primary-text)] border-[var(--store-primary)]'
+                                        : 'bg-[var(--store-surface)] text-[var(--store-text-main)] border-[var(--store-border)]/70 hover:border-[var(--store-text-main)]'
+                                }`}
+                            >
+                                {stepQty} und
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        // B. MODO DETAL: Comparador B2B de 2 Columnas
         if (!hasWholesaleOffer) return null;
 
         const minQty = Number(product.wholesale_min_qty);
-        const discountPct = Number(product.wholesale_discount_pct);
-        const baseUnit = pricing.isPromo ? pricing.compareAt : pricing.listPrice;
-        const wholesaleUnit = baseUnit * (1 - discountPct / 100);
+        const wRes = resolveProductWholesalePricing(product, null, wholesaleConfig);
+        const baseUnit = wRes.retailListPrice;
+        const wholesaleUnit = wRes.wholesaleListPrice;
+        const discountPct = Math.round(wRes.effectiveDiscountPct);
         const isWholesaleApplied = quantity >= minQty;
 
         const isSharp = styleVariant === 'brutalist';
@@ -1145,7 +1282,6 @@ Mi duda es la siguiente: `;
                     className={`grid grid-cols-2 divide-x divide-[var(--store-border)]/60 overflow-hidden border-[length:var(--border-width-ui)] border-[var(--store-border)] bg-[var(--store-bg)] ${isSharp || isMinimal ? 'rounded-none' : 'rounded-[var(--radius-card)]'
                         }`}
                 >
-                    {/* Celda Izquierda: Precio Unitario / Detal */}
                     <div className="p-3.5 flex flex-col justify-between gap-1.5 bg-[var(--store-surface)]/40 min-w-0">
                         <span className={`text-[10px] font-medium text-[var(--store-surface-text)] whitespace-nowrap truncate ${isSharp ? 'font-mono uppercase' : ''}`}>
                             1 a {minQty - 1} und
@@ -1163,7 +1299,6 @@ Mi duda es la siguiente: `;
                         </span>
                     </div>
 
-                    {/* Celda Derecha: Al Mayor (Interactiva 1-Tap) */}
                     <button
                         type="button"
                         onClick={handleApplyWholesaleQty}
@@ -1177,12 +1312,14 @@ Mi duda es la siguiente: `;
                                 } ${isSharp ? 'font-mono' : ''}`}>
                                 Al Mayor ({minQty}+)
                             </span>
-                            <span
-                                className={`text-[10px] font-mono font-black tracking-tight shrink-0 ${isWholesaleApplied ? 'text-[var(--store-primary-text)]' : 'text-[var(--store-incentive)]'
-                                    }`}
-                            >
-                                -{discountPct}%
-                            </span>
+                            {discountPct > 0 && (
+                                <span
+                                    className={`text-[10px] font-mono font-black tracking-tight shrink-0 ${isWholesaleApplied ? 'text-[var(--store-primary-text)]' : 'text-[var(--store-incentive)]'
+                                        }`}
+                                >
+                                    -{discountPct}%
+                                </span>
+                            )}
                         </div>
 
                         <div className="flex items-baseline gap-1 whitespace-nowrap">
@@ -1206,7 +1343,6 @@ Mi duda es la siguiente: `;
                     </button>
                 </div>
 
-                {/* Aviso Sutil y Discreto de Inventario / Variante */}
                 <AnimatePresence>
                     {wholesaleNotice && (
                         <motion.div
@@ -1224,7 +1360,6 @@ Mi duda es la siguiente: `;
             </div>
         );
     };
-
 
     // 💎 5. COMPONENTE POLIMÓRFICO: INCENTIVO EN DIVISAS (Nivel Awwwards, Cero Barras Laterales IA)
     const renderForeignCurrencyIncentive = (
@@ -2924,8 +3059,8 @@ Mi duda es la siguiente: `;
                                                 </div>
                                             )}
 
-                                            {/* Matriz B2B Interactiva 1-Tap (100% Variables CSS Dinámicas) */}
-                                            {hasWholesaleOffer && (
+                                     {/* Matriz B2B Interactiva / Bulk Curve Picker */}
+                                            {(hasWholesaleOffer || isWholesaleView) && (
                                                 <div className="mt-5">
                                                     {renderWholesaleMatrix('universal')}
                                                 </div>

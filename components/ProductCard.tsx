@@ -18,6 +18,13 @@ pricing: {
     hasDiscount: boolean;
     promoDiscountPct?: number;
     bogoBadge?: string | null;
+    isWholesaleMode?: boolean;
+    wholesaleListPrice?: number;
+    wholesaleCashPrice?: number;
+    wholesaleRetailCompare?: number;
+    wholesaleDiscountPct?: number;
+    wholesaleMinQty?: number | null;
+    wholesaleUsesIndividualRule?: boolean;
   };
   onOpen: (product: any) => void;
   isOutOfStock?: boolean;
@@ -61,47 +68,88 @@ function ProductCardComponent({
   const fitClass = isContain ? 'object-contain p-4 md:p-5' : 'object-cover'; // Breathing Room
   const imageBgStyle = isContain && mediaConfig?.bg_color ? { backgroundColor: mediaConfig.bg_color } : {};
 
- // Cálculos financieros protegidos (Sincronizados 1:1 con Campañas Promocionales Activas y Ofertas Individuales)
-  const penalty = Number(product.usd_penalty || 0);
+// Cálculos financieros protegidos (Soporta Retail, Campañas Activas y Modo Showroom Mayorista)
+  const isWholesaleMode = Boolean(pricing.isWholesaleMode);
   const rawCashPrice = Number(product.usd_cash_price || 0);
-  const rawListPrice = rawCashPrice + penalty;
+  const rawPenalty = Number(product.usd_penalty || 0);
+  const rawListPrice = rawCashPrice + rawPenalty;
   const rawCompareAt = Number(product.compare_at_usd || 0);
 
-  const promoDiscountPct = Number(pricing.promoDiscountPct || 0);
+  const promoDiscountPct = isWholesaleMode ? 0 : Number(pricing.promoDiscountPct || 0);
   const hasCampaignDiscount = promoDiscountPct > 0;
 
-  // Si tiene descuento porcentual por campaña activa, se aplica sobre el precio de lista y el precio en divisas
-  const listPrice = hasCampaignDiscount
-    ? rawListPrice * (1 - promoDiscountPct / 100)
-    : rawListPrice;
-  const cashPrice = hasCampaignDiscount
-    ? rawCashPrice * (1 - promoDiscountPct / 100)
-    : rawCashPrice;
+  const listPrice = isWholesaleMode
+    ? Number(pricing.wholesaleListPrice ?? rawListPrice)
+    : hasCampaignDiscount
+      ? rawListPrice * (1 - promoDiscountPct / 100)
+      : rawListPrice;
 
-  // Si hay campaña porcentual activa, el precio anterior tachado pasa a ser el precio de lista original ($16,00 -> $10,56)
-  const activeCompareAt = hasCampaignDiscount
-    ? rawListPrice
-    : (rawCompareAt > rawListPrice ? rawCompareAt : rawListPrice);
+  const cashPrice = isWholesaleMode
+    ? Number(pricing.wholesaleCashPrice ?? rawCashPrice)
+    : hasCampaignDiscount
+      ? rawCashPrice * (1 - promoDiscountPct / 100)
+      : rawCashPrice;
 
-  const isPromo = hasCampaignDiscount || activeCompareAt > listPrice;
-  const promoPercent = hasCampaignDiscount
-    ? Math.round(promoDiscountPct)
-    : (isPromo ? Math.round(((activeCompareAt - listPrice) / activeCompareAt) * 100) : 0);
+  const penalty = Math.max(0, Number((listPrice - cashPrice).toFixed(2)));
+
+  const activeCompareAt = isWholesaleMode
+    ? Number(pricing.wholesaleRetailCompare || 0) > listPrice
+      ? Number(pricing.wholesaleRetailCompare)
+      : listPrice
+    : hasCampaignDiscount
+      ? rawListPrice
+      : rawCompareAt > rawListPrice
+        ? rawCompareAt
+        : rawListPrice;
+
+  const isPromo = isWholesaleMode
+    ? activeCompareAt > listPrice
+    : hasCampaignDiscount || activeCompareAt > listPrice;
+
+  const promoPercent = isWholesaleMode
+    ? isPromo
+      ? Math.round(
+          Number(pricing.wholesaleDiscountPct || 0) ||
+            ((activeCompareAt - listPrice) / activeCompareAt) * 100
+        )
+      : 0
+    : hasCampaignDiscount
+      ? Math.round(promoDiscountPct)
+      : isPromo
+        ? Math.round(((activeCompareAt - listPrice) / activeCompareAt) * 100)
+        : 0;
 
   const isTaxable = !product.is_tax_exempt;
   const taxAmountUsd = isTaxable ? listPrice * (taxPercentage / 100) : 0;
 
-  // 💎 MOTOR MAYORISTA B2B EN TARJETA (100% Datos Reales de BD)
-  const hasWholesale = Boolean(
-    product.wholesale_active &&
-    Number(product.wholesale_min_qty) > 0 &&
-    Number(product.wholesale_discount_pct) > 0 &&
-    !isOutOfStock
-  );
-  const wholesaleMinQty = Number(product.wholesale_min_qty || 6);
-  const wholesaleUnitUsd = hasWholesale
-    ? (isPromo ? activeCompareAt : listPrice) * (1 - Number(product.wholesale_discount_pct) / 100)
-    : 0;
+  // 💎 MOTOR MAYORISTA B2B EN TARJETA
+  const fixedWholesaleUsd =
+    product.wholesale_price_usd !== null &&
+    product.wholesale_price_usd !== undefined &&
+    Number(product.wholesale_price_usd) > 0
+      ? Number(product.wholesale_price_usd)
+      : null;
+
+  const hasWholesale = isWholesaleMode
+    ? Boolean(pricing.wholesaleUsesIndividualRule && pricing.wholesaleMinQty && !isOutOfStock)
+    : Boolean(
+        !isOutOfStock &&
+          product.catalog_visibility !== 'retail_only' &&
+          product.wholesale_active &&
+          Number(product.wholesale_min_qty) > 0 &&
+          (Number(product.wholesale_discount_pct) > 0 || fixedWholesaleUsd !== null)
+      );
+
+  const wholesaleMinQty = isWholesaleMode
+    ? Number(pricing.wholesaleMinQty || product.wholesale_min_qty || 6)
+    : Number(product.wholesale_min_qty || 6);
+
+  const wholesaleUnitUsd = isWholesaleMode
+    ? listPrice
+    : fixedWholesaleUsd !== null
+      ? fixedWholesaleUsd
+      : (isPromo ? activeCompareAt : listPrice) * (1 - Number(product.wholesale_discount_pct) / 100);
+
 // 🌟 PRUEBA SOCIAL O(1) (Solo visible si existen reseñas reales aprobadas)
   const ratingCount = Number(product.rating_count || 0);
   const ratingAvg = Number(product.rating_avg || 0);
@@ -959,7 +1007,12 @@ prev.pricing.priceInBs === next.pricing.priceInBs &&
     prev.pricing.cashPrice === next.pricing.cashPrice &&
     prev.pricing.discountPercent === next.pricing.discountPercent &&
     prev.pricing.promoDiscountPct === next.pricing.promoDiscountPct &&
-    prev.pricing.bogoBadge === next.pricing.bogoBadge
+    prev.pricing.bogoBadge === next.pricing.bogoBadge &&
+    prev.pricing.isWholesaleMode === next.pricing.isWholesaleMode &&
+    prev.pricing.wholesaleListPrice === next.pricing.wholesaleListPrice &&
+    prev.pricing.wholesaleCashPrice === next.pricing.wholesaleCashPrice &&
+    prev.pricing.wholesaleRetailCompare === next.pricing.wholesaleRetailCompare &&
+    prev.pricing.wholesaleDiscountPct === next.pricing.wholesaleDiscountPct
   );
 }
 

@@ -1,5 +1,10 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
+import {
+  normalizeCatalogVisibility,
+  toPositiveNumberOrNull,
+  type CatalogVisibility,
+} from '@/utils/wholesale'
 
 
 export interface FoodSelectedModifier {
@@ -41,13 +46,15 @@ export interface CartItem {
   productWholesaleActive?: boolean
   productWholesaleMinQty?: number
   productWholesaleDiscountPct?: number
+  productWholesalePriceUsd?: number | null
+  catalogVisibility?: CatalogVisibility
   requiresShipping?: boolean
   isTaxExempt?: boolean
   sku?: string | null
   foodModifiers?: FoodSelectedModifier[] | null;
   foodNotes?: string | null;
   // 🚀 ATOMIC BUNDLE ENGINE (Vínculo de Combo)
-bundleInstanceId?: string | null;
+  bundleInstanceId?: string | null;
   bundleId?: string | null;
   bundleName?: string | null;
   bundleItemRatio?: number; // 🚀 Ratio de unidades de este plato por cada 1 combo (ej: 5)
@@ -68,6 +75,7 @@ interface CartState {
   orderHistoryByStore: Record<string, SavedOrder[]>
   setActiveStore: (storeId: string) => void
   addItem: (product: any, variant?: any, quantity?: number, foodModifiers?: FoodSelectedModifier[], foodNotes?: string) => void
+  addItemsBatch: (entries: Array<{ product: any; variant?: any; quantity: number }>) => void
   addBundle: (bundle: BundleConfig, bundleItems: BundleItemInput[]) => void
   removeItem: (itemId: string) => void
   removeBundle: (bundleInstanceId: string) => void
@@ -201,6 +209,10 @@ export const useCart = create<CartState>()(
               productWholesaleActive: product.wholesale_active || false,
               productWholesaleMinQty: Number(product.wholesale_min_qty || 6),
               productWholesaleDiscountPct: Number(product.wholesale_discount_pct || 0),
+              productWholesalePriceUsd:
+                toPositiveNumberOrNull(variant?.override_wholesale_price_usd) ??
+                toPositiveNumberOrNull(product.wholesale_price_usd),
+              catalogVisibility: normalizeCatalogVisibility(product.catalog_visibility),
               requiresShipping: product.requires_shipping ?? true,
               isTaxExempt: product.is_tax_exempt ?? false,
               sku: variant?.sku || product.sku || null,
@@ -210,6 +222,86 @@ export const useCart = create<CartState>()(
 
             return syncItemsForActiveStore(state, [...state.items, newItem])
           }
+        })
+      },
+
+      // 🚀 INSERCIÓN ATÓMICA EN LOTE (Curvas de tallas/colores en 1 solo render)
+      addItemsBatch: (entries) => {
+        if (!Array.isArray(entries) || entries.length === 0) return
+
+        set((state) => {
+          const nextItems = [...state.items]
+
+          for (const entry of entries) {
+            const qty = Math.floor(Number(entry.quantity || 0))
+            if (!entry.product || qty <= 0) continue
+
+            const product = entry.product
+            const variant = entry.variant || null
+            const variantId = variant ? variant.id : null
+            const productId = product.id
+            const currentMaxStock = variant ? Number(variant.stock) : Number(product.stock || 9999)
+            if (currentMaxStock <= 0) continue
+
+            const uniqueId = `${productId}-${variantId || 'base'}-base-nonotes`
+            const existingIdx = nextItems.findIndex((i) => i.id === uniqueId)
+
+            if (existingIdx > -1) {
+              const current = nextItems[existingIdx]
+              nextItems[existingIdx] = {
+                ...current,
+                quantity: Math.min(current.quantity + qty, currentMaxStock),
+              }
+            } else {
+              const finalPrice = Number(variant?.override_usd_price ?? product.usd_cash_price ?? 0)
+
+              let displayVariantInfo: string | null = null
+              if (variant) {
+                const rawColor = (variant.color_name || '').trim()
+                const rawSize = (variant.size || '').trim()
+                const isGenericColor = !rawColor || ['talla', 'tallas', 'medida', 'medidas', 'único', 'unico', 'estándar', 'estandar'].includes(rawColor.toLowerCase())
+                const isGenericSize = !rawSize || ['única', 'unica', 'u'].includes(rawSize.toLowerCase())
+
+                if (isGenericColor && !isGenericSize) displayVariantInfo = `Talla: ${rawSize}`
+                else if (!isGenericColor && isGenericSize) displayVariantInfo = rawColor
+                else if (isGenericColor && isGenericSize) displayVariantInfo = rawSize || rawColor || null
+                else displayVariantInfo = `${rawColor} / ${rawSize}`
+              }
+
+              nextItems.push({
+                id: uniqueId,
+                productId,
+                variantId,
+                name: product.name,
+                price: finalPrice,
+                basePrice: finalPrice,
+                penalty: Number(variant?.override_usd_penalty ?? product.usd_penalty ?? 0),
+                image: variant?.variant_image || product.image_url,
+                quantity: Math.min(qty, currentMaxStock),
+                variantInfo: displayVariantInfo,
+                category: product.category,
+                maxStock: currentMaxStock,
+                compareAtPrice:
+                  variant?.override_compare_at_usd !== undefined && variant?.override_compare_at_usd !== null
+                    ? Number(variant.override_compare_at_usd)
+                    : product.compare_at_usd
+                      ? Number(product.compare_at_usd)
+                      : null,
+                productWholesaleActive: product.wholesale_active || false,
+                productWholesaleMinQty: Number(product.wholesale_min_qty || 6),
+                productWholesaleDiscountPct: Number(product.wholesale_discount_pct || 0),
+                productWholesalePriceUsd:
+                  toPositiveNumberOrNull(variant?.override_wholesale_price_usd) ??
+                  toPositiveNumberOrNull(product.wholesale_price_usd),
+                catalogVisibility: normalizeCatalogVisibility(product.catalog_visibility),
+                requiresShipping: product.requires_shipping ?? true,
+                isTaxExempt: product.is_tax_exempt ?? false,
+                sku: variant?.sku || product.sku || null,
+              })
+            }
+          }
+
+          return syncItemsForActiveStore(state, nextItems)
         })
       },
 
@@ -371,7 +463,7 @@ export const useCart = create<CartState>()(
         })
       },
 
-      reconcilePrices: (freshProducts: any[]) => {
+    reconcilePrices: (freshProducts: any[]) => {
         let hasChanges = false
 
         set((state) => {
@@ -383,6 +475,14 @@ export const useCart = create<CartState>()(
 
             let targetBasePrice = Number(fresh.usd_cash_price || 0)
             let targetPenalty = Number(fresh.usd_penalty || 0)
+          const hasWholesalePayload =
+              'wholesale_price_usd' in fresh ||
+              'wholesale_active' in fresh ||
+              'catalog_visibility' in fresh
+
+            let targetWholesalePriceUsd = hasWholesalePayload
+              ? toPositiveNumberOrNull(fresh.wholesale_price_usd)
+              : (item.productWholesalePriceUsd ?? null)
 
             if (item.variantId && fresh.product_variants && fresh.product_variants.length > 0) {
               const v = fresh.product_variants.find((variant: any) => String(variant.id) === String(item.variantId))
@@ -393,19 +493,53 @@ export const useCart = create<CartState>()(
                 if (v.override_usd_penalty !== null && v.override_usd_penalty !== undefined) {
                   targetPenalty = Number(v.override_usd_penalty)
                 }
+                if ('override_wholesale_price_usd' in v) {
+                  const variantWholesale = toPositiveNumberOrNull(v.override_wholesale_price_usd)
+                  if (variantWholesale !== null) {
+                    targetWholesalePriceUsd = variantWholesale
+                  }
+                }
               }
             }
 
             const extraCosts = item.foodModifiers ? item.foodModifiers.reduce((sum, mod) => sum + mod.priceAdjustment, 0) : 0
             const finalBasePrice = targetBasePrice + extraCosts
 
-            if (Math.abs(item.basePrice - finalBasePrice) > 0.009 || Math.abs(item.penalty - targetPenalty) > 0.009) {
+            const targetWholesaleActive = hasWholesalePayload
+              ? Boolean(fresh.wholesale_active)
+              : Boolean(item.productWholesaleActive)
+            const targetWholesaleMinQty = hasWholesalePayload
+              ? Number(fresh.wholesale_min_qty || 6)
+              : Number(item.productWholesaleMinQty || 6)
+            const targetWholesaleDiscountPct = hasWholesalePayload
+              ? Number(fresh.wholesale_discount_pct || 0)
+              : Number(item.productWholesaleDiscountPct || 0)
+            const targetVisibility = hasWholesalePayload
+              ? normalizeCatalogVisibility(fresh.catalog_visibility)
+              : normalizeCatalogVisibility(item.catalogVisibility)
+            const priceChanged =
+              Math.abs(item.basePrice - finalBasePrice) > 0.009 ||
+              Math.abs(item.penalty - targetPenalty) > 0.009
+
+            const wholesaleChanged =
+              Boolean(item.productWholesaleActive) !== targetWholesaleActive ||
+              Number(item.productWholesaleMinQty || 6) !== targetWholesaleMinQty ||
+              Number(item.productWholesaleDiscountPct || 0) !== targetWholesaleDiscountPct ||
+              (item.productWholesalePriceUsd ?? null) !== targetWholesalePriceUsd ||
+              normalizeCatalogVisibility(item.catalogVisibility) !== targetVisibility
+
+            if (priceChanged || wholesaleChanged) {
               hasChanges = true
               return {
                 ...item,
                 basePrice: finalBasePrice,
                 price: finalBasePrice,
                 penalty: targetPenalty,
+                productWholesaleActive: targetWholesaleActive,
+                productWholesaleMinQty: targetWholesaleMinQty,
+                productWholesaleDiscountPct: targetWholesaleDiscountPct,
+                productWholesalePriceUsd: targetWholesalePriceUsd,
+                catalogVisibility: targetVisibility,
               }
             }
 

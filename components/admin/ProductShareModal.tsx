@@ -141,49 +141,49 @@ export default function ProductShareModal({
     const isDraft = product.status === 'draft';
     const isOutOfStock = product.stock <= 0;
 
-    return (
+  return (
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
             <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
-                className="absolute inset-0 bg-neutral-950/40 backdrop-blur-xs"
+                className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
                 onClick={onClose}
             />
 
             <motion.div
-                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                initial={{ opacity: 0, y: 18, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 16, scale: 0.98 }}
+                exit={{ opacity: 0, y: 14, scale: 0.98 }}
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="relative w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl border border-neutral-200/70 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.2)] overflow-hidden z-10 max-h-[90dvh] flex flex-col"
+                className="relative w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-neutral-200/70 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.18)] overflow-hidden z-10 max-h-[90dvh] flex flex-col"
             >
-                {/* Cabecera */}
-                <div className="px-5 py-4 border-b border-neutral-100 flex items-center justify-between gap-3 shrink-0">
+                {/* Cabecera Editorial */}
+                <div className="px-6 py-5 border-b border-neutral-200/70 flex items-center justify-between gap-3 shrink-0">
                     <div className="min-w-0">
-                        <p className="text-[10px] font-mono font-medium uppercase tracking-widest text-neutral-400 leading-none">
-                            Compartir Producto
-                        </p>
-                        <h3 className="text-sm font-bold text-neutral-950 tracking-tight mt-1 truncate">
-                            Envío rápido a clientes y redes
+                        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block leading-none">
+                            Compartir
+                        </span>
+                        <h3 className="text-lg font-medium text-neutral-950 tracking-[-0.02em] mt-1 truncate leading-none">
+                            Enviar producto
                         </h3>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="w-8 h-8 rounded-full bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/60 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                        className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                         aria-label="Cerrar"
                     >
-                        <X size={15} strokeWidth={2.2} />
+                        <X size={14} strokeWidth={1.75} />
                     </button>
                 </div>
 
-                {/* Cuerpo */}
-                <div className="p-5 space-y-4 overflow-y-auto no-scrollbar">
-                    {/* Tarjeta Resumen del Producto */}
-                    <div className="p-3.5 rounded-xl bg-neutral-50/80 border border-neutral-200/60 flex items-center gap-3.5">
-                        <div className="w-14 h-14 rounded-xl bg-white border border-neutral-200/70 overflow-hidden shrink-0 relative flex items-center justify-center">
+                {/* Cuerpo Abierto con Líneas Capilares */}
+                <div className="px-6 py-5 space-y-5 overflow-y-auto no-scrollbar pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6">
+                    {/* Resumen del Producto (Sin Caja Anidada) */}
+                    <div className="pb-5 border-b border-neutral-100 flex items-center gap-3.5">
+                        <div className="w-14 h-14 rounded-xl bg-neutral-100 overflow-hidden shrink-0 relative flex items-center justify-center">
                             {product.image ? (
                                 <Image
                                     src={getOptimizedUrl(product.image)}
@@ -193,31 +193,31 @@ export default function ProductShareModal({
                                     className="object-cover"
                                 />
                             ) : (
-                                <Package size={18} className="text-neutral-300" />
+                                <Package size={18} strokeWidth={1.5} className="text-neutral-300" />
                             )}
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-xs font-bold text-neutral-950 leading-snug line-clamp-2">
+                            <p className="text-sm font-medium text-neutral-950 leading-snug line-clamp-2 tracking-[-0.01em]">
                                 {product.name}
                             </p>
                             {product.variantLabel && (
-                                <p className="text-[10px] font-mono text-neutral-500 truncate">
+                                <p className="text-[11px] font-mono text-neutral-400 truncate">
                                     {product.variantLabel}
                                 </p>
                             )}
                             <div className="flex items-baseline gap-2 flex-wrap pt-0.5">
-                                <span className="font-mono text-xs font-black text-neutral-950 tabular-nums">
+                                <span className="font-mono text-xs font-medium text-neutral-950 tabular-nums">
                                     {formatUSD(product.listPrice)}
                                 </span>
                                 {product.compareAtPrice &&
                                     product.compareAtPrice > product.listPrice && (
-                                        <span className="font-mono text-[10px] text-neutral-400 line-through tabular-nums">
+                                        <span className="font-mono text-[11px] text-neutral-400 line-through tabular-nums">
                                             {formatUSD(product.compareAtPrice)}
                                         </span>
                                     )}
                                 {activeRate > 0 && product.listPrice > 0 && (
-                                    <span className="font-mono text-[10px] text-neutral-500 tabular-nums">
+                                    <span className="font-mono text-[11px] text-neutral-400 tabular-nums">
                                         · {formatVES(product.listPrice * activeRate)}
                                     </span>
                                 )}
@@ -225,48 +225,48 @@ export default function ProductShareModal({
                         </div>
                     </div>
 
-                    {/* Avisos Defensivos (Borrador / Agotado) */}
+                    {/* Avisos Defensivos Discretos */}
                     {isDraft ? (
-                        <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/70 flex items-start gap-2.5 text-[11px] text-amber-900 leading-snug">
-                            <EyeOff size={14} className="text-amber-700 shrink-0 mt-0.5" />
+                        <div className="flex items-start gap-2.5 text-xs text-amber-700 leading-relaxed">
+                            <EyeOff size={14} className="shrink-0 mt-0.5" />
                             <span>
-                                Este producto está en <strong>Borrador (oculto)</strong>. Quien abra el enlace no podrá verlo hasta que lo publiques en Vitrina.
+                                Este producto está en <strong className="font-medium">Borrador</strong>. No será visible en el enlace hasta que lo publiques.
                             </span>
                         </div>
                     ) : isOutOfStock ? (
-                        <div className="p-3 rounded-xl bg-neutral-100/80 border border-neutral-200/80 flex items-start gap-2.5 text-[11px] text-neutral-700 leading-snug">
+                        <div className="flex items-start gap-2.5 text-xs text-neutral-500 leading-relaxed">
                             <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
                             <span>
-                                Esta opción tiene <strong>0 unidades</strong>. Al abrir el enlace se mostrará como &quot;Agotado&quot;.
+                                Esta opción tiene <strong className="font-medium text-neutral-900">0 unidades</strong> y se mostrará como agotada.
                             </span>
                         </div>
                     ) : null}
 
-                    {/* Enlace Directo Copiable (Instagram Stories / DM / TikTok) */}
-                    <div className="space-y-1.5">
-                        <label className="text-[10px] font-mono font-medium uppercase tracking-widest text-neutral-400 flex items-center gap-1.5">
+                    {/* Enlace Directo */}
+                    <div className="space-y-2">
+                        <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 flex items-center gap-1.5">
                             <Link2 size={11} />
-                            <span>Enlace directo (Instagram · DM · Bio)</span>
+                            <span>Enlace directo</span>
                         </label>
                         <div className="flex items-center gap-2">
-                            <div className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-neutral-50 border border-neutral-200/80 flex items-center">
-                                <span className="font-mono text-[11px] text-neutral-700 truncate select-all">
+                            <div className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-[#FAFAFB] border border-neutral-200/80 flex items-center">
+                                <span className="font-mono text-[11px] text-neutral-600 truncate select-all">
                                     {shareUrl}
                                 </span>
                             </div>
                             <button
                                 type="button"
                                 onClick={handleCopyUrl}
-                                className="h-10 px-3.5 rounded-xl bg-white hover:bg-neutral-100 border border-neutral-200/90 text-neutral-900 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shrink-0 cursor-pointer"
+                                className="h-10 px-4 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-900 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 shrink-0 cursor-pointer"
                             >
                                 {copiedUrl ? (
                                     <>
-                                        <Check size={14} className="text-emerald-600" />
-                                        <span className="text-emerald-700">Copiado</span>
+                                        <Check size={13} strokeWidth={2} />
+                                        <span>Copiado</span>
                                     </>
                                 ) : (
                                     <>
-                                        <Copy size={14} className="text-neutral-500" />
+                                        <Copy size={13} strokeWidth={1.75} className="text-neutral-500" />
                                         <span>Copiar</span>
                                     </>
                                 )}
@@ -274,33 +274,33 @@ export default function ProductShareModal({
                         </div>
                     </div>
 
-                    {/* Acciones Principales de Venta */}
-                    <div className="space-y-2 pt-1">
+                    {/* Acciones Principales Escultóricas */}
+                    <div className="space-y-2.5 pt-1">
                         <a
                             href={whatsappHref}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-full h-11 px-4 rounded-xl bg-neutral-950 hover:bg-black text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-xs"
+                            className="w-full h-11 px-5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[13px] font-medium flex items-center justify-center gap-2.5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98]"
                         >
                             <WhatsAppIcon size={15} className="fill-current shrink-0" />
-                            <span>Enviar ficha con precio por WhatsApp</span>
+                            <span>Enviar por WhatsApp</span>
                         </a>
 
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-2.5">
                             <button
                                 type="button"
                                 onClick={handleCopyPitch}
-                                className="h-10 px-3 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                className="h-10 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                             >
                                 {copiedPitch ? (
                                     <>
-                                        <Check size={13} className="text-emerald-600" />
-                                        <span className="text-emerald-700">Ficha copiada</span>
+                                        <Check size={13} strokeWidth={2} />
+                                        <span>Copiada</span>
                                     </>
                                 ) : (
                                     <>
-                                        <Copy size={13} className="text-neutral-400" />
-                                        <span>Copiar ficha texto</span>
+                                        <Copy size={13} strokeWidth={1.75} className="text-neutral-400" />
+                                        <span>Copiar ficha</span>
                                     </>
                                 )}
                             </button>
@@ -309,20 +309,20 @@ export default function ProductShareModal({
                                 <button
                                     type="button"
                                     onClick={handleNativeShare}
-                                    className="h-10 px-3 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                    className="h-10 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                                 >
-                                    <Share2 size={13} className="text-neutral-400" />
-                                    <span>Más apps...</span>
+                                    <Share2 size={13} strokeWidth={1.75} className="text-neutral-400" />
+                                    <span>Más apps</span>
                                 </button>
                             ) : (
                                 <a
                                     href={shareUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="h-10 px-3 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                                    className="h-10 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-xs font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95"
                                 >
-                                    <ExternalLink size={13} className="text-neutral-400" />
-                                    <span>Ver en tienda</span>
+                                    <ExternalLink size={13} strokeWidth={1.75} className="text-neutral-400" />
+                                    <span>Abrir tienda</span>
                                 </a>
                             )}
                         </div>

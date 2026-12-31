@@ -13,6 +13,7 @@ import { calculateCartEngine } from '@/utils/cartLogic'
 import { getSupabase } from '@/lib/supabase-client'
 import { feedback } from '@/app/store/useFeedBackStore'
 import { formatUSD, formatVES } from '@/utils/currency'
+import { normalizeWholesaleConfig, type CatalogMode } from '@/utils/wholesale'
 
 interface CheckoutProps {
     rates: { usd: number, eur: number }
@@ -26,9 +27,10 @@ interface CheckoutProps {
     affiliateCode?: string | null
     favoriteIds?: Set<string>
     campaignContext?: string | null
+    catalogMode?: CatalogMode
 }
 
-export default function FloatingCheckout({ rates, currency, phone, storeName, storeId, storeConfig, products, promotions = [], affiliateCode = null, favoriteIds = new Set(), campaignContext = null }: CheckoutProps) {
+export default function FloatingCheckout({ rates, currency, phone, storeName, storeId, storeConfig, products, promotions = [], affiliateCode = null, favoriteIds = new Set(), campaignContext = null, catalogMode = 'retail' }: CheckoutProps) {
     const activeTheme = useMemo(() => normalizeThemeConfig(storeConfig?.theme_config), [storeConfig?.theme_config])
     const items = useCart(state => state.items)
     const removeItem = useCart(state => state.removeItem)
@@ -185,7 +187,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
             try {
                 const { data: freshProducts } = await supabase
                     .from('products')
-                    .select('id, usd_cash_price, usd_penalty, status, product_variants(id, override_usd_price, override_usd_penalty)')
+                    .select('id, usd_cash_price, usd_penalty, status, wholesale_active, wholesale_min_qty, wholesale_discount_pct, wholesale_price_usd, catalog_visibility, product_variants(id, override_usd_price, override_usd_penalty, override_wholesale_price_usd)')
                     .in('id', productIds)
 
                 if (freshProducts && freshProducts.length > 0) {
@@ -288,7 +290,10 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
     const currencySymbol = '$'
     const isRestaurant = storeConfig?.store_type === 'restaurant';
 
-    const wholesale = storeConfig?.wholesale_config || { active: false, min_items: 6, discount_percentage: 15 }
+    const wholesale = useMemo(
+        () => normalizeWholesaleConfig(storeConfig?.wholesale_config, storeConfig?.store_type),
+        [storeConfig?.wholesale_config, storeConfig?.store_type]
+    )
 
     // --- 🚀 MOTOR DE RECOMENDACIONES (Cortocircuitado cuando la bolsa está cerrada) ---
     const recommendedProducts = useMemo(() => {
@@ -362,7 +367,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
         return calculateCartEngine(items, promotions, isStrictTax, wholesale);
     }, [items, promotions, isStrictTax, wholesale]);
 
-    const { wholesaleDiscountList, wholesaleDiscountCash } = cartEngine;
+    const { wholesaleDiscountList, wholesaleDiscountCash, wholesaleSummary } = cartEngine;
 
     // 💎 MOTOR DE AGRUPACIÓN DE BOLSA (Cortocircuitado cuando !isOpen y O(1) sin items.find)
     const displayGroups = useMemo(() => {
@@ -428,13 +433,9 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
         return groups;
     }, [isOpen, cartEngine.processedItems]);
 
-    const globalEligibleCount = items.reduce((acc, item) => {
-        return !item.productWholesaleActive ? acc + item.quantity : acc;
-    }, 0);
+    const isWholesaleActive = wholesaleSummary.isGlobalUnlocked;
 
-    const isWholesaleActive = wholesale.active && globalEligibleCount >= wholesale.min_items;
-
-  const afterItemDiscountsList = Math.max(0, cartEngine.finalBsModeUSD - wholesaleDiscountList);
+    const afterItemDiscountsList = Math.max(0, cartEngine.finalBsModeUSD - wholesaleDiscountList);
     const afterItemDiscountsCash = Math.max(0, cartEngine.finalCashModeUSD - wholesaleDiscountCash);
 
     const affiliate = storeConfig?.affiliate_config || { active: false, buyer_discount_pct: 0 };
@@ -632,12 +633,54 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                         transition={{ type: "spring", damping: 26, stiffness: 220 }}
                         layout
                         className={`fixed z-50 ${isRestaurant
-                                ? 'bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-[var(--store-bg)] via-[var(--store-bg)]/90 to-transparent pointer-events-none pb-[calc(1rem+env(safe-area-inset-bottom))]'
-                                : cardStyle === 'editorial'
-                                    ? 'bottom-5 left-4 right-4 md:hidden'
-                                    : 'bottom-0 left-0 right-0 md:hidden'
+                            ? 'bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-[var(--store-bg)] via-[var(--store-bg)]/90 to-transparent pointer-events-none pb-[calc(1rem+env(safe-area-inset-bottom))]'
+                            : cardStyle === 'editorial'
+                                ? 'bottom-5 left-4 right-4 md:hidden'
+                                : 'bottom-0 left-0 right-0 md:hidden'
                             }`}
                     >
+
+                        {/* 💎 MICRO-RIEL DE PROGRESO MAYORISTA EN DOCK MÓVIL */}
+                        {!isRestaurant && items.length > 0 && wholesale.active && (catalogMode === 'wholesale' || wholesaleSummary.eligibleItemsCount > 0) && (
+                            <div
+                                onClick={() => setIsOpen(true)}
+                                className={`w-full bg-[var(--store-surface)]/95 backdrop-blur-xl border-t border-[var(--store-border)]/50 px-4 py-1.5 cursor-pointer select-none ${cardStyle === 'editorial' ? 'rounded-t-2xl mb-1 border border-[var(--store-border)]/50 rounded-b-2xl' : ''
+                                    }`}
+                            >
+                                <div className="flex items-center justify-between gap-2 text-[10px] leading-none mb-1.5">
+                                    <span
+                                        style={{ color: wholesaleSummary.isGlobalUnlocked ? 'var(--store-incentive)' : 'var(--store-text-main)' }}
+                                        className="font-semibold truncate"
+                                    >
+                                        {wholesaleSummary.isGlobalUnlocked
+                                            ? wholesaleSummary.appliedSavingsListUsd > 0
+                                                ? `Tarifa mayorista activa · Ahorras ${formatUSD(wholesaleSummary.appliedSavingsListUsd)}`
+                                                : 'Tarifa mayorista activa'
+                                            : wholesaleSummary.requirementType === 'min_amount_usd'
+                                                ? `Agrega ${formatUSD(wholesaleSummary.missing)} más para precio mayorista`
+                                                : `Agrega ${wholesaleSummary.missing} ${wholesaleSummary.missing === 1 ? 'pieza más' : 'piezas más'} para precio mayorista`}
+                                    </span>
+                                    <span className="font-mono font-bold text-[var(--store-surface-text)] tabular-nums shrink-0">
+                                        {wholesaleSummary.requirementType === 'min_amount_usd'
+                                            ? `${formatUSD(wholesaleSummary.current)}/${formatUSD(wholesaleSummary.target)}`
+                                            : `${wholesaleSummary.current}/${wholesaleSummary.target}`}
+                                    </span>
+                                </div>
+                                <div className="w-full h-[2px] bg-[var(--store-border)]/50 rounded-full overflow-hidden">
+                                    <motion.div
+                                        initial={false}
+                                        animate={{ width: `${wholesaleSummary.progressPct}%` }}
+                                        transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+                                        style={{
+                                            backgroundColor: wholesaleSummary.isGlobalUnlocked
+                                                ? 'var(--store-incentive)'
+                                                : 'var(--store-primary)'
+                                        }}
+                                        className="h-full rounded-full"
+                                    />
+                                </div>
+                            </div>
+                        )}
                         {isRestaurant ? (
                             /* PÍLDORA FLOTANTE FOODTECH EN ESCRITORIO */
                             <div className="hidden md:block fixed bottom-6 right-8 z-50 pointer-events-auto">
@@ -1083,8 +1126,8 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                             animate="visible"
                             exit="exit"
                             className={`relative bg-[var(--store-bg)] w-full md:w-[460px] md:h-full h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.22)] md:border-l border-[var(--store-border)]/45 ${bagTheme.isSharp
-                                    ? 'rounded-none'
-                                    : 'rounded-t-[24px] md:rounded-t-none md:rounded-l-[24px]'
+                                ? 'rounded-none'
+                                : 'rounded-t-[24px] md:rounded-t-none md:rounded-l-[24px]'
                                 }`}
                         >
                             {/* HEADER POLIMÓRFICO (Paso 1 adopta la identidad de la plantilla; Paso 2 se aísla en Inter) */}
@@ -1166,22 +1209,24 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                 </div>
                             )}
 
-                            {/* PROGRESS BAR MAYORISTA (Solo Paso 1 con artículos y Retail) */}
+                          {/* PROGRESS BAR MAYORISTA (Soporta Piezas Surtidas, Monto USD y Precios Fijos) */}
                             {step === 1 && items.length > 0 && wholesale.active && !isRestaurant && (
                                 <div className={`bg-[var(--store-surface)] px-5 md:px-6 py-3 shrink-0 border-b ${bagTheme.dividerClass}`}>
                                     <div className="flex justify-between items-end mb-2">
                                         <span className="text-[10px] font-bold text-[var(--store-surface-text)] uppercase tracking-widest flex items-center gap-1.5">
                                             <Percent size={11} />
-                                            {isWholesaleActive ? 'Descuento Mayorista Activo' : 'Beneficio al Mayor'}
+                                            {isWholesaleActive ? 'Tarifa Mayorista Activa' : 'Meta Mayorista'}
                                         </span>
                                         <span className="text-xs font-mono font-bold text-[var(--store-text-main)] tabular-nums">
-                                            {globalEligibleCount} / {wholesale.min_items}
+                                            {wholesaleSummary.requirementType === 'min_amount_usd'
+                                                ? `${formatUSD(wholesaleSummary.current)} / ${formatUSD(wholesaleSummary.target)}`
+                                                : `${wholesaleSummary.current} / ${wholesaleSummary.target} pzas`}
                                         </span>
                                     </div>
                                     <div className={`w-full bg-[var(--store-border)]/50 h-1.5 overflow-hidden ${bagTheme.isSharp ? 'rounded-none' : 'rounded-full'}`}>
                                         <motion.div
                                             initial={{ width: 0 }}
-                                            animate={{ width: `${Math.min(100, (globalEligibleCount / wholesale.min_items) * 100)}%` }}
+                                            animate={{ width: `${wholesaleSummary.progressPct}%` }}
                                             style={{
                                                 backgroundColor: isWholesaleActive ? 'var(--store-incentive)' : 'var(--store-primary)'
                                             }}
@@ -1193,8 +1238,12 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                         className="text-[11px] font-medium mt-2 leading-snug"
                                     >
                                         {isWholesaleActive
-                                            ? `Tienes ${wholesale.discount_percentage}% de descuento aplicado en tu compra.`
-                                            : `Agrega ${wholesale.min_items - globalEligibleCount} ${wholesale.min_items - globalEligibleCount === 1 ? 'pieza más' : 'piezas más'} para activar ${wholesale.discount_percentage}% de descuento.`}
+                                            ? wholesaleSummary.appliedSavingsListUsd > 0
+                                                ? `Tarifa al mayor aplicada. Estás ahorrando ${formatUSD(wholesaleSummary.appliedSavingsListUsd)} en tu pedido.`
+                                                : 'Tarifa mayorista activa en tu pedido.'
+                                            : wholesaleSummary.requirementType === 'min_amount_usd'
+                                                ? `Agrega ${formatUSD(wholesaleSummary.missing)} más para activar precios al mayor${wholesaleSummary.projectedSavingsListUsd > 0 ? ` (ahorrarías ${formatUSD(wholesaleSummary.projectedSavingsListUsd)})` : ''}.`
+                                                : `Agrega ${wholesaleSummary.missing} ${wholesaleSummary.missing === 1 ? 'pieza más' : 'piezas más'} para activar precios al mayor${wholesaleSummary.projectedSavingsListUsd > 0 ? ` (ahorrarías ${formatUSD(wholesaleSummary.projectedSavingsListUsd)})` : ''}.`}
                                     </p>
                                 </div>
                             )}
@@ -1412,10 +1461,10 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                                                 <div className="flex justify-between items-start gap-2">
                                                                                     <h3
                                                                                         className={`text-[var(--store-text-main)] line-clamp-2 leading-snug pr-1 ${bagTheme.isEditorial
-                                                                                                ? 'font-heading text-[15px] font-normal tracking-wide'
-                                                                                                : bagTheme.isHardware || bagTheme.isBrutalist
-                                                                                                    ? 'text-xs md:text-[13px] font-bold uppercase tracking-tight'
-                                                                                                    : 'text-xs md:text-[13.5px] font-semibold tracking-tight'
+                                                                                            ? 'font-heading text-[15px] font-normal tracking-wide'
+                                                                                            : bagTheme.isHardware || bagTheme.isBrutalist
+                                                                                                ? 'text-xs md:text-[13px] font-bold uppercase tracking-tight'
+                                                                                                : 'text-xs md:text-[13.5px] font-semibold tracking-tight'
                                                                                             }`}
                                                                                     >
                                                                                         {item.name}
@@ -1527,10 +1576,10 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                         <div className="flex items-baseline justify-between mb-4">
                                                             <h3
                                                                 className={`text-[var(--store-text-main)] ${bagTheme.isEditorial
-                                                                        ? 'font-heading text-lg font-normal tracking-wide'
-                                                                        : bagTheme.isHardware || bagTheme.isBrutalist
-                                                                            ? 'font-mono text-xs font-bold uppercase tracking-widest'
-                                                                            : 'text-sm font-bold tracking-tight'
+                                                                    ? 'font-heading text-lg font-normal tracking-wide'
+                                                                    : bagTheme.isHardware || bagTheme.isBrutalist
+                                                                        ? 'font-mono text-xs font-bold uppercase tracking-widest'
+                                                                        : 'text-sm font-bold tracking-tight'
                                                                     }`}
                                                             >
                                                                 También te podría interesar
@@ -1655,7 +1704,7 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                                 <span className="text-xs font-bold text-[var(--store-text-main)] tracking-tight leading-snug">
                                                                     {activeFxPaymentSummary}
                                                                 </span>
-                                                              <span className="text-[11px] font-normal text-[var(--store-surface-text)] mt-0.5 leading-snug">
+                                                                <span className="text-[11px] font-normal text-[var(--store-surface-text)] mt-0.5 leading-snug">
                                                                     Tu total baja a{' '}
                                                                     <strong className="font-mono font-bold text-[var(--store-incentive)] tabular-nums">
                                                                         {formatUSD(step1CashUSD)}
@@ -1765,12 +1814,14 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                         setIsWhatsAppInterception(true);
                                                         changeStep(3);
                                                     }}
+                                                    catalogMode={catalogMode}
+                                                    onContinueShopping={handleCloseModal}
                                                     onBack={() => changeStep(1)}
                                                 />
                                             </motion.div>
                                         </motion.div>
                                     )}
-                                  {/* --- PASO 3: ÉXITO (Con Scroll Seguro en Móviles Compactos) --- */}
+                                    {/* --- PASO 3: ÉXITO (Con Scroll Seguro en Móviles Compactos) --- */}
                                     {step === 3 && (
                                         <motion.div
                                             key="step-3"
@@ -1795,9 +1846,8 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                             animate={{ scale: 1, opacity: 1, y: 0 }}
                                                             exit={{ scale: 0.96, opacity: 0, y: -12 }}
                                                             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                                                            className={`bg-[var(--store-surface)] w-full max-w-sm p-7 md:p-9 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.12)] border border-[var(--store-border)]/50 flex flex-col items-center text-center overflow-hidden ${
-                                                                bagTheme.isSharp ? 'rounded-none' : 'rounded-3xl'
-                                                            }`}
+                                                            className={`bg-[var(--store-surface)] w-full max-w-sm p-7 md:p-9 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.12)] border border-[var(--store-border)]/50 flex flex-col items-center text-center overflow-hidden ${bagTheme.isSharp ? 'rounded-none' : 'rounded-3xl'
+                                                                }`}
                                                         >
                                                             <div className="w-16 h-16 bg-[var(--store-primary)]/10 rounded-full flex items-center justify-center mb-5">
                                                                 <AlertCircle size={30} className="text-[var(--store-text-main)]" strokeWidth={2} />
@@ -1892,11 +1942,10 @@ export default function FloatingCheckout({ rates, currency, phone, storeName, st
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         onClick={() => setHasClickedWhatsApp(true)}
-                                                        className={`w-full px-6 py-3.5 rounded-[var(--radius-btn)] font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 active:scale-[0.98] border border-[var(--store-border)]/60 ${
-                                                            hasClickedWhatsApp
+                                                        className={`w-full px-6 py-3.5 rounded-[var(--radius-btn)] font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 active:scale-[0.98] border border-[var(--store-border)]/60 ${hasClickedWhatsApp
                                                                 ? 'bg-[var(--store-surface)] text-[var(--store-text-main)] hover:border-[var(--store-text-main)]'
                                                                 : 'bg-[var(--store-primary)] text-[var(--store-primary-text)] hover:opacity-90 border-transparent'
-                                                        }`}
+                                                            }`}
                                                     >
                                                         {hasClickedWhatsApp ? <Check size={16} className="text-[var(--store-incentive)]" strokeWidth={2.5} /> : <MessageCircle size={16} />}
                                                         <span>{hasClickedWhatsApp ? 'Mensaje Enviado (Reenviar)' : 'Enviar a WhatsApp'}</span>

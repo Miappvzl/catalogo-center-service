@@ -585,46 +585,41 @@ export default function QuickPricingModal({
         }
     }
 
-    return (
+   return (
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
-            {/* Backdrop ligero GPU-friendly */}
             <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
-                className="absolute inset-0 bg-neutral-950/40 backdrop-blur-xs"
+                className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
                 onClick={() => !saving && onClose()}
             />
 
-            {/* Contenedor Modal (Bottom Sheet en Mobile · Modal Ejecutivo en Desktop) */}
             <motion.div
-                initial={{ opacity: 0, y: 24, scale: 0.99 }}
+                initial={{ opacity: 0, y: 20, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 20, scale: 0.99 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="relative w-full max-w-3xl bg-[#FAFAFC] rounded-t-2xl sm:rounded-2xl border border-neutral-200/80 shadow-[0_24px_60px_rgba(0,0,0,0.18)] flex flex-col max-h-[92dvh] sm:max-h-[88vh] overflow-hidden z-10 will-change-transform"
+                exit={{ opacity: 0, y: 16, scale: 0.985 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="relative w-full max-w-3xl bg-white rounded-t-3xl sm:rounded-2xl border border-neutral-200/70 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.2)] flex flex-col max-h-[92dvh] sm:max-h-[88vh] overflow-hidden z-10 will-change-transform"
             >
-                {/* CABECERA STICKY DEL MODAL */}
-                <div className="px-4 sm:px-6 py-4 bg-white border-b border-neutral-200/70 flex items-center justify-between gap-3 shrink-0">
-                    <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-neutral-100 border border-neutral-200/70 overflow-hidden shrink-0 relative flex items-center justify-center">
+                {/* CABECERA EDITORIAL */}
+                <div className="px-6 py-5 border-b border-neutral-200/70 flex items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 relative flex items-center justify-center">
                             {product.image ? (
                                 <Image src={getOptimizedUrl(product.image)} alt={product.name} fill sizes="40px" className="object-cover" />
                             ) : (
-                                <DollarSign size={16} className="text-neutral-400" />
+                                <DollarSign size={16} strokeWidth={1.5} className="text-neutral-400" />
                             )}
                         </div>
                         <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <h3 className="font-bold text-sm text-neutral-950 truncate">{product.name}</h3>
-                                <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-neutral-100 border border-neutral-200/70 font-mono text-[9px] font-bold uppercase tracking-wider text-neutral-600 shrink-0">
-                                    {hasVariants ? `${product.variants.length} Variantes` : 'Producto Único'}
-                                </span>
-                            </div>
-                            <p className="text-[11px] text-neutral-500 truncate mt-0.5">
-                                Configuración rápida de precio, margen operativo, oferta y costo unitario
-                            </p>
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block leading-none">
+                                Precios y Margen · {hasVariants ? `${product.variants.length} variantes` : 'Producto único'}
+                            </span>
+                            <h3 className="font-medium text-base sm:text-lg text-neutral-950 tracking-[-0.02em] truncate mt-1 leading-none">
+                                {product.name}
+                            </h3>
                         </div>
                     </div>
 
@@ -632,586 +627,501 @@ export default function QuickPricingModal({
                         type="button"
                         disabled={saving}
                         onClick={onClose}
-                        className="p-1.5 rounded-full bg-neutral-100 hover:bg-neutral-200/80 text-neutral-500 hover:text-neutral-950 transition-colors cursor-pointer shrink-0"
+                        className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        aria-label="Cerrar"
                     >
-                        <X size={16} strokeWidth={2.2} />
+                        <X size={14} strokeWidth={1.75} />
                     </button>
                 </div>
 
-                {/* SELECTOR DE ALCANCE POLIMÓRFICO (Solo si el producto tiene Variantes) */}
+                {/* PESTAÑAS DE ALCANCE (SOLO SI HAY VARIANTES — SIN CAJA CONTENEDORA) */}
                 {hasVariants && (
-                    <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-neutral-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
-                        <span className="text-[11px] font-bold text-neutral-700">
-                            ¿Dónde deseas aplicar los precios y el costo?
-                        </span>
-                        <div className="flex bg-neutral-100 p-0.5 rounded-xl border border-neutral-200/70">
-                            <button
-                                type="button"
-                                onClick={() => setEditScope('base')}
-                                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                    editScope === 'base'
-                                        ? 'bg-white text-neutral-950 shadow-2xs border border-neutral-200/60'
-                                        : 'text-neutral-500 hover:text-neutral-900'
-                                }`}
-                            >
-                                <Layers size={12} />
-                                <span>Todo el producto ({product.variants.length})</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setEditScope('variant')}
-                                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                                    editScope === 'variant'
-                                        ? 'bg-white text-neutral-950 shadow-2xs border border-neutral-200/60'
-                                        : 'text-neutral-500 hover:text-neutral-900'
-                                }`}
-                            >
-                                <Box size={12} />
-                                <span>Por Talla / Variante</span>
-                                {math.variantsBelowCost.length > 0 && (
-                                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                                )}
-                            </button>
-                        </div>
+                    <div className="px-6 border-b border-neutral-200/70 flex items-center gap-6 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setEditScope('base')}
+                            className={`relative py-3 text-xs transition-colors cursor-pointer inline-flex items-center gap-2 ${
+                                editScope === 'base'
+                                    ? 'text-neutral-950 font-medium'
+                                    : 'text-neutral-400 hover:text-neutral-700 font-normal'
+                            }`}
+                        >
+                            <span>Todo el producto ({product.variants.length})</span>
+                            {editScope === 'base' && (
+                                <motion.div
+                                    layoutId="qp-scope-underline"
+                                    transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                                    className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-neutral-950"
+                                />
+                            )}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setEditScope('variant')}
+                            className={`relative py-3 text-xs transition-colors cursor-pointer inline-flex items-center gap-2 ${
+                                editScope === 'variant'
+                                    ? 'text-neutral-950 font-medium'
+                                    : 'text-neutral-400 hover:text-neutral-700 font-normal'
+                            }`}
+                        >
+                            <span>Por talla / variante</span>
+                            {math.variantsBelowCost.length > 0 && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                            )}
+                            {editScope === 'variant' && (
+                                <motion.div
+                                    layoutId="qp-scope-underline"
+                                    transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                                    className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-neutral-950"
+                                />
+                            )}
+                        </button>
                     </div>
                 )}
 
-                {/* CUERPO SCROLLEABLE DEL MODAL */}
-                <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 no-scrollbar">
+                {/* CUERPO SCROLLEABLE ABIERTO */}
+                <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6 space-y-6 no-scrollbar">
 
                     {editScope === 'base' ? (
-                        /* =========================================================================
-                           MODO 1: PRECIO Y COSTO GENERAL DEL PRODUCTO (APLICABLE A TODO EL ARTÍCULO)
-                           ========================================================================= */
                         <>
-                            <div className="bg-white p-4 sm:p-5 rounded-xl border border-neutral-200/70 space-y-4">
-                                {/* Grilla Simétrica de 4 Campos (Precio, Margen, Tachado, Costo) */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
-                                    {/* 1. Precio de Venta */}
-                                    <div>
-                                        <div className="h-4 flex items-center justify-between gap-1 mb-1.5">
-                                            <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider truncate">
-                                                1. Precio de Venta *
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePriceHelp(activePriceHelp === 'base' ? null : 'base')}
-                                                className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-mono font-bold transition-colors shrink-0 cursor-pointer border ${
-                                                    activePriceHelp === 'base'
-                                                        ? 'bg-neutral-950 text-white border-neutral-950'
-                                                        : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-500 border-neutral-200/80'
-                                                }`}
-                                            >
-                                                ?
-                                            </button>
-                                        </div>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                            <NumberInput
-                                                min="0"
-                                                value={baseDraft.price}
-                                                onChangeValue={(val) => updateBaseField('price', val)}
-                                                placeholder="0.00"
-                                                className="w-full bg-neutral-50/70 border border-neutral-200/80 hover:border-neutral-300 focus:bg-white focus:border-neutral-950 rounded-xl pl-6 pr-2.5 py-2 text-xs font-bold text-neutral-900 outline-none transition-all font-mono text-left tabular-nums"
-                                            />
-                                        </div>
-                                        <span className="text-[10px] text-neutral-400 font-medium mt-1 block truncate">
-                                            Precio principal del artículo
-                                        </span>
-                                    </div>
-
-                                    {/* 2. Margen Operativo */}
-                                    <div>
-                                        <div className="h-4 flex items-center justify-between gap-1 mb-1.5">
-                                            <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider truncate">
-                                                2. Margen Operativo
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePriceHelp(activePriceHelp === 'penalty' ? null : 'penalty')}
-                                                className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-mono font-bold transition-colors shrink-0 cursor-pointer border ${
-                                                    activePriceHelp === 'penalty'
-                                                        ? 'bg-neutral-950 text-white border-neutral-950'
-                                                        : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-500 border-neutral-200/80'
-                                                }`}
-                                            >
-                                                ?
-                                            </button>
-                                        </div>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                            <NumberInput
-                                                min="0"
-                                                value={baseDraft.penalty}
-                                                onChangeValue={(val) => updateBaseField('penalty', val)}
-                                                placeholder="0.00 (Opcional)"
-                                                className="w-full bg-neutral-50/70 border border-neutral-200/80 hover:border-neutral-300 focus:bg-white focus:border-neutral-950 rounded-xl pl-6 pr-2.5 py-2 text-xs font-bold text-neutral-900 outline-none transition-all font-mono text-left tabular-nums"
-                                            />
-                                        </div>
-                                        <span className="text-[10px] text-neutral-400 font-medium mt-1 block truncate">
-                                            {math.markup > 0 ? <>Lista: <b className="text-neutral-700 font-mono">${math.listPrice.toFixed(2)}</b></> : 'Opcional · Diferencial'}
-                                        </span>
-                                    </div>
-
-                                    {/* 3. Precio Tachado */}
-                                    <div>
-                                        <div className="h-4 flex items-center justify-between gap-1 mb-1.5">
-                                            <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider truncate">
-                                                3. Precio Tachado
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActivePriceHelp(activePriceHelp === 'compare' ? null : 'compare')}
-                                                className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-mono font-bold transition-colors shrink-0 cursor-pointer border ${
-                                                    activePriceHelp === 'compare'
-                                                        ? 'bg-neutral-950 text-white border-neutral-950'
-                                                        : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-500 border-neutral-200/80'
-                                                }`}
-                                            >
-                                                ?
-                                            </button>
-                                        </div>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                            <NumberInput
-                                                min="0"
-                                                value={baseDraft.compareAt}
-                                                onChangeValue={(val) => updateBaseField('compareAt', val)}
-                                                placeholder="0.00 (Opcional)"
-                                                className={`w-full bg-neutral-50/70 border hover:border-neutral-300 focus:bg-white rounded-xl pl-6 pr-14 py-2 text-xs font-bold text-neutral-900 outline-none transition-all font-mono text-left tabular-nums ${
-                                                    math.isCompareAtInvalid
-                                                        ? 'border-amber-400 ring-2 ring-amber-400/15 focus:border-amber-500'
-                                                        : 'border-neutral-200/80 focus:border-neutral-950'
-                                                }`}
-                                            />
-                                            {math.isCompareAtValid && !math.hasCampaignOverride && (
-                                                <span className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 font-mono text-[9px] font-bold">
-                                                    -{math.promoDiscountPercent}%
-                                                </span>
-                                            )}
-                                        </div>
-                                        <span className="text-[10px] text-neutral-400 font-medium mt-1 block truncate">
-                                            {math.listPrice > 0 ? <>Mayor a <b className="text-neutral-700 font-mono">${math.listPrice.toFixed(2)}</b></> : 'Opcional · Oferta'}
-                                        </span>
-                                    </div>
-
-                                    {/* 4. Costo por Unidad */}
-                                    <div>
-                                        <div className="h-4 flex items-center justify-between gap-1 mb-1.5">
-                                            <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider truncate">
-                                                4. Costo por Unidad
-                                            </label>
-                                            <span className="text-[9px] font-mono text-neutral-400 shrink-0">Privado</span>
-                                        </div>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                            <NumberInput
-                                                min="0"
-                                                value={baseDraft.cost}
-                                                onChangeValue={(val) => updateBaseField('cost', val)}
-                                                placeholder="0.00 (Opcional)"
-                                                className="w-full bg-neutral-50/70 border border-neutral-200/80 hover:border-neutral-300 focus:bg-white focus:border-neutral-950 rounded-xl pl-6 pr-2.5 py-2 text-xs font-bold text-neutral-900 outline-none transition-all font-mono text-left tabular-nums"
-                                            />
-                                        </div>
-                                        <span className="text-[10px] text-neutral-400 font-medium mt-1 block truncate">
-                                            Lo que te cuesta a ti
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {/* Panel de Ayuda Contextual (?) */}
-                                <AnimatePresence initial={false}>
-                                    {activePriceHelp && (
-                                        <motion.div
-                                            key={activePriceHelp}
-                                            initial={{ height: 0, opacity: 0 }}
-                                            animate={{ height: 'auto', opacity: 1 }}
-                                            exit={{ height: 0, opacity: 0 }}
-                                            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                            className="overflow-hidden will-change-[height,opacity]"
-                                        >
-                                            <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200/80 flex items-start justify-between gap-3 text-xs">
-                                                <div className="space-y-0.5">
-                                                    {activePriceHelp === 'base' && (
-                                                        <>
-                                                            <p className="font-bold text-neutral-900">1. Precio de Venta</p>
-                                                            <p className="text-neutral-600 leading-relaxed">
-                                                                Es el precio base de tu producto. Si no utilizas margen operativo adicional, este será el único precio del artículo para cualquier método de pago (convertido automáticamente a Bolívares a tasa BCV).
-                                                            </p>
-                                                        </>
-                                                    )}
-                                                    {activePriceHelp === 'penalty' && (
-                                                        <>
-                                                            <p className="font-bold text-neutral-900">2. Margen Operativo (Opcional)</p>
-                                                            <p className="text-neutral-600 leading-relaxed">
-                                                                Úsalo solo si manejas un precio de lista general mayor a tu precio promocional en divisas. Si manejas un solo precio, déjalo vacío o en 0.
-                                                            </p>
-                                                        </>
-                                                    )}
-                                                    {activePriceHelp === 'compare' && (
-                                                        <>
-                                                            <p className="font-bold text-neutral-900">3. Precio Tachado (Opcional)</p>
-                                                            <p className="text-neutral-600 leading-relaxed">
-                                                                Úsalo para mostrar una oferta visual (ej. Antes $40, Ahora $30). Solo debe superar al precio de vitrina actual (${math.listPrice.toFixed(2)}).
-                                                            </p>
-                                                        </>
-                                                    )}
-                                                </div>
-                                                <button type="button" onClick={() => setActivePriceHelp(null)} className="p-1 text-neutral-400 hover:text-neutral-900 rounded-md cursor-pointer">
-                                                    <X size={13} />
-                                                </button>
-                                            </div>
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
-
-                                {/* Barra de Rentabilidad en Vivo (Ganancia Libre + Margen %) */}
-                                <div className="p-3.5 rounded-xl bg-neutral-50/70 border border-neutral-200/70 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                                    <div className="flex items-center justify-between sm:justify-start sm:gap-4">
-                                        <div>
-                                            <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                                                Tu Ganancia Libre
-                                            </span>
-                                            {math.hasCost && math.cashPrice > 0 && math.netProfitCash !== null ? (
-                                                <div className="flex items-center gap-2 mt-0.5">
-                                                    <span className={`w-2 h-2 rounded-full shrink-0 ${
-                                                        math.netProfitCash < 0 ? 'bg-rose-500' : math.netProfitCash === 0 ? 'bg-neutral-400' : 'bg-emerald-500'
-                                                    }`} />
-                                                    <span className={`font-mono text-lg font-black tabular-nums leading-none ${
-                                                        math.netProfitCash < 0 ? 'text-rose-600' : math.netProfitCash === 0 ? 'text-neutral-700' : 'text-emerald-600'
-                                                    }`}>
-                                                        {math.netProfitCash >= 0 ? `+$${math.netProfitCash.toFixed(2)}` : `-$${Math.abs(math.netProfitCash).toFixed(2)}`}
-                                                    </span>
-                                                    <span className="text-[10px] text-neutral-400 font-medium">
-                                                        sobre ${math.cashPrice.toFixed(2)}
-                                                    </span>
-                                                </div>
-                                            ) : math.hasCost && math.cashPrice === 0 ? (
-                                                <span className="text-xs font-bold text-amber-700 mt-0.5 block">
-                                                    Falta el 1. Precio de Venta
-                                                </span>
-                                            ) : (
-                                                <span className="text-xs text-neutral-400 font-medium mt-0.5 block">
-                                                    Ingresa el 4. Costo por Unidad para ver tu ganancia
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="sm:pl-4 sm:border-l border-neutral-200/70 flex items-center justify-between">
-                                        <div>
-                                            <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                                                Margen de Ganancia
-                                            </span>
-                                            {math.hasCost && math.cashPrice > 0 && math.grossMarginCashPct !== null ? (
-                                                <div className="flex items-baseline gap-2 mt-0.5">
-                                                    <span className={`font-mono text-lg font-black tabular-nums leading-none ${
-                                                        math.grossMarginCashPct < 0
-                                                            ? 'text-rose-600'
-                                                            : math.grossMarginCashPct < 10
-                                                                ? 'text-amber-600'
-                                                                : 'text-neutral-900'
-                                                    }`}>
-                                                        {math.grossMarginCashPct > 0 ? `${math.grossMarginCashPct}%` : math.grossMarginCashPct === 0 ? '0%' : 'Sin margen'}
-                                                    </span>
-                                                    <span className="text-[10px] text-neutral-400 font-medium">
-                                                        {math.isTaxableStore
-                                                            ? (product.isTaxExempt ? 'Exento de IVA' : 'Calculado sin IVA')
-                                                            : 'Porcentaje libre para ti'}
-                                                    </span>
-                                                </div>
-                                            ) : math.hasCost && math.cashPrice === 0 && math.unitCost ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateBaseField('price', Math.ceil(math.unitCost! / 0.8))}
-                                                    className="mt-1 px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-black text-white text-[10px] font-mono font-bold transition-colors cursor-pointer"
-                                                >
-                                                    Sugerir ${Math.ceil(math.unitCost / 0.8).toFixed(2)} (+20%)
-                                                </button>
-                                            ) : (
-                                                <span className="text-xs font-mono text-neutral-300 font-bold mt-0.5 block">—</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Opción para propagar y limpiar overrides en variantes si existen */}
-                                {hasVariants && math.variantsWithCustomValues.length > 0 && (
-                                    <label className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-start gap-2.5 cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={resetOverridesOnBaseSave}
-                                            onChange={(e) => setResetOverridesOnBaseSave(e.target.checked)}
-                                            className="mt-0.5 w-4 h-4 accent-neutral-950 rounded cursor-pointer shrink-0"
-                                        />
-                                        <div className="text-xs text-amber-950 leading-snug">
-                                            <b>Aplicar a todas las {product.variants.length} variantes por igual:</b> Tienes {math.variantsWithCustomValues.length} {math.variantsWithCustomValues.length === 1 ? 'variante con precio/costo propio' : 'variantes con precio/costo propio'}. Marca esta casilla si quieres borrar sus valores individuales para que todas hereden estos montos generales.
-                                        </div>
-                                    </label>
-                                )}
-
-                                {/* 🚨 ESCUDO DE ALERTAS ROJAS CON "¿QUÉ HACER?" */}
-                                {(math.lossScenarios.length > 0 || math.variantsBelowCost.length > 0) && (
-                                    <div className="p-3.5 rounded-xl bg-rose-50/85 border border-rose-200/80 space-y-2.5">
-                                        {math.lossScenarios.map(sc => {
-                                            const isGuideOpen = openWhatToDoId === sc.id
-                                            return (
-                                                <div key={sc.id} className="space-y-1.5">
-                                                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                                                        <div className="flex items-start gap-2 text-xs text-rose-900">
-                                                            <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
-                                                            <p className="leading-snug flex-1">
-                                                                <b>{sc.title}:</b> {sc.summary}{' '}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setOpenWhatToDoId(isGuideOpen ? null : sc.id)}
-                                                                    className="font-bold underline underline-offset-2 text-rose-700 hover:text-black transition-colors cursor-pointer whitespace-nowrap ml-1"
-                                                                >
-                                                                    {isGuideOpen ? 'Ocultar ayuda' : '¿Qué hacer?'}
-                                                                </button>
-                                                            </p>
-                                                        </div>
-
-                                                        {sc.suggestedBasePrice && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    const newBase = sc.suggestedBasePrice!
-                                                                    updateBaseField('price', newBase)
-                                                                    const newList = newBase + math.markup
-                                                                    if (math.rawCompareAt > 0 && math.rawCompareAt <= newList) {
-                                                                        updateBaseField('compareAt', Math.ceil(newList * 1.15))
-                                                                    }
-                                                                    setOpenWhatToDoId(null)
-                                                                }}
-                                                                className="px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-bold whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
-                                                            >
-                                                                Subir precio a ${sc.suggestedBasePrice.toFixed(2)}
-                                                            </button>
-                                                        )}
-
-                                                        {sc.suggestedWholesalePct !== null && sc.suggestedWholesalePct !== undefined && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setBaseDraft(prev => ({
-                                                                        ...prev,
-                                                                        wholesaleActive: true,
-                                                                        wholesaleDiscountPct: sc.suggestedWholesalePct!
-                                                                    }))
-                                                                    setOpenWhatToDoId(null)
-                                                                }}
-                                                                className="px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-bold whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
-                                                            >
-                                                                Fijar mayorista en {sc.suggestedWholesalePct}%
-                                                            </button>
-                                                        )}
-                                                    </div>
-
-                                                    <AnimatePresence initial={false}>
-                                                        {isGuideOpen && (
-                                                            <motion.div
-                                                                initial={{ height: 0, opacity: 0 }}
-                                                                animate={{ height: 'auto', opacity: 1 }}
-                                                                exit={{ height: 0, opacity: 0 }}
-                                                                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                                                className="overflow-hidden will-change-[height,opacity]"
-                                                            >
-                                                                <div className="ml-5 p-2.5 rounded-lg bg-white border border-rose-200 text-[11px] text-neutral-700 leading-relaxed">
-                                                                    💡 <b>Solución:</b> {sc.whatToDo}
-                                                                </div>
-                                                            </motion.div>
-                                                        )}
-                                                    </AnimatePresence>
-                                                </div>
-                                            )
-                                        })}
-
-                                        {math.variantsBelowCost.length > 0 && (() => {
-                                            const firstBad = math.variantsBelowCost[0]
-                                            const badPrice = firstBad.overridePrice ?? math.cashPrice
-                                            const badCost = firstBad.overrideCost ?? math.unitCost ?? 0
-                                            return (
-                                                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-rose-900">
-                                                    <div className="flex items-start gap-2">
-                                                        <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
-                                                        <p className="leading-snug">
-                                                            <b>Variante bajo costo:</b> La variante <b>&quot;{firstBad.color} ({firstBad.size})&quot;</b> se vende a <b className="font-mono">${badPrice.toFixed(2)}</b> pero cuesta <b className="font-mono">${badCost.toFixed(2)}</b>.
-                                                        </p>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setActiveVariantId(firstBad.variantId)
-                                                            setEditScope('variant')
-                                                        }}
-                                                        className="px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-bold whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
-                                                    >
-                                                        Ir a esa variante →
-                                                    </button>
-                                                </div>
-                                            )
-                                        })()}
-                                    </div>
-                                )}
-
-                                {/* 🟠 ALERTA ÁMBAR 1: Margen Operativo supera al Precio de Venta */}
-                                {math.cashPrice > 0 && math.markup > math.cashPrice && (
-                                    <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-                                        <div className="flex items-start gap-2 text-xs text-amber-950">
-                                            <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
-                                            <p className="leading-snug">
-                                                <b>¿El Margen Operativo (${math.markup.toFixed(2)}) es correcto?</b> Es mayor que el precio del producto (${math.cashPrice.toFixed(2)}) y sube el precio en vitrina a <b className="font-mono">${math.listPrice.toFixed(2)}</b>. Recuerda que este campo es en <b>dólares ($)</b>, no en Bolívares ni la tasa BCV.
-                                            </p>
-                                        </div>
+                            {/* 4 CAMPOS SIMÉTRICOS */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+                                {/* 1. Precio de Venta */}
+                                <div>
+                                    <div className="h-4 flex items-center justify-between gap-1 mb-2">
+                                        <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500 truncate">
+                                            Precio venta *
+                                        </label>
                                         <button
                                             type="button"
-                                            onClick={() => updateBaseField('penalty', '')}
-                                            className="px-3 py-1.5 bg-white hover:bg-neutral-100 text-amber-950 border border-amber-300 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
+                                            onClick={() => setActivePriceHelp(activePriceHelp === 'base' ? null : 'base')}
+                                            className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-mono transition-colors shrink-0 cursor-pointer border ${
+                                                activePriceHelp === 'base'
+                                                    ? 'bg-neutral-950 text-white border-neutral-950'
+                                                    : 'bg-white hover:border-neutral-950 text-neutral-400 border-neutral-200'
+                                            }`}
                                         >
-                                            Quitar margen
+                                            ?
                                         </button>
                                     </div>
-                                )}
-
-                                {/* 🟠 ALERTA ÁMBAR 2: Precio Tachado menor o igual al Precio en Vitrina */}
-                                {math.isCompareAtInvalid && !math.hasCampaignOverride && (
-                                    <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/90 space-y-2">
-                                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-                                            <div className="flex items-start gap-2 text-xs text-amber-950">
-                                                <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
-                                                <p className="leading-snug">
-                                                    <b>La oferta no se mostrará en tu tienda:</b> El precio tachado (<b className="font-mono">${math.rawCompareAt.toFixed(2)}</b>) debe ser mayor al precio de vitrina (<b className="font-mono">${math.listPrice.toFixed(2)}</b>).{' '}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setOpenWhatToDoId(openWhatToDoId === 'base_cmp' ? null : 'base_cmp')}
-                                                        className="font-bold underline underline-offset-2 text-amber-800 hover:text-black transition-colors cursor-pointer whitespace-nowrap ml-1"
-                                                    >
-                                                        {openWhatToDoId === 'base_cmp' ? 'Ocultar ayuda' : '¿Qué hacer?'}
-                                                    </button>
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    updateBaseField('compareAt', math.suggestedCompareAt)
-                                                    setOpenWhatToDoId(null)
-                                                }}
-                                                className="px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-bold whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
-                                            >
-                                                Ajustar a ${math.suggestedCompareAt.toFixed(2)}
-                                            </button>
-                                        </div>
-
-                                        <AnimatePresence initial={false}>
-                                            {openWhatToDoId === 'base_cmp' && (
-                                                <motion.div
-                                                    initial={{ height: 0, opacity: 0 }}
-                                                    animate={{ height: 'auto', opacity: 1 }}
-                                                    exit={{ height: 0, opacity: 0 }}
-                                                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                                    className="overflow-hidden will-change-[height,opacity]"
-                                                >
-                                                    <div className="ml-5 p-2.5 rounded-lg bg-white border border-amber-200/80 text-[11px] text-amber-900 leading-relaxed">
-                                                        💡 <b>¿Por qué pasa esto?</b> El precio público del producto es <b>${math.listPrice.toFixed(2)}</b>. Para mostrar una rebaja real, el Precio Tachado tiene que superar los <b>${math.listPrice.toFixed(2)}</b> (por ejemplo, <b>${math.suggestedCompareAt.toFixed(2)}</b>), o déjalo vacío si no está en oferta.
-                                                    </div>
-                                                </motion.div>
-                                            )}
-                                        </AnimatePresence>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                        <NumberInput
+                                            min="0"
+                                            value={baseDraft.price}
+                                            onChangeValue={(val) => updateBaseField('price', val)}
+                                            placeholder="0.00"
+                                            className="w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl pl-6 pr-3 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors text-left tabular-nums"
+                                        />
                                     </div>
-                                )}
+                                </div>
+
+                                {/* 2. Margen Operativo */}
+                                <div>
+                                    <div className="h-4 flex items-center justify-between gap-1 mb-2">
+                                        <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500 truncate">
+                                            Margen op.
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => setActivePriceHelp(activePriceHelp === 'penalty' ? null : 'penalty')}
+                                            className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-mono transition-colors shrink-0 cursor-pointer border ${
+                                                activePriceHelp === 'penalty'
+                                                    ? 'bg-neutral-950 text-white border-neutral-950'
+                                                    : 'bg-white hover:border-neutral-950 text-neutral-400 border-neutral-200'
+                                            }`}
+                                        >
+                                            ?
+                                        </button>
+                                    </div>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                        <NumberInput
+                                            min="0"
+                                            value={baseDraft.penalty}
+                                            onChangeValue={(val) => updateBaseField('penalty', val)}
+                                            placeholder="Opcional"
+                                            className="w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl pl-6 pr-3 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors text-left tabular-nums"
+                                        />
+                                    </div>
+                                    {math.markup > 0 && (
+                                        <span className="text-[10px] font-mono text-neutral-400 mt-1.5 block tabular-nums">
+                                            Lista: ${math.listPrice.toFixed(2)}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* 3. Precio Tachado */}
+                                <div>
+                                    <div className="h-4 flex items-center justify-between gap-1 mb-2">
+                                        <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500 truncate">
+                                            Tachado
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => setActivePriceHelp(activePriceHelp === 'compare' ? null : 'compare')}
+                                            className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-mono transition-colors shrink-0 cursor-pointer border ${
+                                                activePriceHelp === 'compare'
+                                                    ? 'bg-neutral-950 text-white border-neutral-950'
+                                                    : 'bg-white hover:border-neutral-950 text-neutral-400 border-neutral-200'
+                                            }`}
+                                        >
+                                            ?
+                                        </button>
+                                    </div>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                        <NumberInput
+                                            min="0"
+                                            value={baseDraft.compareAt}
+                                            onChangeValue={(val) => updateBaseField('compareAt', val)}
+                                            placeholder="Opcional"
+                                            className={`w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border rounded-xl pl-6 pr-12 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors text-left tabular-nums ${
+                                                math.isCompareAtInvalid
+                                                    ? 'border-amber-400 focus:border-amber-500'
+                                                    : 'border-neutral-200/80 focus:border-neutral-950'
+                                            }`}
+                                        />
+                                        {math.isCompareAtValid && !math.hasCampaignOverride && (
+                                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] text-neutral-500">
+                                                -{math.promoDiscountPercent}%
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* 4. Costo por Unidad */}
+                                <div>
+                                    <div className="h-4 flex items-center justify-between gap-1 mb-2">
+                                        <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500 truncate">
+                                            Costo und.
+                                        </label>
+                                        <span className="text-[9px] font-mono text-neutral-400 shrink-0">Privado</span>
+                                    </div>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                        <NumberInput
+                                            min="0"
+                                            value={baseDraft.cost}
+                                            onChangeValue={(val) => updateBaseField('cost', val)}
+                                            placeholder="Opcional"
+                                            className="w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl pl-6 pr-3 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors text-left tabular-nums"
+                                        />
+                                    </div>
+                                </div>
                             </div>
 
-                            {/* TARJETA NEGRA COMPACTA: VISTA PREVIA EN VITRINA */}
-                            <div className="bg-neutral-950 text-white rounded-xl border border-neutral-800/90 overflow-hidden">
-                                <div className="px-4 py-2.5 bg-white/[0.03] border-b border-neutral-800/80 flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                        <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-neutral-300">
-                                            Vista previa en tu catálogo
+                            {/* Ayuda Contextual Discreta */}
+                            <AnimatePresence initial={false}>
+                                {activePriceHelp && (
+                                    <motion.div
+                                        key={activePriceHelp}
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: 'auto', opacity: 1 }}
+                                        exit={{ height: 0, opacity: 0 }}
+                                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                                        className="overflow-hidden"
+                                    >
+                                        <div className="p-3.5 rounded-xl bg-[#FAFAFB] border border-neutral-200/70 flex items-start justify-between gap-3 text-xs">
+                                            <p className="text-neutral-600 leading-relaxed">
+                                                {activePriceHelp === 'base' && (
+                                                    <>
+                                                        <strong className="font-medium text-neutral-950">Precio de venta:</strong> Valor principal del producto. Si no usas margen operativo, aplica igual para todos los métodos de pago.
+                                                    </>
+                                                )}
+                                                {activePriceHelp === 'penalty' && (
+                                                    <>
+                                                        <strong className="font-medium text-neutral-950">Margen operativo:</strong> Diferencial en USD sobre el precio base cuando manejas precio de lista distinto al precio en divisas.
+                                                    </>
+                                                )}
+                                                {activePriceHelp === 'compare' && (
+                                                    <>
+                                                        <strong className="font-medium text-neutral-950">Precio tachado:</strong> Valor anterior para mostrar rebaja visual. Debe superar al precio en vitrina (${math.listPrice.toFixed(2)}).
+                                                    </>
+                                                )}
+                                            </p>
+                                            <button type="button" onClick={() => setActivePriceHelp(null)} className="text-neutral-400 hover:text-neutral-950 cursor-pointer shrink-0">
+                                                <X size={13} />
+                                            </button>
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            {/* CINTA ABIERTA DE RENTABILIDAD Y VISTA PREVIA (SIN CAJAS NEGRAS PESADAS) */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 border-y border-neutral-200/70 divide-y lg:divide-y-0 lg:divide-x divide-neutral-200/70">
+                                {/* Col 1: En vitrina */}
+                                <div className="py-4 pr-4">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                        En vitrina
+                                    </span>
+                                    <div className="flex items-baseline gap-1.5 mt-1">
+                                        <span className="font-mono text-lg font-medium text-neutral-950 tabular-nums">
+                                            ${math.finalStoreListPrice.toFixed(2)}
                                         </span>
+                                        {math.finalStoreCompareAt > math.finalStoreListPrice && (
+                                            <span className="font-mono text-[11px] text-neutral-400 line-through tabular-nums">
+                                                ${math.finalStoreCompareAt.toFixed(2)}
+                                            </span>
+                                        )}
                                     </div>
-                                    <span className="text-[10px] font-mono font-bold text-neutral-400 bg-white/5 px-2 py-0.5 rounded border border-white/10 tabular-nums">
-                                        {storeContext.rateLabel}: Bs. {storeContext.activeRate.toFixed(2)}
+                                    <span className="text-[10px] font-mono text-neutral-400 tabular-nums block mt-0.5">
+                                        Bs. {math.refBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-neutral-800/80">
-                                    <div className="p-4 flex flex-col justify-between space-y-2">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-400">
-                                                Precio en Vitrina
-                                            </span>
-                                            {math.promoDiscountPercent > 0 && (
-                                                <span className="px-2 py-0.5 rounded bg-rose-500 text-white font-mono text-[9px] font-black uppercase">
-                                                    -{math.promoDiscountPercent}% OFF
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div>
-                                            <div className="flex items-baseline gap-2 flex-wrap">
-                                                <span className="text-2xl font-black font-mono tracking-tight text-white tabular-nums">
-                                                    ${math.finalStoreListPrice.toFixed(2)}
-                                                </span>
-                                                {math.finalStoreCompareAt > math.finalStoreListPrice && (
-                                                    <span className="text-xs font-mono font-semibold text-neutral-500 line-through tabular-nums">
-                                                        ${math.finalStoreCompareAt.toFixed(2)}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <p className="text-[11px] font-mono font-bold text-neutral-400 tabular-nums">
-                                                Bs. {math.refBs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                            </p>
-                                        </div>
-                                    </div>
+                                {/* Col 2: En divisas */}
+                                <div className="py-4 pl-4 lg:px-4">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                        {math.markup > 0 ? 'En divisas' : 'Modalidad'}
+                                    </span>
+                                    <p className="font-mono text-lg font-medium text-neutral-950 tabular-nums mt-1">
+                                        ${math.finalStoreCashPrice.toFixed(2)}
+                                    </p>
+                                    <span className="text-[10px] text-neutral-400 block mt-0.5">
+                                        {math.effectiveFxSavings > 0
+                                            ? `Ahorro $${math.effectiveFxSavings.toFixed(2)} (-${math.discountPercent}%)`
+                                            : 'Precio único'}
+                                    </span>
+                                </div>
 
-                                    <div className="p-4 flex flex-col justify-between space-y-2 bg-white/[0.01]">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-400">
-                                                {math.markup > 0 ? 'Etiqueta Promocional en Divisas' : 'Modalidad de Cobro'}
-                                            </span>
-                                            {math.effectiveFxSavings > 0 && (
-                                                <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono text-[9px] font-bold uppercase">
-                                                    Ahorra ${math.effectiveFxSavings.toFixed(2)} (-{math.discountPercent}%)
+                                {/* Col 3: Ganancia libre */}
+                                <div className="py-4 pr-4 lg:px-4">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                        Ganancia libre
+                                    </span>
+                                    {math.hasCost && math.cashPrice > 0 && math.netProfitCash !== null ? (
+                                        <>
+                                            <p className={`font-mono text-lg font-medium tabular-nums mt-1 flex items-center gap-1.5 ${
+                                                math.netProfitCash < 0 ? 'text-rose-600' : 'text-neutral-950'
+                                            }`}>
+                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                    math.netProfitCash < 0 ? 'bg-rose-500' : math.netProfitCash === 0 ? 'bg-neutral-300' : 'bg-emerald-600'
+                                                }`} />
+                                                <span>
+                                                    {math.netProfitCash >= 0 ? `+$${math.netProfitCash.toFixed(2)}` : `-$${Math.abs(math.netProfitCash).toFixed(2)}`}
                                                 </span>
-                                            )}
-                                        </div>
-                                        <div>
-                                            {math.markup > 0 ? (
-                                                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                                                    <span className="text-xs font-mono font-bold">
-                                                        En divisas: <strong className="text-white font-black">${math.finalStoreCashPrice.toFixed(2)}</strong>
-                                                    </span>
-                                                </div>
-                                            ) : (
-                                                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-neutral-300">
-                                                    <span className="text-xs font-mono font-semibold">
-                                                        Precio único: <strong className="text-white font-bold">${math.finalStoreCashPrice.toFixed(2)}</strong>
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
+                                            </p>
+                                            <span className="text-[10px] text-neutral-400 block mt-0.5">
+                                                sobre ${math.cashPrice.toFixed(2)}
+                                            </span>
+                                        </>
+                                    ) : math.hasCost && math.cashPrice === 0 ? (
+                                        <span className="text-xs font-medium text-amber-700 mt-1.5 block">
+                                            Indica precio
+                                        </span>
+                                    ) : (
+                                        <span className="font-mono text-lg text-neutral-300 mt-1 block">—</span>
+                                    )}
+                                </div>
+
+                                {/* Col 4: Margen */}
+                                <div className="py-4 pl-4">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                        Margen
+                                    </span>
+                                    {math.hasCost && math.cashPrice > 0 && math.grossMarginCashPct !== null ? (
+                                        <>
+                                            <p className={`font-mono text-lg font-medium tabular-nums mt-1 ${
+                                                math.grossMarginCashPct < 0
+                                                    ? 'text-rose-600'
+                                                    : math.grossMarginCashPct < 10
+                                                        ? 'text-amber-700'
+                                                        : 'text-neutral-950'
+                                            }`}>
+                                                {math.grossMarginCashPct > 0 ? `${math.grossMarginCashPct}%` : math.grossMarginCashPct === 0 ? '0%' : 'Pérdida'}
+                                            </p>
+                                            <span className="text-[10px] text-neutral-400 block mt-0.5">
+                                                {math.isTaxableStore ? (product.isTaxExempt ? 'Exento IVA' : 'Sin IVA') : `${storeContext.rateLabel} Bs.${storeContext.activeRate.toFixed(2)}`}
+                                            </span>
+                                        </>
+                                    ) : math.hasCost && math.cashPrice === 0 && math.unitCost ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => updateBaseField('price', Math.ceil(math.unitCost! / 0.8))}
+                                            className="mt-1.5 h-7 px-3 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[10px] font-mono transition-colors cursor-pointer"
+                                        >
+                                            Sugerir ${Math.ceil(math.unitCost / 0.8).toFixed(2)}
+                                        </button>
+                                    ) : (
+                                        <span className="font-mono text-lg text-neutral-300 mt-1 block">—</span>
+                                    )}
                                 </div>
                             </div>
+
+                            {/* Propagar a todas las variantes */}
+                            {hasVariants && math.variantsWithCustomValues.length > 0 && (
+                                <label className="p-3.5 rounded-xl bg-[#FAFAFB] border border-neutral-200/80 flex items-start gap-3 cursor-pointer select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={resetOverridesOnBaseSave}
+                                        onChange={(e) => setResetOverridesOnBaseSave(e.target.checked)}
+                                        className="mt-0.5 w-4 h-4 accent-neutral-950 rounded cursor-pointer shrink-0"
+                                    />
+                                    <span className="text-xs text-neutral-600 leading-relaxed">
+                                        <strong className="font-medium text-neutral-950">Unificar en todas las variantes:</strong> borrar valores propios de {math.variantsWithCustomValues.length} {math.variantsWithCustomValues.length === 1 ? 'variante' : 'variantes'} para que hereden estos precios.
+                                    </span>
+                                </label>
+                            )}
+
+                            {/* ALERTAS DE PÉRDIDA CON SOLUCIÓN EN 1 CLIC */}
+                            {(math.lossScenarios.length > 0 || math.variantsBelowCost.length > 0) && (
+                                <div className="p-4 rounded-xl bg-rose-50/50 border border-rose-200/70 space-y-3">
+                                    {math.lossScenarios.map(sc => {
+                                        const isGuideOpen = openWhatToDoId === sc.id
+                                        return (
+                                            <div key={sc.id} className="space-y-2">
+                                                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+                                                    <div className="flex items-start gap-2 text-xs text-rose-900">
+                                                        <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
+                                                        <p className="leading-relaxed flex-1">
+                                                            <strong className="font-medium">{sc.title}:</strong> {sc.summary}{' '}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setOpenWhatToDoId(isGuideOpen ? null : sc.id)}
+                                                                className="underline underline-offset-2 text-rose-700 hover:text-neutral-950 cursor-pointer whitespace-nowrap ml-1"
+                                                            >
+                                                                {isGuideOpen ? 'Ocultar' : '¿Qué hacer?'}
+                                                            </button>
+                                                        </p>
+                                                    </div>
+
+                                                    {sc.suggestedBasePrice && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const newBase = sc.suggestedBasePrice!
+                                                                updateBaseField('price', newBase)
+                                                                const newList = newBase + math.markup
+                                                                if (math.rawCompareAt > 0 && math.rawCompareAt <= newList) {
+                                                                    updateBaseField('compareAt', Math.ceil(newList * 1.15))
+                                                                }
+                                                                setOpenWhatToDoId(null)
+                                                            }}
+                                                            className="h-8 px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-medium whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
+                                                        >
+                                                            Subir a ${sc.suggestedBasePrice.toFixed(2)}
+                                                        </button>
+                                                    )}
+
+                                                    {sc.suggestedWholesalePct !== null && sc.suggestedWholesalePct !== undefined && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setBaseDraft(prev => ({
+                                                                    ...prev,
+                                                                    wholesaleActive: true,
+                                                                    wholesaleDiscountPct: sc.suggestedWholesalePct!
+                                                                }))
+                                                                setOpenWhatToDoId(null)
+                                                            }}
+                                                            className="h-8 px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-medium whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
+                                                        >
+                                                            Mayorista en {sc.suggestedWholesalePct}%
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                <AnimatePresence initial={false}>
+                                                    {isGuideOpen && (
+                                                        <motion.div
+                                                            initial={{ height: 0, opacity: 0 }}
+                                                            animate={{ height: 'auto', opacity: 1 }}
+                                                            exit={{ height: 0, opacity: 0 }}
+                                                            transition={{ duration: 0.16 }}
+                                                            className="overflow-hidden"
+                                                        >
+                                                            <p className="ml-5 pt-1 text-[11px] text-neutral-600 leading-relaxed">
+                                                                {sc.whatToDo}
+                                                            </p>
+                                                        </motion.div>
+                                                    )}
+                                                </AnimatePresence>
+                                            </div>
+                                        )
+                                    })}
+
+                                    {math.variantsBelowCost.length > 0 && (() => {
+                                        const firstBad = math.variantsBelowCost[0]
+                                        const badPrice = firstBad.overridePrice ?? math.cashPrice
+                                        const badCost = firstBad.overrideCost ?? math.unitCost ?? 0
+                                        return (
+                                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs text-rose-900">
+                                                <div className="flex items-start gap-2">
+                                                    <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
+                                                    <p className="leading-snug">
+                                                        Variante <strong className="font-medium">&quot;{firstBad.color} ({firstBad.size})&quot;</strong> en pérdida (${badPrice.toFixed(2)} vs costo ${badCost.toFixed(2)}).
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setActiveVariantId(firstBad.variantId)
+                                                        setEditScope('variant')
+                                                    }}
+                                                    className="h-8 px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-medium whitespace-nowrap transition-all shrink-0 cursor-pointer"
+                                                >
+                                                    Revisar variante
+                                                </button>
+                                            </div>
+                                        )
+                                    })()}
+                                </div>
+                            )}
+
+                            {/* ALERTA ÁMBAR 1: Margen Operativo > Precio */}
+                            {math.cashPrice > 0 && math.markup > math.cashPrice && (
+                                <div className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+                                    <div className="flex items-start gap-2 text-xs text-amber-900">
+                                        <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                                        <p className="leading-relaxed">
+                                            El margen operativo (${math.markup.toFixed(2)}) supera al precio base (${math.cashPrice.toFixed(2)}). Recuerda ingresarlo en USD.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => updateBaseField('penalty', '')}
+                                        className="h-8 px-3.5 rounded-full bg-white border border-amber-300 text-amber-900 text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        Quitar margen
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* ALERTA ÁMBAR 2: Tachado inválido */}
+                            {math.isCompareAtInvalid && !math.hasCampaignOverride && (
+                                <div className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+                                    <div className="flex items-start gap-2 text-xs text-amber-900">
+                                        <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                                        <p className="leading-relaxed">
+                                            El precio tachado (${math.rawCompareAt.toFixed(2)}) debe superar al precio en vitrina (${math.listPrice.toFixed(2)}) para mostrarse como oferta.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            updateBaseField('compareAt', math.suggestedCompareAt)
+                                            setOpenWhatToDoId(null)
+                                        }}
+                                        className="h-8 px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        Ajustar a ${math.suggestedCompareAt.toFixed(2)}
+                                    </button>
+                                </div>
+                            )}
                         </>
                     ) : (
                         /* =========================================================================
-                           MODO 2: EDICIÓN POR TALLA / VARIANTE CON CONMUTADOR RÁPIDO EN VIVO
+                           MODO 2: EDICIÓN POR TALLA / VARIANTE (ESTÁNDAR EDITORIAL)
                            ========================================================================= */
                         activeVariant && vMath && (
-                            <div className="space-y-4">
-                                {/* Tira Horizontal de Píldoras de Variantes (Salto en 0ms sin cerrar el modal) */}
-                                <div className="bg-white p-3 rounded-xl border border-neutral-200/70 space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-neutral-500">
-                                            Selecciona la variante a configurar ({variantsDraft.length})
-                                        </span>
-                                        <span className="text-[10px] font-mono text-neutral-400">
-                                            Base general: ${math.cashPrice.toFixed(2)}
-                                            {math.unitCost !== null ? ` · Costo base: $${math.unitCost.toFixed(2)}` : ''}
-                                        </span>
+                            <div className="space-y-6">
+                                {/* Selector de Variantes en Píldoras Limpias */}
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                                        <span>Variantes ({variantsDraft.length})</span>
+                                        <span>Base: ${math.cashPrice.toFixed(2)}</span>
                                     </div>
 
                                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -1238,365 +1148,297 @@ export default function QuickPricingModal({
                                                         setActiveVariantId(v.variantId)
                                                         setOpenWhatToDoId(null)
                                                     }}
-                                                    className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
+                                                    className={`shrink-0 h-8 px-3.5 rounded-full text-xs transition-all flex items-center gap-1.5 border cursor-pointer ${
                                                         isSelected
-                                                            ? 'bg-neutral-950 text-white border-neutral-950 shadow-xs'
+                                                            ? 'bg-neutral-950 text-white border-neutral-950 font-medium'
                                                             : isVarLoss
-                                                                ? 'bg-rose-50 text-rose-800 border-rose-200 hover:border-rose-400'
+                                                                ? 'bg-rose-50/70 text-rose-700 border-rose-200 font-medium'
                                                                 : hasAnyOverride
-                                                                    ? 'bg-amber-50/70 text-amber-950 border-amber-200/80 hover:border-amber-400'
-                                                                    : 'bg-neutral-50 text-neutral-700 border-neutral-200/70 hover:bg-neutral-100'
+                                                                    ? 'bg-neutral-100 text-neutral-950 border-neutral-300 font-medium'
+                                                                    : 'bg-white text-neutral-600 border-neutral-200/80 hover:border-neutral-400 font-normal'
                                                     }`}
                                                 >
                                                     {v.hex && v.hex !== 'transparent' && v.hex !== '#transparent' && (
                                                         <span
-                                                            className="w-2.5 h-2.5 rounded-full border border-white/40 shrink-0"
+                                                            className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0"
                                                             style={getVariantSwatchStyle(v.hex)}
                                                         />
                                                     )}
                                                     <span className="truncate max-w-[130px]">{cleanLabel}</span>
-                                                    {isVarLoss && (
-                                                        <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="En pérdida" />
-                                                    )}
+                                                    {isVarLoss && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />}
                                                 </button>
                                             )
                                         })}
                                     </div>
                                 </div>
 
-                                {/* Editor de los 4 Campos de la Variante Seleccionada */}
-                                <div className="bg-white p-4 sm:p-5 rounded-xl border border-neutral-200/70 space-y-4">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-100">
-                                        <div className="flex items-center gap-2">
-                                            {activeVariant.hex && activeVariant.hex !== 'transparent' && activeVariant.hex !== '#transparent' && (
-                                                <span
-                                                    className="w-3.5 h-3.5 rounded-full border border-neutral-300 shrink-0"
-                                                    style={getVariantSwatchStyle(activeVariant.hex)}
-                                                />
-                                            )}
-                                            <span className="text-xs font-bold text-neutral-950">
-                                                Editando: {activeVariant.color} — Talla {activeVariant.size}
-                                            </span>
-                                            {activeVariant.sku && (
-                                                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200/60">
-                                                    {activeVariant.sku}
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        {vMath.sameColorCount > 1 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => applyVariantToColorGroup(activeVariant)}
-                                                className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg bg-neutral-100 hover:bg-neutral-950 hover:text-white text-neutral-700 transition-colors cursor-pointer"
-                                            >
-                                                Copiar a las {vMath.sameColorCount} tallas de &quot;{activeVariant.color}&quot;
-                                            </button>
+                                {/* Cabecera de la Variante Activa */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-200/70">
+                                    <div className="flex items-center gap-2">
+                                        {activeVariant.hex && activeVariant.hex !== 'transparent' && activeVariant.hex !== '#transparent' && (
+                                            <span
+                                                className="w-3 h-3 rounded-full border border-neutral-300 shrink-0"
+                                                style={getVariantSwatchStyle(activeVariant.hex)}
+                                            />
                                         )}
-                                    </div>
-
-                                    {/* 4 Columnas Alineadas Horizontalmente (h-4 sin truncamientos) */}
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
-                                        {/* 1. Precio Propio */}
-                                        <div>
-                                            <div className="h-4 flex items-center justify-between gap-1 mb-1.5 whitespace-nowrap">
-                                                <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider">
-                                                    1. Precio Propio
-                                                </label>
-                                                {vMath.hasCustomPrice && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => updateVariantField(activeVariant.variantId, 'overridePrice', null)}
-                                                        className="text-[9px] font-mono text-neutral-500 hover:text-neutral-950 underline cursor-pointer shrink-0"
-                                                    >
-                                                        Heredar (${math.cashPrice.toFixed(2)})
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                                <NumberInput
-                                                    min="0"
-                                                    placeholder={`Hereda $${math.cashPrice.toFixed(2)}`}
-                                                    value={activeVariant.overridePrice ?? ''}
-                                                    onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overridePrice', val)}
-                                                    className="w-full bg-neutral-50/70 border border-neutral-200/80 focus:bg-white focus:border-neutral-950 rounded-xl pl-6 pr-2.5 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        {/* 2. Margen Propio */}
-                                        <div>
-                                            <div className="h-4 flex items-center justify-between gap-1 mb-1.5 whitespace-nowrap">
-                                                <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider">
-                                                    2. Margen Propio
-                                                </label>
-                                                {vMath.hasCustomPenalty && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => updateVariantField(activeVariant.variantId, 'overridePenalty', null)}
-                                                        className="text-[9px] font-mono text-neutral-500 hover:text-neutral-950 underline cursor-pointer shrink-0"
-                                                    >
-                                                        Heredar (${math.markup.toFixed(2)})
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                                <NumberInput
-                                                    min="0"
-                                                    placeholder={`Hereda $${math.markup.toFixed(2)}`}
-                                                    value={activeVariant.overridePenalty ?? ''}
-                                                    onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overridePenalty', val)}
-                                                    className="w-full bg-neutral-50/70 border border-neutral-200/80 focus:bg-white focus:border-neutral-950 rounded-xl pl-6 pr-2.5 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        {/* 3. Tachado Propio */}
-                                        <div>
-                                            <div className="h-4 flex items-center justify-between gap-1 mb-1.5 whitespace-nowrap">
-                                                <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider">
-                                                    3. Tachado Propio
-                                                </label>
-                                                {vMath.hasCustomCompare && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => updateVariantField(activeVariant.variantId, 'overrideCompareAt', null)}
-                                                        className="text-[9px] font-mono text-neutral-500 hover:text-neutral-950 underline cursor-pointer shrink-0"
-                                                    >
-                                                        {math.rawCompareAt > 0 ? `Heredar ($${math.rawCompareAt.toFixed(2)})` : 'Limpiar'}
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                                <NumberInput
-                                                    min="0"
-                                                    placeholder={math.rawCompareAt > 0 ? `Hereda $${math.rawCompareAt.toFixed(2)}` : '0.00 (Opcional)'}
-                                                    value={activeVariant.overrideCompareAt ?? ''}
-                                                    onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overrideCompareAt', val)}
-                                                    className={`w-full bg-neutral-50/70 border focus:bg-white rounded-xl pl-6 pr-14 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums ${
-                                                        vMath.vIsCompareInvalid
-                                                            ? 'border-amber-400 ring-2 ring-amber-400/15 focus:border-amber-500'
-                                                            : 'border-neutral-200/80 focus:border-neutral-950'
-                                                    }`}
-                                                />
-                                                {vMath.vIsCompareValid && (
-                                                    <span className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 font-mono text-[9px] font-bold">
-                                                        -{vMath.vPromoPct}%
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {/* 4. Costo Propio */}
-                                        <div>
-                                            <div className="h-4 flex items-center justify-between gap-1 mb-1.5 whitespace-nowrap">
-                                                <label className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider">
-                                                    4. Costo Propio
-                                                </label>
-                                                {vMath.hasCustomCost && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => updateVariantField(activeVariant.variantId, 'overrideCost', null)}
-                                                        className="text-[9px] font-mono text-neutral-500 hover:text-neutral-950 underline cursor-pointer shrink-0"
-                                                    >
-                                                        {math.unitCost !== null ? `Heredar ($${math.unitCost.toFixed(2)})` : 'Limpiar'}
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-bold text-xs font-mono">$</span>
-                                                <NumberInput
-                                                    min="0"
-                                                    placeholder={math.unitCost !== null ? `Hereda $${math.unitCost.toFixed(2)}` : '0.00 (Opcional)'}
-                                                    value={activeVariant.overrideCost ?? ''}
-                                                    onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overrideCost', val)}
-                                                    className="w-full bg-neutral-50/70 border border-neutral-200/80 focus:bg-white focus:border-neutral-950 rounded-xl pl-6 pr-2.5 py-2 text-xs font-bold text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 font-mono text-left tabular-nums"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Barra Resumen de la Variante */}
-                                    <div className="px-3.5 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                        <div className="flex items-center gap-3 flex-wrap">
-                                            <span className="text-[11px] text-neutral-500">
-                                                Precio en vitrina: <b className="font-mono text-neutral-900">${vMath.vListPrice.toFixed(2)}</b>
-                                                <span className="text-[10px] font-mono text-neutral-400 ml-1">
-                                                    (Bs. {(vMath.vListPrice * storeContext.activeRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
-                                                </span>
-                                            </span>
-                                            {vMath.vMarkup > 0 && (
-                                                <span className="text-[11px] text-neutral-500">
-                                                    · En divisas: <b className="font-mono text-emerald-700">${vMath.vCashPrice.toFixed(2)}</b>
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        {vMath.vNetProfit !== null && vMath.vMarginPct !== null ? (
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[11px] text-neutral-500">Tu ganancia libre:</span>
-                                                <span className={`font-mono font-black text-xs ${
-                                                    vMath.vNetProfit < 0 ? 'text-rose-600' : 'text-emerald-600'
-                                                }`}>
-                                                    {vMath.vNetProfit >= 0 ? `+$${vMath.vNetProfit.toFixed(2)}` : `-$${Math.abs(vMath.vNetProfit).toFixed(2)}`}
-                                                </span>
-                                                <span className="text-[11px] font-mono font-bold text-neutral-700">
-                                                    ({vMath.vMarginPct > 0 ? `${vMath.vMarginPct}%` : 'Sin margen'})
-                                                </span>
-                                            </div>
-                                        ) : (
-                                            <span className="text-[10px] text-neutral-400">
-                                                Ingresa un costo para ver tu ganancia en esta talla
+                                        <span className="text-sm font-medium text-neutral-950">
+                                            {activeVariant.color} · {activeVariant.size}
+                                        </span>
+                                        {activeVariant.sku && (
+                                            <span className="text-[10px] font-mono text-neutral-400">
+                                                {activeVariant.sku}
                                             </span>
                                         )}
                                     </div>
 
-                                    {/* 🚨 ALERTA ROJA 1: Precio de la variante menor a su costo */}
-                                    {vMath.vNetProfit !== null && vMath.vNetProfit < 0 && vMath.vUnitCost !== null && vMath.vSafePrice20 !== null && (
-                                        <div className="p-3.5 rounded-xl bg-rose-50/90 border border-rose-200/80 space-y-2">
-                                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-                                                <div className="flex items-start gap-2 text-xs text-rose-900">
-                                                    <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
-                                                    <p className="leading-snug">
-                                                        <b>Precio menor al costo en esta variante:</b> La vendes en <b className="font-mono">${vMath.vCashPrice.toFixed(2)}</b>, pero su costo es <b className="font-mono">${vMath.vUnitCost.toFixed(2)}</b>. Pierdes <b className="font-mono">${Math.abs(vMath.vNetProfit).toFixed(2)}</b> en cada venta.{' '}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setOpenWhatToDoId(openWhatToDoId === 'var_loss' ? null : 'var_loss')}
-                                                            className="font-bold underline underline-offset-2 text-rose-700 hover:text-black transition-colors cursor-pointer whitespace-nowrap ml-1"
-                                                        >
-                                                            {openWhatToDoId === 'var_loss' ? 'Ocultar ayuda' : '¿Qué hacer?'}
-                                                        </button>
-                                                    </p>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        const nextList = vMath.vSafePrice20! + vMath.vMarkup
-                                                        const needsBump = vMath.vCompareAt > 0 && vMath.vCompareAt <= nextList
-                                                        updateVariantField(activeVariant.variantId, 'overridePrice', vMath.vSafePrice20!)
-                                                        if (needsBump) {
-                                                            updateVariantField(activeVariant.variantId, 'overrideCompareAt', Math.ceil(nextList * 1.15))
-                                                        }
-                                                        setOpenWhatToDoId(null)
-                                                    }}
-                                                    className="px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-bold whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
-                                                >
-                                                    Subir precio a ${vMath.vSafePrice20.toFixed(2)}
-                                                </button>
-                                            </div>
-
-                                            <AnimatePresence initial={false}>
-                                                {openWhatToDoId === 'var_loss' && (
-                                                    <motion.div
-                                                        initial={{ height: 0, opacity: 0 }}
-                                                        animate={{ height: 'auto', opacity: 1 }}
-                                                        exit={{ height: 0, opacity: 0 }}
-                                                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                                        className="overflow-hidden will-change-[height,opacity]"
-                                                    >
-                                                        <div className="ml-5 p-2.5 rounded-lg bg-white border border-rose-200 text-[11px] text-neutral-700 leading-relaxed">
-                                                            💡 <b>Solución:</b> Sube el &quot;1. Precio Propio&quot; de esta variante por encima de <b>${vMath.vUnitCost.toFixed(2)}</b> (por ejemplo a <b>${vMath.vSafePrice20.toFixed(2)}</b> para ganar un 20% libre), o revisa si escribiste mal su &quot;4. Costo Propio&quot;.
-                                                        </div>
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
-                                        </div>
-                                    )}
-
-                                    {/* 🚨 ALERTA ROJA 2: Descuento activo deja a esta variante en pérdida */}
-                                    {vMath.vHasDiscountLoss && vMath.vUnitCost !== null && (
-                                        <div className="p-3 rounded-xl bg-rose-50/90 border border-rose-200/80 flex items-start gap-2 text-xs text-rose-900">
-                                            <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
-                                            <p className="leading-snug">
-                                                <b>Pérdida por descuento en esta variante:</b> Al aplicar tu descuento activo (-{vMath.maxDiscOnVarPct}%), el ingreso de esta variante baja a <b className="font-mono">${vMath.vDiscountedRev.toFixed(2)}</b> y pierdes <b className="font-mono">${vMath.vDiscountLossUsd.toFixed(2)}</b> respecto a su costo (<b className="font-mono">${vMath.vUnitCost.toFixed(2)}</b>).
-                                            </p>
-                                        </div>
-                                    )}
-
-                                    {/* 🟠 ALERTA ÁMBAR 1: Margen Propio mayor al Precio de Venta */}
-                                    {vMath.hasCustomPenalty && vMath.vCashPrice > 0 && vMath.vMarkup > vMath.vCashPrice && (
-                                        <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-                                            <div className="flex items-start gap-2 text-xs text-amber-950">
-                                                <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
-                                                <p className="leading-snug">
-                                                    <b>¿El Margen Propio (${vMath.vMarkup.toFixed(2)}) de esta variante es correcto?</b> Es mayor que su precio de venta (${vMath.vCashPrice.toFixed(2)}) y sube el precio en vitrina a <b className="font-mono">${vMath.vListPrice.toFixed(2)}</b>. Recuerda que este campo es en <b>dólares ($)</b>, no en Bolívares.
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => updateVariantField(activeVariant.variantId, 'overridePenalty', null)}
-                                                className="px-3 py-1.5 bg-white hover:bg-neutral-100 text-amber-950 border border-amber-300 rounded-lg text-[10px] font-bold uppercase tracking-wider whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
-                                            >
-                                                {math.markup > 0 ? `Usar base ($${math.markup.toFixed(2)})` : 'Quitar margen'}
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    {/* 🟠 ALERTA ÁMBAR 2: Tachado Propio o Heredado menor o igual al Precio en Vitrina */}
-                                    {vMath.vIsCompareInvalid && (
-                                        <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/90 space-y-2">
-                                            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-                                                <div className="flex items-start gap-2 text-xs text-amber-950">
-                                                    <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
-                                                    <p className="leading-snug">
-                                                        <b>La oferta no se mostrará en esta variante:</b>{' '}
-                                                        {vMath.hasCustomCompare
-                                                            ? <>El tachado propio (<b className="font-mono">${vMath.vCompareAt.toFixed(2)}</b>) debe ser mayor al precio en vitrina de esta variante (<b className="font-mono">${vMath.vListPrice.toFixed(2)}</b>).</>
-                                                            : <>Esta variante cuesta <b className="font-mono">${vMath.vListPrice.toFixed(2)}</b> en vitrina, lo que supera al Precio Tachado heredado del producto (<b className="font-mono">${vMath.vCompareAt.toFixed(2)}</b>).</>}{' '}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setOpenWhatToDoId(openWhatToDoId === 'var_cmp' ? null : 'var_cmp')}
-                                                            className="font-bold underline underline-offset-2 text-amber-800 hover:text-black transition-colors cursor-pointer whitespace-nowrap ml-1"
-                                                        >
-                                                            {openWhatToDoId === 'var_cmp' ? 'Ocultar ayuda' : '¿Qué hacer?'}
-                                                        </button>
-                                                    </p>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        updateVariantField(activeVariant.variantId, 'overrideCompareAt', vMath.vSuggestedCompareAt)
-                                                        setOpenWhatToDoId(null)
-                                                    }}
-                                                    className="px-3 py-1.5 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-bold whitespace-nowrap transition-all active:scale-95 shrink-0 cursor-pointer"
-                                                >
-                                                    Ajustar a ${vMath.vSuggestedCompareAt.toFixed(2)}
-                                                </button>
-                                            </div>
-
-                                            <AnimatePresence initial={false}>
-                                                {openWhatToDoId === 'var_cmp' && (
-                                                    <motion.div
-                                                        initial={{ height: 0, opacity: 0 }}
-                                                        animate={{ height: 'auto', opacity: 1 }}
-                                                        exit={{ height: 0, opacity: 0 }}
-                                                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                                        className="overflow-hidden will-change-[height,opacity]"
-                                                    >
-                                                        <div className="ml-5 p-2.5 rounded-lg bg-white border border-amber-200/80 text-[11px] text-amber-900 leading-relaxed">
-                                                            💡 <b>¿Por qué pasa esto?</b> Esta variante se muestra en vitrina a <b>${vMath.vListPrice.toFixed(2)}</b> (${vMath.vCashPrice.toFixed(2)} de venta + ${vMath.vMarkup.toFixed(2)} de margen). Para mostrar una oferta en esta talla, su Tachado Propio debe superar los <b>${vMath.vListPrice.toFixed(2)}</b> (por ejemplo <b>${vMath.vSuggestedCompareAt.toFixed(2)}</b>).
-                                                        </div>
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
-                                        </div>
+                                    {vMath.sameColorCount > 1 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => applyVariantToColorGroup(activeVariant)}
+                                            className="h-7 px-3 rounded-full bg-neutral-100 hover:bg-neutral-950 hover:text-white text-neutral-700 text-[11px] font-medium transition-colors cursor-pointer"
+                                        >
+                                            Copiar a {vMath.sameColorCount} tallas de &quot;{activeVariant.color}&quot;
+                                        </button>
                                     )}
                                 </div>
+
+                                {/* 4 Campos de la Variante */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+                                    <div>
+                                        <div className="h-4 flex items-center justify-between gap-1 mb-2 whitespace-nowrap">
+                                            <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+                                                Precio propio
+                                            </label>
+                                            {vMath.hasCustomPrice && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateVariantField(activeVariant.variantId, 'overridePrice', null)}
+                                                    className="text-[10px] font-mono text-neutral-400 hover:text-neutral-950 underline cursor-pointer shrink-0"
+                                                >
+                                                    Heredar
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                            <NumberInput
+                                                min="0"
+                                                placeholder={`$${math.cashPrice.toFixed(2)}`}
+                                                value={activeVariant.overridePrice ?? ''}
+                                                onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overridePrice', val)}
+                                                className="w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl pl-6 pr-3 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors placeholder:text-neutral-400 text-left tabular-nums"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div className="h-4 flex items-center justify-between gap-1 mb-2 whitespace-nowrap">
+                                            <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+                                                Margen propio
+                                            </label>
+                                            {vMath.hasCustomPenalty && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateVariantField(activeVariant.variantId, 'overridePenalty', null)}
+                                                    className="text-[10px] font-mono text-neutral-400 hover:text-neutral-950 underline cursor-pointer shrink-0"
+                                                >
+                                                    Heredar
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                            <NumberInput
+                                                min="0"
+                                                placeholder={`$${math.markup.toFixed(2)}`}
+                                                value={activeVariant.overridePenalty ?? ''}
+                                                onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overridePenalty', val)}
+                                                className="w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl pl-6 pr-3 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors placeholder:text-neutral-400 text-left tabular-nums"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div className="h-4 flex items-center justify-between gap-1 mb-2 whitespace-nowrap">
+                                            <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+                                                Tachado
+                                            </label>
+                                            {vMath.hasCustomCompare && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateVariantField(activeVariant.variantId, 'overrideCompareAt', null)}
+                                                    className="text-[10px] font-mono text-neutral-400 hover:text-neutral-950 underline cursor-pointer shrink-0"
+                                                >
+                                                    Limpiar
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                            <NumberInput
+                                                min="0"
+                                                placeholder={math.rawCompareAt > 0 ? `$${math.rawCompareAt.toFixed(2)}` : 'Opcional'}
+                                                value={activeVariant.overrideCompareAt ?? ''}
+                                                onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overrideCompareAt', val)}
+                                                className={`w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border rounded-xl pl-6 pr-12 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors placeholder:text-neutral-400 text-left tabular-nums ${
+                                                    vMath.vIsCompareInvalid
+                                                        ? 'border-amber-400 focus:border-amber-500'
+                                                        : 'border-neutral-200/80 focus:border-neutral-950'
+                                                }`}
+                                            />
+                                            {vMath.vIsCompareValid && (
+                                                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] text-neutral-500">
+                                                    -{vMath.vPromoPct}%
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div className="h-4 flex items-center justify-between gap-1 mb-2 whitespace-nowrap">
+                                            <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+                                                Costo propio
+                                            </label>
+                                            {vMath.hasCustomCost && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateVariantField(activeVariant.variantId, 'overrideCost', null)}
+                                                    className="text-[10px] font-mono text-neutral-400 hover:text-neutral-950 underline cursor-pointer shrink-0"
+                                                >
+                                                    Limpiar
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">$</span>
+                                            <NumberInput
+                                                min="0"
+                                                placeholder={math.unitCost !== null ? `$${math.unitCost.toFixed(2)}` : 'Opcional'}
+                                                value={activeVariant.overrideCost ?? ''}
+                                                onChangeValue={(val) => updateVariantField(activeVariant.variantId, 'overrideCost', val)}
+                                                className="w-full h-10 bg-[#FAFAFB] hover:bg-neutral-100/70 focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl pl-6 pr-3 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors placeholder:text-neutral-400 text-left tabular-nums"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Resumen Tabular Abierto de la Variante */}
+                                <div className="py-3.5 border-y border-neutral-200/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                        <span className="text-neutral-500">
+                                            Vitrina:{' '}
+                                            <strong className="font-mono font-medium text-neutral-950">
+                                                ${vMath.vListPrice.toFixed(2)}
+                                            </strong>
+                                            <span className="text-[11px] font-mono text-neutral-400 ml-1.5">
+                                                Bs. {(vMath.vListPrice * storeContext.activeRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                        </span>
+                                        {vMath.vMarkup > 0 && (
+                                            <span className="text-neutral-500">
+                                                · Divisas: <strong className="font-mono font-medium text-neutral-950">${vMath.vCashPrice.toFixed(2)}</strong>
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {vMath.vNetProfit !== null && vMath.vMarginPct !== null ? (
+                                        <span className={`font-mono text-xs font-medium tabular-nums ${
+                                            vMath.vNetProfit < 0 ? 'text-rose-600' : 'text-neutral-950'
+                                        }`}>
+                                            {vMath.vNetProfit >= 0 ? `+$${vMath.vNetProfit.toFixed(2)}` : `-$${Math.abs(vMath.vNetProfit).toFixed(2)}`}{' '}
+                                            <span className="text-neutral-400">({vMath.vMarginPct > 0 ? `${vMath.vMarginPct}%` : 'Pérdida'})</span>
+                                        </span>
+                                    ) : (
+                                        <span className="text-[11px] text-neutral-400">Sin costo definido</span>
+                                    )}
+                                </div>
+
+                                {/* Alertas de Variante */}
+                                {vMath.vNetProfit !== null && vMath.vNetProfit < 0 && vMath.vUnitCost !== null && vMath.vSafePrice20 !== null && (
+                                    <div className="p-3.5 rounded-xl bg-rose-50/50 border border-rose-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs text-rose-900">
+                                        <div className="flex items-start gap-2">
+                                            <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
+                                            <p className="leading-relaxed">
+                                                Esta variante se vende por debajo de su costo (${vMath.vCashPrice.toFixed(2)} vs ${vMath.vUnitCost.toFixed(2)}).
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const nextList = vMath.vSafePrice20! + vMath.vMarkup
+                                                const needsBump = vMath.vCompareAt > 0 && vMath.vCompareAt <= nextList
+                                                updateVariantField(activeVariant.variantId, 'overridePrice', vMath.vSafePrice20!)
+                                                if (needsBump) {
+                                                    updateVariantField(activeVariant.variantId, 'overrideCompareAt', Math.ceil(nextList * 1.15))
+                                                }
+                                                setOpenWhatToDoId(null)
+                                            }}
+                                            className="h-8 px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                                        >
+                                            Subir a ${vMath.vSafePrice20.toFixed(2)}
+                                        </button>
+                                    </div>
+                                )}
+
+                                {vMath.vHasDiscountLoss && vMath.vUnitCost !== null && (
+                                    <div className="p-3.5 rounded-xl bg-rose-50/50 border border-rose-200/70 flex items-start gap-2 text-xs text-rose-900">
+                                        <AlertTriangle size={14} className="text-rose-600 shrink-0 mt-0.5" />
+                                        <p className="leading-relaxed">
+                                            Con el descuento activo (-{vMath.maxDiscOnVarPct}%), el ingreso neto (${vMath.vDiscountedRev.toFixed(2)}) cae por debajo del costo (${vMath.vUnitCost.toFixed(2)}).
+                                        </p>
+                                    </div>
+                                )}
+
+                                {vMath.hasCustomPenalty && vMath.vCashPrice > 0 && vMath.vMarkup > vMath.vCashPrice && (
+                                    <div className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs text-amber-900">
+                                        <div className="flex items-start gap-2">
+                                            <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                                            <p className="leading-relaxed">
+                                                El margen propio (${vMath.vMarkup.toFixed(2)}) supera al precio de venta (${vMath.vCashPrice.toFixed(2)}).
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => updateVariantField(activeVariant.variantId, 'overridePenalty', null)}
+                                            className="h-8 px-3.5 rounded-full bg-white border border-amber-300 text-amber-900 text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                                        >
+                                            Restablecer margen
+                                        </button>
+                                    </div>
+                                )}
+
+                                {vMath.vIsCompareInvalid && (
+                                    <div className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs text-amber-900">
+                                        <div className="flex items-start gap-2">
+                                            <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                                            <p className="leading-relaxed">
+                                                El precio tachado (${vMath.vCompareAt.toFixed(2)}) debe superar al precio en vitrina (${vMath.vListPrice.toFixed(2)}).
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                updateVariantField(activeVariant.variantId, 'overrideCompareAt', vMath.vSuggestedCompareAt)
+                                                setOpenWhatToDoId(null)
+                                            }}
+                                            className="h-8 px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                                        >
+                                            Ajustar a ${vMath.vSuggestedCompareAt.toFixed(2)}
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )
                     )}
                 </div>
 
-                {/* FOOTER STICKY DE GUARDADO ATÓMICO */}
-                <div className="px-4 sm:px-6 py-3.5 bg-white border-t border-neutral-200/70 flex items-center justify-between gap-3 shrink-0 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5">
+                {/* FOOTER ESCULTÓRICO */}
+                <div className="px-6 py-4 bg-[#FAFAFB] border-t border-neutral-200/70 flex items-center justify-end gap-2.5 shrink-0 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
                     <button
                         type="button"
                         disabled={saving}
                         onClick={onClose}
-                        className="px-4 py-2 rounded-xl text-xs font-bold text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer"
+                        className="h-10 px-4 rounded-full text-xs font-medium text-neutral-500 hover:text-neutral-950 hover:bg-neutral-200/50 transition-colors cursor-pointer"
                     >
                         Cancelar
                     </button>
@@ -1605,10 +1447,10 @@ export default function QuickPricingModal({
                         type="button"
                         disabled={saving}
                         onClick={handleSaveAll}
-                        className="px-5 py-2.5 rounded-xl bg-neutral-950 hover:bg-black text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all active:scale-95 shadow-xs cursor-pointer disabled:opacity-60"
+                        className="h-11 px-6 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[13px] font-medium flex items-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] cursor-pointer disabled:opacity-60"
                     >
                         {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                        <span>Guardar Precios y Costo</span>
+                        <span>Guardar precios</span>
                     </button>
                 </div>
             </motion.div>

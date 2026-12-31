@@ -160,41 +160,21 @@ const isEditableQuote = (order: Partial<Order> | null) => {
 }
 
 const StatusBadge = ({ status }: { status: string }) => {
-    const styles: Record<string, string> = {
-        quote: 'bg-purple-50 text-purple-700 border-purple-200/60',
-        pending: 'bg-amber-50 text-amber-700 border-amber-200/60',
-        paid: 'bg-emerald-50 text-emerald-700 border-emerald-200/60',
-        shipped: 'bg-blue-50 text-blue-700 border-blue-200/60',
-        completed: 'bg-neutral-100 text-neutral-800 border-neutral-300/70',
-        cancelled: 'bg-rose-50 text-rose-700 border-rose-200/60'
+    const config: Record<string, { dot: string; text: string; label: string }> = {
+        quote: { dot: 'bg-neutral-400', text: 'text-neutral-600', label: 'Cotización' },
+        pending: { dot: 'bg-amber-500', text: 'text-amber-700 font-medium', label: 'Pendiente' },
+        paid: { dot: 'bg-emerald-600', text: 'text-neutral-800 font-medium', label: 'Pagado' },
+        shipped: { dot: 'bg-neutral-950', text: 'text-neutral-800 font-medium', label: 'Enviado' },
+        completed: { dot: 'bg-neutral-300', text: 'text-neutral-500', label: 'Entregado' },
+        cancelled: { dot: 'bg-rose-500', text: 'text-rose-600 font-medium', label: 'Cancelado' }
     }
 
-    const labels: Record<string, string> = {
-        quote: 'Cotización',
-        pending: 'Pendiente',
-        paid: 'Pagado',
-        shipped: 'Enviado',
-        completed: 'Entregado',
-        cancelled: 'Cancelado'
-    }
-
-    const Icon =
-        status === 'quote'
-            ? FileText
-            : status === 'pending'
-                ? Clock
-                : status === 'paid'
-                    ? DollarSign
-                    : status === 'shipped'
-                        ? Truck
-                        : status === 'cancelled'
-                            ? XCircle
-                            : CheckCircle2
+    const current = config[status] || config.pending
 
     return (
-        <span className={`inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider shrink-0 ${styles[status] || styles.pending}`}>
-            <Icon size={10} strokeWidth={2.75} />
-            {labels[status] || status}
+        <span className={`inline-flex items-center gap-1.5 text-[11px] leading-none shrink-0 whitespace-nowrap ${current.text}`}>
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${current.dot}`} />
+            <span>{current.label}</span>
         </span>
     )
 }
@@ -976,108 +956,121 @@ export default function OrdersPage() {
         if (!selectedOrder?.order_items) return 0
         return selectedOrder.order_items.reduce((acc, it) => acc + Number(it.quantity || 0), 0)
     }, [selectedOrder?.order_items])
-    return (
-        <div className="min-h-screen bg-[#F6F6F6] pb-20 font-sans text-neutral-900 flex flex-col antialiased selection:bg-neutral-900 selection:text-white">
+   return (
+        <div className="min-h-screen bg-[#FAFAFB] pb-28 font-sans text-neutral-950 flex flex-col antialiased selection:bg-neutral-950 selection:text-white">
 
-            {/* 🚀 HEADER CLEANLOOK */}
-            <div className="bg-[#F6F6F6]/95 backdrop-blur-md border-b border-neutral-200/50 sticky top-0 z-30 px-4 md:px-8 py-4 flex justify-between items-center transition-all">
-                <div className="flex items-center gap-3">
-                    <Link
-                        href="/admin"
-                        className="w-9 h-9 bg-white rounded-lg flex items-center justify-center border border-neutral-200/50 hover:border-neutral-300 transition-colors shrink-0 shadow-xs"
-                    >
-                        <ArrowLeft size={16} className="text-neutral-500 hover:text-neutral-900" />
-                    </Link>
-                    <div>
-                        <h1 className="font-bold text-base tracking-tight leading-none text-neutral-900">
-                            Gestión de Pedidos
-                        </h1>
-                        <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider mt-1 font-mono">
-                            Control Operativo
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                    {/* 
-                    {ENABLE_ZOOM_LOGISTICS_SUITE && storeType !== 'restaurant' && (
-                        <>
-                            <Link
-                                href="/admin/orders/zoom-print"
-                                className="px-3 py-2 bg-white hover:bg-neutral-50 text-neutral-900 border border-neutral-200/80 rounded-lg text-[11px] font-bold flex items-center gap-1.5 shadow-xs transition-all"
-                                title="Imprimir Pre-Guías Normativas 4x6 y Planilla de Taquilla ZOOM"
-                            >
-                                <Printer size={13} />
-                                <span className="hidden sm:inline">Pre-Guías / Manifiesto ZOOM</span>
-                            </Link>
-                            <button
-                                type="button"
-                                onClick={() => setZoomScannerModal({ isOpen: true, targetOrder: null })}
-                                className="px-3 py-2 bg-neutral-950 hover:bg-black text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
-                                title="Escanear tickets físicos de taquilla ZOOM con cámara o foto grupal IA"
-                            >
-                                <ScanLine size={13} />
-                                <span className="hidden sm:inline">Escanear Guías ZOOM</span>
-                            </button>
-                        </>
-                    )}
-                         */}
-                    <button
-                        type="button"
-                        onClick={() => {
-                            fetchOrders(0, true)
-                            fetchKPIs()
-                        }}
-                        className="w-9 h-9 bg-white rounded-lg flex items-center justify-center border border-neutral-200/50 hover:border-neutral-300 hover:text-neutral-900 transition-all active:scale-95 shrink-0 shadow-xs cursor-pointer"
-                        title="Sincronizar pedidos"
-                    >
-                        <RefreshCcw size={15} className={`text-neutral-500 ${loading ? 'animate-spin' : ''}`} />
-                    </button>
-                </div>
-            </div>
-
+            {/* LIENZO PRINCIPAL EDITORIAL */}
             <div className="w-full max-w-[100vw] overflow-x-hidden flex-1">
-                <div className="max-w-6xl mx-auto px-4 md:px-8 py-6 md:py-8 space-y-6 md:space-y-8">
+                <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 md:pt-8 space-y-7">
 
-                    {/* 🚀 KPI CARDS (Hora Caracas + Ventas Cobradas Reales) */}
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4 w-full">
-                        <div className="bg-white p-5 rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.01)] border border-neutral-200/40 min-w-0 flex flex-col justify-between">
-                            <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider mb-2 truncate">
-                                Por Confirmar
-                            </p>
-                            <span className="text-2xl md:text-3xl font-bold text-amber-600 font-mono tabular-nums truncate">
-                                {kpiStats.pending}
-                            </span>
-                        </div>
-                        <div className="bg-white p-5 rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.01)] border border-neutral-200/40 min-w-0 flex flex-col justify-between">
-                            <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider mb-2 truncate">
-                                Cobrado Hoy
-                            </p>
-                            <p className="text-2xl md:text-3xl font-bold text-neutral-900 leading-none font-mono tabular-nums truncate">
-                                {formatUSD(kpiStats.salesTodayUSD)}
-                            </p>
-                            <p className="text-[10px] font-mono font-semibold text-neutral-400 mt-1.5 truncate">
-                                {formatVES(kpiStats.salesTodayBs)}
-                            </p>
-                        </div>
-                        <div className="bg-white p-5 rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.01)] border border-neutral-200/40 min-w-0 flex flex-col justify-between col-span-2 md:col-span-1">
-                            <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider mb-2 truncate">
-                                Total Histórico
-                            </p>
-                            <div className="flex items-baseline gap-1.5">
-                                <p className="text-2xl md:text-3xl font-bold text-neutral-900 font-mono tabular-nums truncate">
-                                    {kpiStats.total}
-                                </p>
-                                <span className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wider">
-                                    Pedidos
+                    {/* 1. CABECERA EDITORIAL + COMANDO PRINCIPAL (SIN CAJAS ENVOLVENTES) */}
+                    <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 lg:gap-6">
+                        <div className="space-y-3 min-w-0">
+                            <div className="flex items-center gap-3 flex-wrap">
+                                <Link
+                                    href="/admin"
+                                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-white border border-neutral-200/80 hover:border-neutral-400 text-[11px] font-medium text-neutral-600 hover:text-neutral-950 transition-colors"
+                                >
+                                    <ArrowLeft size={12} strokeWidth={1.75} />
+                                    <span>Panel</span>
+                                </Link>
+
+                                <span className="inline-flex items-center gap-2 text-xs font-mono text-neutral-400 tabular-nums">
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpiStats.pending > 0 ? 'bg-amber-500' : 'bg-emerald-600'}`} />
+                                    <span>
+                                        {kpiStats.pending > 0
+                                            ? `${kpiStats.pending} por confirmar`
+                                            : 'Todo al día'}
+                                    </span>
                                 </span>
                             </div>
-                        </div>
-                    </div>
 
-                    {/* 🚀 FILTROS SERVER-SIDE Y BÚSQUEDA MULTI-CAMPO */}
-                    <div className="flex flex-col lg:flex-row gap-4 justify-between items-stretch lg:items-center w-full">
-                        <div className="flex bg-neutral-100/70 p-1 rounded-lg border border-neutral-200/60 shrink-0 w-full overflow-x-auto no-scrollbar lg:w-auto max-w-full">
+                            <h1 className="text-3xl sm:text-[34px] font-medium tracking-[-0.035em] text-neutral-950 leading-none">
+                                Pedidos
+                            </h1>
+                        </div>
+
+                        {/* Acciones Escultóricas */}
+                        <div className="flex items-center gap-2.5 shrink-0">
+                            <Link
+                                href="/admin/pos"
+                                className="h-11 px-6 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] shadow-[0_1px_2px_rgba(0,0,0,0.08)] flex-1 sm:flex-none whitespace-nowrap"
+                            >
+                                <span>Punto de venta</span>
+                                <ArrowUpRight size={14} strokeWidth={2} />
+                            </Link>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    fetchOrders(0, true)
+                                    fetchKPIs()
+                                }}
+                                className="h-11 w-11 sm:w-auto sm:px-5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 hover:text-neutral-950 text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] shrink-0 cursor-pointer"
+                                title="Sincronizar pedidos"
+                            >
+                                <RefreshCcw size={14} strokeWidth={1.75} className={`text-neutral-500 ${loading ? 'animate-spin' : ''}`} />
+                                <span className="hidden sm:inline">Actualizar</span>
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* 2. CINTA DE TELEMETRÍA ABIERTA (SIN CAJAS — LÍNEAS CAPILARES CLICKEABLES) */}
+                    <section className="grid grid-cols-2 md:grid-cols-3 border-y border-neutral-200/70 divide-y md:divide-y-0 md:divide-x divide-neutral-200/70">
+                        <button
+                            type="button"
+                            onClick={() => setFilterStatus('pending')}
+                            className="py-5 pr-6 text-left group cursor-pointer"
+                        >
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                Por Confirmar
+                            </span>
+                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums flex items-center gap-2 group-hover:translate-x-0.5 transition-transform">
+                                {kpiStats.pending > 0 && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
+                                <span>{kpiStats.pending}</span>
+                                <span className="text-xs font-normal text-neutral-400">
+                                    pendientes
+                                </span>
+                            </p>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setFilterStatus('paid')}
+                            className="py-5 pl-4 md:px-6 text-left group cursor-pointer"
+                        >
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                Cobrado Hoy
+                            </span>
+                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform truncate">
+                                {formatUSD(kpiStats.salesTodayUSD)}
+                            </p>
+                            <span className="text-[11px] font-mono text-neutral-400 tabular-nums block mt-0.5 truncate">
+                                {formatVES(kpiStats.salesTodayBs)}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setFilterStatus('all')}
+                            className="col-span-2 md:col-span-1 py-5 md:pl-6 text-left group cursor-pointer"
+                        >
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                Total Histórico
+                            </span>
+                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform">
+                                {kpiStats.total}
+                                <span className="text-xs font-normal text-neutral-400 ml-2">
+                                    órdenes
+                                </span>
+                            </p>
+                        </button>
+                    </section>
+
+                    {/* 3. BARRA DE BÚSQUEDA Y FILTROS EN LIENZO ABIERTO */}
+                    <div className="flex flex-col lg:flex-row gap-3.5 justify-between items-stretch lg:items-center w-full">
+                        {/* Riel de Filtros Abierto (Sin caja gris) */}
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full lg:w-auto py-0.5">
                             {[
                                 { id: 'all', label: 'Todos' },
                                 { id: 'pending', label: 'Pendientes' },
@@ -1086,55 +1079,63 @@ export default function OrdersPage() {
                                 { id: 'shipped', label: 'Enviados' },
                                 { id: 'completed', label: 'Entregados' },
                                 { id: 'cancelled', label: 'Cancelados' }
-                            ].map(tab => (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    onClick={() => setFilterStatus(tab.id)}
-                                    className={`shrink-0 px-3.5 py-1.5 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap cursor-pointer ${filterStatus === tab.id
-                                        ? 'bg-white text-neutral-900 shadow-xs border border-neutral-200/50'
-                                        : 'text-neutral-500 hover:text-neutral-900 border border-transparent hover:bg-neutral-50/50'
-                                        }`}
-                                >
-                                    {tab.label}
-                                </button>
-                            ))}
+                            ].map(tab => {
+                                const isActive = filterStatus === tab.id
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setFilterStatus(tab.id)}
+                                        className={`shrink-0 h-8 px-3.5 rounded-full text-xs transition-all whitespace-nowrap cursor-pointer ${isActive
+                                            ? 'bg-neutral-950 text-white font-medium'
+                                            : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-200/50 font-normal'
+                                            }`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                )
+                            })}
                         </div>
 
+                        {/* Buscador Pill */}
                         <div className="relative group w-full lg:w-80 shrink-0">
                             <Search
-                                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 transition-colors"
-                                size={15}
+                                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-neutral-950 transition-colors"
+                                size={14}
+                                strokeWidth={1.75}
                             />
                             <input
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
-                                placeholder="Buscar por #pedido, cliente, tlf o guía..."
-                                className="w-full bg-white border border-neutral-200/70 focus:border-neutral-400 rounded-xl pl-9 pr-9 py-2.5 text-xs font-medium text-neutral-900 placeholder:text-neutral-400 outline-none transition-all"
+                                placeholder="Buscar #pedido, cliente, tlf o guía..."
+                                className="w-full h-10 bg-white border border-neutral-200/80 hover:border-neutral-300 focus:border-neutral-950 rounded-full pl-9 pr-9 text-xs font-normal text-neutral-950 placeholder:text-neutral-400 outline-none transition-colors"
                             />
                             {search && (
                                 <button
                                     type="button"
                                     onClick={() => setSearch('')}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-800 cursor-pointer"
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-950 cursor-pointer"
+                                    aria-label="Limpiar búsqueda"
                                 >
-                                    <X size={14} />
+                                    <X size={13} />
                                 </button>
                             )}
                         </div>
                     </div>
 
+                    {/* 4. LISTADO DE PEDIDOS */}
                     {loading && orders.length === 0 ? (
-                        <div className="text-center py-20">
-                            <Loader2 className="animate-spin text-neutral-300 mx-auto" size={24} />
+                        <div className="bg-white rounded-2xl border border-neutral-200/70 py-24 flex flex-col items-center justify-center gap-3">
+                            <Loader2 className="animate-spin text-neutral-400" size={20} strokeWidth={1.5} />
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                                Cargando pedidos
+                            </span>
                         </div>
                     ) : filteredOrders.length === 0 ? (
-                        <div className="text-center py-20 bg-white rounded-xl border border-neutral-200/50 shadow-[0_1px_3px_rgba(0,0,0,0.01)] space-y-3">
-                            <div className="w-12 h-12 bg-neutral-50 border border-neutral-100 rounded-xl flex items-center justify-center mx-auto text-neutral-300">
-                                <Package size={20} />
-                            </div>
-                            <p className="text-neutral-500 font-semibold text-xs">
-                                No se encontraron pedidos en esta vista.
+                        <div className="bg-white rounded-2xl border border-neutral-200/70 py-20 px-6 text-center flex flex-col items-center gap-2.5">
+                            <Package size={22} strokeWidth={1.5} className="text-neutral-300" />
+                            <p className="text-neutral-600 font-medium text-sm">
+                                Sin pedidos en esta vista
                             </p>
                             {(filterStatus !== 'all' || search.trim() !== '') && (
                                 <button
@@ -1143,7 +1144,7 @@ export default function OrdersPage() {
                                         setFilterStatus('all')
                                         setSearch('')
                                     }}
-                                    className="text-[11px] font-bold text-neutral-900 underline cursor-pointer"
+                                    className="mt-1 h-9 px-4 rounded-full border border-neutral-200/90 hover:border-neutral-950 text-xs font-medium text-neutral-800 hover:text-neutral-950 transition-colors cursor-pointer"
                                 >
                                     Ver todos los pedidos
                                 </button>
@@ -1151,101 +1152,62 @@ export default function OrdersPage() {
                         </div>
                     ) : (
                         <>
-                            {/* 🚀 VISTA MÓVIL (Tarjetas Cleanlook con Resolución Logística Exacta) */}
-                            <div className="md:hidden space-y-3 w-full">
+                            {/* VISTA MÓVIL: LISTA UNIFICADA CON LÍNEAS CAPILARES (CERO BOX-ITIS) */}
+                            <div className="md:hidden bg-white rounded-2xl border border-neutral-200/70 overflow-hidden divide-y divide-neutral-100 w-full">
                                 {filteredOrders.map(order => {
                                     const fulfillment = resolveOrderFulfillment(order)
                                     const courierBrand = resolveCourierBrand(order)
+                                    const isWholesale = Boolean(order.shipping_details?.is_wholesale)
+
+                                    const channelLabel = order.is_quote
+                                        ? 'Cotización'
+                                        : order.source === 'quick_link'
+                                            ? 'Cobro rápido'
+                                            : order.source === 'pos'
+                                                ? 'POS'
+                                                : 'Web'
+
+                                    const deliveryLabel =
+                                        fulfillment === 'dine_in'
+                                            ? `Mesa ${order.table_number || 'N/A'}`
+                                            : fulfillment === 'pickup'
+                                                ? storeType === 'restaurant'
+                                                    ? 'Para llevar'
+                                                    : 'Retiro'
+                                                : fulfillment === 'shipping'
+                                                    ? courierBrand || 'Envío'
+                                                    : 'Delivery'
 
                                     return (
                                         <div
                                             key={order.id}
                                             onClick={() => openDrawer(order)}
-                                            className="bg-white rounded-xl border border-neutral-200/50 shadow-[0_1px_3px_rgba(0,0,0,0.01)] hover:border-neutral-300 p-4.5 active:bg-neutral-50 transition-all cursor-pointer w-full relative"
+                                            className="p-4 active:bg-neutral-50 transition-colors cursor-pointer space-y-2.5"
                                         >
-                                            <div className="flex justify-between items-start mb-3">
-                                                <div className="min-w-0 pr-2">
-                                                    <p className="text-xs font-bold text-neutral-900 truncate font-mono">
+                                            {/* Fila 1: Número + Fecha | Estado */}
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="font-mono text-xs font-medium text-neutral-950 tabular-nums">
                                                         #{order.order_number}
-                                                    </p>
-                                                    <p className="text-[10px] text-neutral-400 font-mono truncate mb-2">
+                                                    </span>
+                                                    <span className="text-[11px] font-mono text-neutral-400">
                                                         {new Date(order.created_at).toLocaleDateString('es-VE')}
-                                                    </p>
-
-                                                    <div className="flex gap-1.5 flex-wrap">
-                                                        {order.is_quote ? (
-                                                            <span className="px-1.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-100/40 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                Cotización
-                                                            </span>
-                                                        ) : order.source === 'quick_link' ? (
-                                                            <span className="px-1.5 py-0.5 bg-neutral-950 text-white border border-neutral-800 text-[8px] font-semibold uppercase tracking-wider rounded font-mono inline-flex items-center gap-1 shadow-2xs">
-                                                                <Zap size={8} className="fill-current text-emerald-400" /> Cobro Rápido
-                                                            </span>
-                                                        ) : order.source === 'pos' ? (
-                                                            <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-100/40 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                POS
-                                                            </span>
-                                                        ) : (
-                                                            <span className="px-1.5 py-0.5 bg-neutral-100 text-neutral-600 border border-neutral-200/40 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                Web
-                                                            </span>
-                                                        )}
-
-                                                        {fulfillment === 'dine_in' ? (
-                                                            <span className="px-1.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-200/20 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                Mesa {order.table_number || 'N/A'}
-                                                            </span>
-                                                        ) : fulfillment === 'pickup' ? (
-                                                            <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/20 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                {storeType === 'restaurant' ? 'Para Llevar' : 'Retiro Local'}
-                                                            </span>
-                                                        ) : fulfillment === 'shipping' ? (
-                                                            <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200/20 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                {courierBrand ? `Envío ${courierBrand}` : 'Envío Nacional'}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200/20 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                Delivery
-                                                            </span>
-                                                        )}
-
-                                                        {order.payment_method && !order.payment_method.includes(',') && (
-                                                            <span className="px-1.5 py-0.5 bg-neutral-50 text-neutral-500 border border-neutral-200/40 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                {order.payment_method}
-                                                            </span>
-                                                        )}
-
-                                                        {order.delivery_info?.includes('⚠️ VUELTO VIRTUAL') &&
-                                                            (order.vuelto_processed ? (
-                                                                <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100/40 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                    Vuelto Otorgado
-                                                                </span>
-                                                            ) : (
-                                                                <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-100/40 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                    Vuelto Pendiente
-                                                                </span>
-                                                            ))}
-                                                        {order.fiscal_status === 'issued' && (
-                                                            <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                Fiscal SENIAT
-                                                            </span>
-                                                        )}
-                                                        {(order.fiscal_status === 'credit_note_full' || order.fiscal_status === 'credit_note_partial') && (
-                                                            <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                Nota Crédito
-                                                            </span>
-                                                        )}
-                                                    </div>
+                                                    </span>
+                                                    {isWholesale && (
+                                                        <span className="text-[10px] font-mono bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded">
+                                                            Mayor
+                                                        </span>
+                                                    )}
                                                 </div>
-                                                <div className="flex items-center gap-1.5 shrink-0">
+
+                                                <div className="flex items-center gap-2 shrink-0">
                                                     {isEditableQuote(order) && (
                                                         <Link
                                                             href={`/admin/pos?edit_quote=${order.id}`}
                                                             onClick={e => e.stopPropagation()}
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 bg-white hover:bg-neutral-100 text-neutral-700 hover:text-neutral-950 border border-neutral-200/80 rounded text-[9px] font-bold uppercase tracking-wider transition-all shadow-2xs active:scale-95"
-                                                            title="Editar cotización en POS"
+                                                            className="h-6 px-2.5 rounded-full border border-neutral-200/90 hover:border-neutral-950 text-[10px] font-medium text-neutral-700 inline-flex items-center gap-1"
                                                         >
-                                                            <PenSquare size={10} strokeWidth={2.5} />
+                                                            <PenSquare size={10} />
                                                             <span>Editar</span>
                                                         </Link>
                                                     )}
@@ -1253,182 +1215,212 @@ export default function OrdersPage() {
                                                 </div>
                                             </div>
 
-                                            <div className="flex items-center justify-between">
-                                                <p className="font-semibold text-xs text-neutral-900 truncate pr-4">
+                                            {/* Fila 2: Cliente | Monto Principal */}
+                                            <div className="flex items-baseline justify-between gap-3">
+                                                <p className="font-medium text-[13.5px] text-neutral-950 truncate tracking-[-0.01em]">
                                                     {order.customer_name}
                                                 </p>
-                                            </div>
 
-                                            <div className="flex justify-between items-end mt-3 border-t border-neutral-100/60 pt-3">
-                                                <div className="text-right shrink-0 ml-auto">
-                                                    <p className="font-bold text-base flex items-center justify-end gap-1.5 leading-none font-mono tabular-nums">
-                                                        {Number(order.iva_retention_usd || 0) > 0 ? (
-                                                            <span className="text-emerald-700">
-                                                                {formatUSD(order.liquid_amount_usd)}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="text-neutral-900">
-                                                                {formatUSD(order.total_usd)}
-                                                            </span>
-                                                        )}
-                                                        <span className="text-[8px] text-neutral-400 px-1 py-0.5 font-sans font-semibold">
-                                                            {order.currency_type === 'eur' ? 'EUR' : 'USD'}
-                                                        </span>
+                                                <div className="text-right shrink-0">
+                                                    <p className="font-mono text-sm font-medium text-neutral-950 tabular-nums leading-none">
+                                                        {Number(order.iva_retention_usd || 0) > 0
+                                                            ? formatUSD(order.liquid_amount_usd)
+                                                            : formatUSD(order.total_usd)}
                                                     </p>
-                                                    {Number(order.iva_retention_usd || 0) > 0 && (
-                                                        <p className="text-[9px] text-rose-600 font-semibold mt-1 text-right font-mono">
-                                                            Retenido: -{formatUSD(order.iva_retention_usd)}
-                                                        </p>
-                                                    )}
-                                                    <p className="text-[10px] text-neutral-400 font-mono mt-1 text-right">
+                                                    <p className="font-mono text-[10px] text-neutral-400 mt-1 tabular-nums leading-none">
                                                         {formatVES(getBsAmount(order))}
                                                     </p>
                                                 </div>
+                                            </div>
+
+                                            {/* Fila 3: Metadatos Limpios en una sola línea (Sin sopa de colores) */}
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-neutral-400">
+                                                <span>{channelLabel}</span>
+                                                <span>·</span>
+                                                <span>{deliveryLabel}</span>
+                                                {order.payment_method && !order.payment_method.includes(',') && (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span className="truncate max-w-[140px]">{order.payment_method}</span>
+                                                    </>
+                                                )}
+                                                {order.fiscal_status === 'issued' && (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span className="text-neutral-700 font-medium">Fiscal</span>
+                                                    </>
+                                                )}
+                                                {(order.fiscal_status === 'credit_note_full' || order.fiscal_status === 'credit_note_partial') && (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span className="text-amber-700 font-medium">Nota Crédito</span>
+                                                    </>
+                                                )}
+                                                {order.delivery_info?.includes('⚠️ VUELTO VIRTUAL') && !order.vuelto_processed && (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span className="text-amber-700 font-medium">Vuelto pendiente</span>
+                                                    </>
+                                                )}
+                                                {Number(order.iva_retention_usd || 0) > 0 && (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span className="text-rose-600 font-mono">
+                                                            Ret. -{formatUSD(order.iva_retention_usd)}
+                                                        </span>
+                                                    </>
+                                                )}
                                             </div>
                                         </div>
                                     )
                                 })}
                             </div>
 
-                            {/* 🚀 VISTA DESKTOP (Tabla Ejecutiva) */}
-                            <div className="hidden md:block bg-white rounded-xl overflow-hidden w-full max-w-full border border-neutral-200/50 shadow-[0_1px_3px_rgba(0,0,0,0.01)]">
+                            {/* VISTA DESKTOP: TABLA EDITORIAL SOBRIA */}
+                            <div className="hidden md:block bg-white rounded-2xl overflow-hidden w-full max-w-full border border-neutral-200/70">
                                 <div className="overflow-x-auto w-full">
-                                    <table className="w-full text-left text-sm">
-                                        <thead className="bg-neutral-50/50 border-b border-neutral-200/50 text-[10px] uppercase tracking-wider text-neutral-500 font-semibold">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead className="bg-neutral-50/40 border-b border-neutral-200/60 text-[10px] font-mono uppercase tracking-widest text-neutral-400 font-medium">
                                             <tr>
                                                 <th className="px-6 py-3.5">Pedido</th>
-                                                <th className="px-6 py-3.5">Fecha</th>
-                                                <th className="px-6 py-3.5">Cliente</th>
-                                                <th className="px-6 py-3.5">Estado</th>
-                                                <th className="px-6 py-3.5 text-right">Total Facturado</th>
+                                                <th className="px-4 py-3.5">Fecha</th>
+                                                <th className="px-4 py-3.5">Cliente</th>
+                                                <th className="px-4 py-3.5">Operación</th>
+                                                <th className="px-4 py-3.5">Estado</th>
+                                                <th className="px-6 py-3.5 text-right">Total</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-neutral-100">
                                             {filteredOrders.map(order => {
                                                 const fulfillment = resolveOrderFulfillment(order)
                                                 const courierBrand = resolveCourierBrand(order)
+                                                const isWholesale = Boolean(order.shipping_details?.is_wholesale)
+
+                                                const channelLabel = order.is_quote
+                                                    ? 'Cotización'
+                                                    : order.source === 'quick_link'
+                                                        ? 'Cobro rápido'
+                                                        : order.source === 'pos'
+                                                            ? 'POS'
+                                                            : 'Web'
+
+                                                const deliveryLabel =
+                                                    fulfillment === 'dine_in'
+                                                        ? `Mesa ${order.table_number || 'N/A'}`
+                                                        : fulfillment === 'pickup'
+                                                            ? 'Retiro'
+                                                            : fulfillment === 'delivery'
+                                                                ? 'Delivery'
+                                                                : courierBrand || 'Envío'
 
                                                 return (
                                                     <tr
                                                         key={order.id}
                                                         onClick={() => openDrawer(order)}
-                                                        className="hover:bg-neutral-50/40 transition-colors cursor-pointer group"
+                                                        className="hover:bg-neutral-50/50 transition-colors cursor-pointer group"
                                                     >
                                                         <td className="px-6 py-4 whitespace-nowrap">
-                                                            <span className="font-bold text-xs font-mono text-neutral-900 group-hover:text-black transition-colors block mb-2">
-                                                                #{order.order_number}
-                                                            </span>
-                                                            <div className="flex gap-1.5 flex-wrap max-w-52">
-                                                                {order.is_quote ? (
-                                                                    <span className="px-1.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-100/20 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                        Cotización
-                                                                    </span>
-                                                                ) : order.source === 'quick_link' ? (
-                                                                    <span className="px-1.5 py-0.5 bg-neutral-950 text-white border border-neutral-800 text-[8px] font-semibold uppercase tracking-wider rounded font-mono inline-flex items-center gap-1 shadow-2xs">
-                                                                        <Zap size={8} className="fill-current text-emerald-400" /> Cobro Rápido
-                                                                    </span>
-                                                                ) : order.source === 'pos' ? (
-                                                                    <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-100/20 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                        POS
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="px-1.5 py-0.5 bg-neutral-100 text-neutral-600 border border-neutral-200/20 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                        Web
-                                                                    </span>
-                                                                )}
-
-                                                                <span className="px-1.5 py-0.5 bg-neutral-50 text-neutral-500 border border-neutral-200/40 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                    {fulfillment === 'dine_in'
-                                                                        ? `Mesa ${order.table_number || 'N/A'}`
-                                                                        : fulfillment === 'pickup'
-                                                                            ? 'Retiro'
-                                                                            : fulfillment === 'delivery'
-                                                                                ? 'Delivery'
-                                                                                : courierBrand || 'Envío'}
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-mono text-xs font-medium text-neutral-950 tabular-nums">
+                                                                    #{order.order_number}
                                                                 </span>
-
-                                                                {order.payment_method && !order.payment_method.includes(',') && (
-                                                                    <span className="px-1.5 py-0.5 bg-neutral-50 text-neutral-500 border border-neutral-200/20 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                        {order.payment_method}
+                                                                {isWholesale && (
+                                                                    <span className="text-[10px] font-mono bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded">
+                                                                        Mayor
                                                                     </span>
                                                                 )}
-
-                                                                {order.delivery_info?.includes('⚠️ VUELTO VIRTUAL') &&
-                                                                    (order.vuelto_processed ? (
-                                                                        <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100/20 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                            Vuelto Otorgado
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-100/20 text-[8px] font-semibold uppercase tracking-wider rounded font-mono">
-                                                                            Vuelto Pendiente
-                                                                        </span>
-                                                                    ))}
                                                                 {order.fiscal_status === 'issued' && (
-                                                                    <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                        Fiscal SENIAT
+                                                                    <span className="text-[10px] font-mono text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded">
+                                                                        Fiscal
                                                                     </span>
                                                                 )}
                                                                 {(order.fiscal_status === 'credit_note_full' || order.fiscal_status === 'credit_note_partial') && (
-                                                                    <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200/60 text-[8px] font-bold uppercase tracking-wider rounded font-mono">
-                                                                        Nota Crédito
+                                                                    <span className="text-[10px] font-mono text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                                                                        NC
                                                                     </span>
                                                                 )}
                                                             </div>
                                                         </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap font-mono text-neutral-500 text-[11px]">
+
+                                                        <td className="px-4 py-4 whitespace-nowrap font-mono text-neutral-400 text-[11px] tabular-nums">
                                                             {new Date(order.created_at).toLocaleDateString('es-VE')}
                                                         </td>
-                                                        <td className="px-6 py-4 min-w-50">
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <span className="font-semibold text-xs text-neutral-900 truncate block">
+
+                                                        <td className="px-4 py-4 min-w-[180px]">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-medium text-[13px] text-neutral-950 truncate block tracking-[-0.01em]">
                                                                     {order.customer_name}
                                                                 </span>
+                                                                {order.delivery_info?.includes('⚠️ VUELTO VIRTUAL') && !order.vuelto_processed && (
+                                                                    <span className="text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full shrink-0">
+                                                                        Vuelto pendiente
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap">
-                                                            <div className="inline-flex items-center gap-2">
+
+                                                        <td className="px-4 py-4 whitespace-nowrap">
+                                                            <div className="flex items-center gap-1.5 text-xs text-neutral-500">
+                                                                <span>{channelLabel}</span>
+                                                                <span className="text-neutral-300">·</span>
+                                                                <span>{deliveryLabel}</span>
+                                                                {order.payment_method && !order.payment_method.includes(',') && (
+                                                                    <>
+                                                                        <span className="text-neutral-300">·</span>
+                                                                        <span className="truncate max-w-[130px] text-neutral-400">
+                                                                            {order.payment_method}
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </td>
+
+                                                        <td className="px-4 py-4 whitespace-nowrap">
+                                                            <div className="inline-flex items-center gap-2.5">
                                                                 <StatusBadge status={order.status} />
                                                                 {isEditableQuote(order) && (
                                                                     <Link
                                                                         href={`/admin/pos?edit_quote=${order.id}`}
                                                                         onClick={e => e.stopPropagation()}
-                                                                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-white hover:bg-neutral-100 text-neutral-700 hover:text-neutral-950 border border-neutral-200/80 rounded text-[9px] font-bold uppercase tracking-wider transition-all shadow-2xs active:scale-95"
+                                                                        className="h-6 px-2.5 rounded-full border border-neutral-200/90 hover:border-neutral-950 text-[10px] font-medium text-neutral-700 hover:text-neutral-950 inline-flex items-center gap-1 transition-colors"
                                                                         title="Editar cotización en POS"
                                                                     >
-                                                                        <PenSquare size={10} strokeWidth={2.5} />
+                                                                        <PenSquare size={10} />
                                                                         <span>Editar</span>
                                                                     </Link>
                                                                 )}
                                                             </div>
                                                         </td>
+
                                                         <td className="px-6 py-4 whitespace-nowrap text-right">
-                                                            <p className="font-bold text-sm font-mono tabular-nums flex items-center justify-end gap-1.5">
+                                                            <p className="font-mono text-[13px] font-medium tabular-nums flex items-center justify-end gap-1.5">
                                                                 {Number(order.iva_retention_usd || 0) > 0 ? (
                                                                     <>
-                                                                        <span className="text-neutral-300 line-through text-[10px]">
+                                                                        <span className="text-neutral-300 line-through text-[11px]">
                                                                             {formatUSD(order.total_usd)}
                                                                         </span>
-                                                                        <span className="text-emerald-700">
+                                                                        <span className="text-neutral-950">
                                                                             {formatUSD(order.liquid_amount_usd)}
                                                                         </span>
                                                                     </>
                                                                 ) : (
-                                                                    <span className="text-neutral-900">
+                                                                    <span className="text-neutral-950">
                                                                         {formatUSD(order.total_usd)}
                                                                     </span>
                                                                 )}
-                                                                <span className="text-[8px] text-neutral-400 px-1 py-0.5 rounded font-sans font-semibold">
+                                                                <span className="text-[10px] text-neutral-400 font-sans">
                                                                     {order.currency_type === 'eur' ? 'EUR' : 'USD'}
                                                                 </span>
                                                             </p>
-                                                            {Number(order.iva_retention_usd || 0) > 0 && (
-                                                                <p className="text-[9px] text-rose-600 font-semibold mt-0.5 text-right font-mono">
-                                                                    Retenido: -{formatUSD(order.iva_retention_usd)}
+                                                            {Number(order.iva_retention_usd || 0) > 0 ? (
+                                                                <p className="text-[10px] text-rose-600 font-mono mt-0.5 tabular-nums">
+                                                                    Ret. -{formatUSD(order.iva_retention_usd)}
+                                                                </p>
+                                                            ) : (
+                                                                <p className="text-[10px] font-mono text-neutral-400 mt-0.5 tabular-nums">
+                                                                    {formatVES(getBsAmount(order))}
                                                                 </p>
                                                             )}
-                                                            <p className="text-[10px] font-mono text-neutral-400 mt-1">
-                                                                {formatVES(getBsAmount(order))}
-                                                            </p>
                                                         </td>
                                                     </tr>
                                                 )
@@ -1438,9 +1430,9 @@ export default function OrdersPage() {
                                 </div>
                             </div>
 
-                            {/* 🚀 CARGAR MÁS PEDIDOS (Funciona en Todas las Pestañas y Búsquedas) */}
+                            {/* CARGAR MÁS PEDIDOS */}
                             {hasMore && (
-                                <div className="flex justify-center pt-6 pb-2">
+                                <div className="flex justify-center pt-4">
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -1449,12 +1441,12 @@ export default function OrdersPage() {
                                             fetchOrders(nextPage)
                                         }}
                                         disabled={loadingMore}
-                                        className="bg-white shadow-xs border border-neutral-200/70 text-neutral-700 font-semibold text-[11px] uppercase tracking-wider px-6 py-2.5 rounded-lg hover:bg-neutral-50 hover:text-neutral-900 transition-all flex items-center gap-2 shrink-0 active:scale-95 cursor-pointer"
+                                        className="h-10 px-6 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 hover:text-neutral-950 text-xs font-medium transition-all flex items-center gap-2 shrink-0 active:scale-[0.98] cursor-pointer disabled:opacity-50"
                                     >
                                         {loadingMore ? (
                                             <Loader2 size={14} className="animate-spin" />
                                         ) : (
-                                            <ArrowLeft size={14} className="-rotate-90" />
+                                            <ArrowLeft size={13} className="-rotate-90 text-neutral-400" />
                                         )}
                                         <span>Cargar más pedidos</span>
                                     </button>
@@ -1465,8 +1457,8 @@ export default function OrdersPage() {
                 </div>
             </div>
 
-            {/* ===================================================================== */}
-            {/* SLIDE-OVER DRAWER CON BARRA STICKY DE ACCIÓN PRIMARIA 1-CLIC          */}
+{/* ===================================================================== */}
+            {/* SLIDE-OVER DRAWER EDITORIAL (LIENZO BLANCO ABIERTO + LÍNEAS CAPILARES)*/}
             {/* ===================================================================== */}
             <AnimatePresence>
                 {isDrawerOpen && selectedOrder && (() => {
@@ -1475,18 +1467,17 @@ export default function OrdersPage() {
                     const isQuoteOrder = selectedOrder.status === 'quote'
                     const needsQuoteModal = isQuoteOrder || !hasConfirmedPaymentMethod(selectedOrder)
 
-                    // Determina la acción lógica siguiente según estado y modalidad
                     const nextStepAction: { label: string; status: string } | null =
                         selectedOrder.status === 'quote'
-                            ? { label: 'Conciliar Pago y Convertir', status: 'paid' }
+                            ? { label: 'Conciliar pago y convertir', status: 'paid' }
                             : selectedOrder.status === 'pending'
-                                ? { label: 'Confirmar Pago Recibido', status: 'paid' }
+                                ? { label: 'Confirmar pago recibido', status: 'paid' }
                                 : selectedOrder.status === 'paid'
                                     ? effectiveFulfillment === 'pickup' || effectiveFulfillment === 'dine_in'
-                                        ? { label: 'Marcar como Entregado', status: 'completed' }
-                                        : { label: 'Marcar como Enviado', status: 'shipped' }
+                                        ? { label: 'Marcar como entregado', status: 'completed' }
+                                        : { label: 'Marcar como enviado', status: 'shipped' }
                                     : selectedOrder.status === 'shipped'
-                                        ? { label: 'Marcar como Entregado', status: 'completed' }
+                                        ? { label: 'Marcar como entregado', status: 'completed' }
                                         : null
 
                     return (
@@ -1495,7 +1486,8 @@ export default function OrdersPage() {
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="absolute inset-0 bg-neutral-900/30 backdrop-blur-xs"
+                                transition={{ duration: 0.2 }}
+                                className="absolute inset-0 bg-neutral-950/30 backdrop-blur-xs"
                                 onClick={() => setIsDrawerOpen(false)}
                             />
 
@@ -1503,144 +1495,155 @@ export default function OrdersPage() {
                                 initial={{ x: '100%' }}
                                 animate={{ x: 0 }}
                                 exit={{ x: '100%' }}
-                                transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-                                className="relative w-full md:w-[480px] bg-[#FAFAFC] h-full flex flex-col shadow-2xl border-l border-neutral-200/50"
+                                transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+                                className="relative w-full md:w-[500px] bg-white h-full flex flex-col shadow-[-16px_0_48px_rgba(0,0,0,0.08)] border-l border-neutral-200/80 md:rounded-l-3xl overflow-hidden"
                             >
-                                {/* Header del Drawer */}
-                                <div className="p-5 md:p-6 border-b border-neutral-200/50 flex justify-between items-center bg-white shrink-0">
-                                    <div className="min-w-0 pr-4 space-y-1">
-                                        <div className="flex items-center gap-3">
-                                            <h2 className="text-lg font-bold text-neutral-900 truncate font-mono tracking-tight">
+                                {/* 1. HEADER EDITORIAL */}
+                                <div className="px-6 py-5 border-b border-neutral-200/70 flex items-start justify-between gap-4 shrink-0">
+                                    <div className="min-w-0 space-y-1.5">
+                                        <div className="flex items-center gap-3 flex-wrap">
+                                            <h2 className="text-xl font-medium text-neutral-950 font-mono tracking-[-0.02em] leading-none">
                                                 #{selectedOrder.order_number}
                                             </h2>
                                             <StatusBadge status={selectedOrder.status} />
                                         </div>
-                                        <p className="text-[11px] font-mono text-neutral-400 font-medium">
+                                        <p className="text-[11px] font-mono text-neutral-400">
                                             {new Date(selectedOrder.created_at).toLocaleString('es-VE')}
+                                            {selectedOrder.source === 'quick_link' ? ' · Cobro rápido' : selectedOrder.source === 'pos' ? ' · POS' : ''}
                                         </p>
                                     </div>
+
                                     <button
                                         type="button"
                                         onClick={() => setIsDrawerOpen(false)}
-                                        className="p-1.5 bg-neutral-50 rounded-full hover:bg-neutral-100 hover:text-neutral-900 text-neutral-400 transition-colors shrink-0 shadow-xs border border-neutral-200/50 active:scale-95 cursor-pointer"
+                                        aria-label="Cerrar detalle"
+                                        className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors shrink-0 cursor-pointer active:scale-95"
                                     >
-                                        <XCircle size={18} strokeWidth={2} />
+                                        <X size={14} strokeWidth={1.75} />
                                     </button>
                                 </div>
 
-                                {/* Cuerpo Scrolleable */}
-                                <div className="flex-1 overflow-y-auto p-5 md:p-6 space-y-6 no-scrollbar">
+                                {/* 2. CUERPO ABIERTO SEPARADO POR LÍNEAS CAPILARES */}
+                                <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-neutral-200/70">
 
-                                    {/* Tarjeta de Documento y Enlaces */}
-                                    <div className="p-4 bg-white border border-neutral-200/50 rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.01)] flex flex-col gap-3.5">
-                                        <div className="flex items-center gap-3.5">
-                                            <div className="w-10 h-10 bg-neutral-50 border border-neutral-100 rounded-lg flex items-center justify-center shrink-0">
-                                                {selectedOrder.status === 'pending' ? (
-                                                    <Clock size={18} className="text-amber-500" />
-                                                ) : (
-                                                    <FileText size={18} className="text-neutral-700" />
+                                    {/* SECCIÓN A: CLIENTE, TOTAL Y ACCIONES DE DOCUMENTO */}
+                                    <section className="px-6 py-6 space-y-5">
+                                        <div className="flex items-start justify-between gap-4">
+                                            <div className="min-w-0 space-y-1">
+                                                <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                                    Cliente
+                                                </span>
+                                                <p className="text-base font-medium text-neutral-950 tracking-[-0.015em] wrap-break-word leading-snug">
+                                                    {selectedOrder.customer_name}
+                                                </p>
+                                                {selectedOrder.customer_dni && (
+                                                    <p className="text-[11px] font-mono text-neutral-400">
+                                                        CI/RIF: {selectedOrder.customer_dni}
+                                                    </p>
+                                                )}
+                                                {selectedOrder.customer_phone && (
+                                                    <a
+                                                        href={`https://wa.me/${selectedOrder.customer_phone.replace(/\D/g, '')}`}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1.5 h-7 px-3 mt-1.5 rounded-full bg-[#FAFAFB] hover:bg-neutral-100 border border-neutral-200/80 text-[11px] font-mono text-neutral-700 hover:text-neutral-950 transition-colors"
+                                                    >
+                                                        <WhatsAppIcon size={11} className="shrink-0 fill-current text-neutral-500" />
+                                                        <span>{selectedOrder.customer_phone}</span>
+                                                    </a>
                                                 )}
                                             </div>
-                                            <div className="space-y-0.5">
-                                                <p className="text-[10px] font-bold text-neutral-900 uppercase tracking-wider leading-none">
-                                                    {selectedOrder.status === 'quote'
-                                                        ? 'Presupuesto Activo'
-                                                        : selectedOrder.source === 'quick_link'
-                                                            ? 'Cobro Rápido (Enlace Directo)'
-                                                            : selectedOrder.status === 'pending'
-                                                                ? 'Pago por Confirmar'
-                                                                : (selectedOrder as any).document_type === 'invoice'
-                                                                    ? 'Factura Comercial'
-                                                                    : 'Nota de Entrega'}
+
+                                            <div className="text-right shrink-0">
+                                                <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block mb-1">
+                                                    {Number(selectedOrder?.iva_retention_usd || 0) > 0 ? 'Facturado' : 'Total'}
+                                                </span>
+                                                <p
+                                                    className={`font-mono text-2xl font-medium tracking-[-0.02em] leading-none tabular-nums ${Number(selectedOrder?.iva_retention_usd || 0) > 0
+                                                        ? 'text-neutral-300 line-through text-base'
+                                                        : 'text-neutral-950'
+                                                        }`}
+                                                >
+                                                    {formatUSD(selectedOrder?.total_usd)}
                                                 </p>
-                                                <p className="text-[11px] text-neutral-500 font-medium leading-tight">
-                                                    {selectedOrder.status === 'quote'
-                                                        ? 'Comparte el enlace o concilia el pago abajo.'
-                                                        : selectedOrder.status === 'pending'
-                                                            ? hasConfirmedPaymentMethod(selectedOrder)
-                                                                ? `Cliente reportó pago vía ${selectedOrder.payment_method}.`
-                                                                : 'Especifica el método de pago para aprobar.'
-                                                            : 'Documento confirmado y contabilizado en caja.'}
+
+                                                {Number(selectedOrder?.tip_amount_usd || 0) > 0 && (
+                                                    <p className="text-[11px] font-mono text-neutral-500 mt-1 tabular-nums">
+                                                        Propina +{formatUSD(selectedOrder?.tip_amount_usd)}
+                                                    </p>
+                                                )}
+
+                                                {Number(selectedOrder?.iva_retention_usd || 0) > 0 && (
+                                                    <div className="mt-1.5 space-y-0.5 text-right">
+                                                        <p className="text-[11px] font-mono text-rose-600 tabular-nums">
+                                                            Ret. ({selectedOrder?.iva_retention_pct}%) -{formatUSD(selectedOrder?.iva_retention_usd)}
+                                                        </p>
+                                                        <p className="font-mono text-2xl font-medium text-neutral-950 leading-none tabular-nums pt-0.5">
+                                                            {formatUSD(selectedOrder?.liquid_amount_usd)}
+                                                        </p>
+                                                    </div>
+                                                )}
+
+                                                <p className="text-[11px] font-mono text-neutral-400 mt-1.5 tabular-nums">
+                                                    {formatVES(getBsAmount(selectedOrder || {}))}
                                                 </p>
                                             </div>
                                         </div>
 
-                                        <div className="flex flex-col gap-2">
-                                            <div className="flex gap-2">
-                                                {isEditableQuote(selectedOrder) && (
-                                                    <Link
-                                                        href={`/admin/pos?edit_quote=${selectedOrder.id}`}
-                                                        className="flex-1 py-2 bg-white border border-neutral-200/70 text-neutral-900 rounded-lg text-[10px] font-semibold uppercase tracking-wider hover:bg-neutral-50 transition-all flex items-center justify-center gap-1.5 shadow-xs active:scale-95"
-                                                    >
-                                                        <PenSquare size={13} strokeWidth={2.2} /> Editar
-                                                    </Link>
+                                        {/* Tira Compacta de Acciones de Documento */}
+                                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                                            {isEditableQuote(selectedOrder) && (
+                                                <Link
+                                                    href={`/admin/pos?edit_quote=${selectedOrder.id}`}
+                                                    className="h-8 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-xs font-medium text-neutral-800 inline-flex items-center gap-1.5 transition-colors"
+                                                >
+                                                    <PenSquare size={12} />
+                                                    <span>Editar</span>
+                                                </Link>
+                                            )}
+
+                                            <button
+                                                type="button"
+                                                onClick={e => handleCopyQuote(e, selectedOrder.id)}
+                                                className="h-8 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-xs font-medium text-neutral-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                            >
+                                                {copiedQuote === selectedOrder.id ? (
+                                                    <Check size={12} strokeWidth={2} />
+                                                ) : (
+                                                    <Copy size={12} className="text-neutral-500" />
                                                 )}
-                                                <button
-                                                    type="button"
-                                                    onClick={e => handleCopyQuote(e, selectedOrder.id)}
-                                                    className="flex-1 py-2 bg-white border border-neutral-200/60 rounded-lg text-[10px] font-semibold uppercase tracking-wider hover:bg-neutral-50 transition-all flex items-center justify-center gap-1.5 text-neutral-700 active:scale-95 shadow-xs cursor-pointer"
-                                                >
-                                                    {copiedQuote === selectedOrder.id ? (
-                                                        <Check size={14} className="text-emerald-500" />
-                                                    ) : (
-                                                        <Copy size={14} />
-                                                    )}
-                                                    <span>Copiar Link</span>
-                                                </button>
-                                                <a
-                                                    href={getQuoteLink(selectedOrder.id)}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="flex-1 py-2 bg-white border border-neutral-200/60 text-neutral-900 rounded-lg text-[10px] font-semibold uppercase tracking-wider hover:bg-neutral-50 transition-all flex items-center justify-center gap-1.5 shadow-xs active:scale-95"
-                                                >
-                                                    <span>Ver PDF</span>
-                                                    <ArrowUpRight size={14} />
-                                                </a>
-                                            </div>
+                                                <span>{copiedQuote === selectedOrder.id ? 'Copiado' : 'Copiar link'}</span>
+                                            </button>
+
+                                            <a
+                                                href={getQuoteLink(selectedOrder.id)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="h-8 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-xs font-medium text-neutral-800 inline-flex items-center gap-1.5 transition-colors"
+                                            >
+                                                <span>Ver PDF</span>
+                                                <ArrowUpRight size={12} className="text-neutral-500" />
+                                            </a>
 
                                             <button
                                                 type="button"
                                                 onClick={() => window.print()}
-                                                className="w-full py-2 bg-neutral-100 hover:bg-neutral-200/80 text-neutral-800 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer"
+                                                className="h-8 px-3.5 rounded-full bg-[#FAFAFB] hover:bg-neutral-100 border border-neutral-200/80 text-xs font-medium text-neutral-700 hover:text-neutral-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                                title={storeType === 'restaurant' ? 'Imprimir comanda térmica 80mm' : 'Imprimir ticket de despacho 80mm'}
                                             >
-                                                <PrinterCheck size={14} strokeWidth={2.2} />
-                                                <span>
-                                                    {storeType === 'restaurant'
-                                                        ? 'Imprimir Comanda Térmica (80mm)'
-                                                        : 'Imprimir Ticket de Despacho (80mm)'}
-                                                </span>
+                                                <PrinterCheck size={12} className="text-neutral-500" />
+                                                <span>Ticket 80mm</span>
                                             </button>
                                         </div>
-                                    </div>
+                                    </section>
 
-                                    {storeId && (
-                                        <FiscalOrderPanel
-                                            storeId={storeId}
-                                            storeName={storeName}
-                                            digitalInvoicingActive={digitalInvoicingActive}
-                                            order={selectedOrder}
-                                            onFiscalStatusChange={(newStatus) => {
-                                                setOrders((prev) =>
-                                                    prev.map((o) =>
-                                                        o.id === selectedOrder.id
-                                                            ? { ...o, fiscal_status: newStatus }
-                                                            : o
-                                                    )
-                                                )
-                                                setSelectedOrder((prev) =>
-                                                    prev ? { ...prev, fiscal_status: newStatus } : null
-                                                )
-                                            }}
-                                        />
-                                    )}
-
-                                    {/* Desglose de Pagos */}
+                                    {/* SECCIÓN B: DESGLOSE DE PAGOS */}
                                     {selectedOrder.status !== 'quote' && (
-                                        <div className="space-y-2.5">
-                                            <div className="flex items-center justify-between">
-                                                <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">
-                                                    Desglose de Pagos
-                                                </p>
+                                        <section className="px-6 py-5 space-y-3.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                                                    Pagos
+                                                </span>
                                                 {(Number(selectedOrder.tax_amount_usd || 0) > 0 ||
                                                     !hasConfirmedPaymentMethod(selectedOrder)) && (
                                                         <button
@@ -1652,80 +1655,76 @@ export default function OrdersPage() {
                                                                     hasConfirmedPaymentMethod(selectedOrder)
                                                                 )
                                                             }
-                                                            className="text-[10px] font-semibold text-neutral-500 hover:text-neutral-950 underline underline-offset-2 cursor-pointer"
+                                                            className="text-[11px] font-medium text-neutral-500 hover:text-neutral-950 underline underline-offset-2 cursor-pointer"
                                                         >
                                                             {Number(selectedOrder.tax_amount_usd || 0) > 0
                                                                 ? 'Retención IVA (B2B)'
-                                                                : 'Editar método'}
+                                                                : 'Definir método'}
                                                         </button>
                                                     )}
                                             </div>
 
                                             {selectedOrder.split_payments && selectedOrder.split_payments.length > 0 ? (
-                                                <div className="grid grid-cols-1 gap-2">
+                                                <div className="divide-y divide-neutral-100">
                                                     {selectedOrder.split_payments.map((payment: any, index: number) => (
                                                         <div
                                                             key={index}
-                                                            className="bg-white rounded-lg p-2.5 border border-neutral-200/50 shadow-[0_1px_2px_rgba(0,0,0,0.01)] flex items-center justify-between gap-3"
+                                                            className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                                                         >
                                                             <div className="flex items-center gap-3 min-w-0">
-                                                                <div className="w-9 h-9 bg-neutral-50 border border-neutral-100 rounded-md flex items-center justify-center shrink-0 overflow-hidden">
+                                                                <div className="w-9 h-9 bg-neutral-100 rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
                                                                     {payment.receipt_url && payment.receipt_url.startsWith('http') ? (
                                                                         <Image
                                                                             src={getOptimizedUrl(payment.receipt_url)}
                                                                             alt="Comprobante"
-                                                                            width={80}
-                                                                            height={80}
+                                                                            width={72}
+                                                                            height={72}
                                                                             className="w-full h-full object-cover"
                                                                         />
                                                                     ) : (
-                                                                        <DollarSign
-                                                                            size={14}
-                                                                            className="text-neutral-400"
-                                                                            strokeWidth={2.5}
-                                                                        />
+                                                                        <DollarSign size={14} strokeWidth={1.75} className="text-neutral-500" />
                                                                     )}
                                                                 </div>
-                                                                <div className="flex flex-col min-w-0 space-y-0.5">
-                                                                    <p className="font-semibold text-xs text-neutral-900 truncate tracking-tight">
+                                                                <div className="min-w-0">
+                                                                    <p className="font-medium text-xs text-neutral-950 truncate">
                                                                         {payment.method}
-                                                                        {payment.reference ? ` · Ref #${payment.reference}` : ''}
+                                                                        {payment.reference ? ` · #${payment.reference}` : ''}
                                                                     </p>
-                                                                    <p className="text-[10px] font-mono text-neutral-500 uppercase">
+                                                                    <p className="text-[11px] font-mono text-neutral-500 tabular-nums mt-0.5">
                                                                         {payment.currency === 'usd'
                                                                             ? formatUSD(payment.amount_usd)
                                                                             : formatVES(payment.amount_bs)}
                                                                     </p>
                                                                 </div>
                                                             </div>
+
                                                             {payment.receipt_url && payment.receipt_url.startsWith('http') ? (
                                                                 <a
                                                                     href={payment.receipt_url}
                                                                     target="_blank"
                                                                     rel="noopener noreferrer"
-                                                                    className="shrink-0 p-1.5 bg-white text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border border-emerald-100/50 rounded-md transition-colors flex items-center gap-1 px-2.5 shadow-xs"
+                                                                    className="h-7 px-3 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-[11px] font-medium inline-flex items-center gap-1 transition-colors shrink-0"
                                                                 >
-                                                                    <ArrowUpRight size={12} />{' '}
-                                                                    <span className="text-[9px] font-bold uppercase tracking-wider hidden sm:block">
-                                                                        Ver
-                                                                    </span>
+                                                                    <span>Capture</span>
+                                                                    <ArrowUpRight size={11} />
                                                                 </a>
                                                             ) : payment.receipt_url === 'Vuelto Virtual (Sistema)' ? (
-                                                                <span className="shrink-0 px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100/40 rounded text-[8px] font-bold uppercase tracking-wider flex items-center gap-1">
-                                                                    <Check size={10} /> Validado
+                                                                <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500 shrink-0">
+                                                                    <Check size={12} className="text-neutral-950" />
+                                                                    <span>Validado</span>
                                                                 </span>
                                                             ) : (
-                                                                <span className="text-[9px] font-semibold text-neutral-400 uppercase tracking-wider px-2 bg-neutral-50 rounded py-1 border border-neutral-200/50">
-                                                                    Sin Capture
+                                                                <span className="text-[11px] text-neutral-400 shrink-0">
+                                                                    Sin capture
                                                                 </span>
                                                             )}
                                                         </div>
                                                     ))}
                                                 </div>
                                             ) : selectedOrder.receipt_url ? (
-                                                <div className="bg-white rounded-lg p-2.5 border border-neutral-200/50 shadow-[0_1px_2px_rgba(0,0,0,0.01)] flex items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-3 overflow-hidden">
-                                                        <div className="w-10 h-10 bg-neutral-50 rounded-md overflow-hidden shrink-0 border border-neutral-100">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className="w-10 h-10 bg-neutral-100 rounded-xl overflow-hidden shrink-0">
                                                             <Image
                                                                 src={getOptimizedUrl(selectedOrder.receipt_url)}
                                                                 alt="Comprobante"
@@ -1734,12 +1733,12 @@ export default function OrdersPage() {
                                                                 className="w-full h-full object-cover"
                                                             />
                                                         </div>
-                                                        <div className="min-w-0 space-y-0.5">
-                                                            <p className="text-xs font-semibold text-neutral-900 truncate">
+                                                        <div className="min-w-0">
+                                                            <p className="text-xs font-medium text-neutral-950 truncate">
                                                                 {selectedOrder.payment_method}
                                                             </p>
-                                                            <p className="text-[9px] font-medium text-neutral-400 uppercase tracking-wider">
-                                                                Pago Único
+                                                            <p className="text-[11px] text-neutral-400">
+                                                                Pago único
                                                             </p>
                                                         </div>
                                                     </div>
@@ -1747,180 +1746,104 @@ export default function OrdersPage() {
                                                         href={selectedOrder.receipt_url}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
-                                                        className="p-2 bg-white text-neutral-600 hover:text-neutral-900 border border-neutral-200/50 hover:bg-neutral-50 rounded-md mr-1 transition-colors shrink-0 shadow-xs"
+                                                        className="h-8 px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-[11px] font-medium inline-flex items-center gap-1 transition-colors shrink-0"
                                                     >
-                                                        <ArrowUpRight size={14} strokeWidth={2.5} />
+                                                        <span>Ver capture</span>
+                                                        <ArrowUpRight size={12} />
                                                     </a>
                                                 </div>
                                             ) : selectedOrder.payment_method ? (
-                                                <div className="bg-white rounded-lg p-3 border border-neutral-200/50 flex items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <DollarSign size={14} className="text-neutral-500" />
-                                                        <span className="text-xs font-semibold text-neutral-900">
-                                                            {selectedOrder.payment_method}
-                                                        </span>
-                                                    </div>
-                                                    <span className="text-[9px] font-mono font-semibold text-neutral-400 uppercase">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <span className="text-xs font-medium text-neutral-950">
+                                                        {selectedOrder.payment_method}
+                                                    </span>
+                                                    <span className="text-[11px] text-neutral-400">
                                                         Sin capture adjunto
                                                     </span>
                                                 </div>
                                             ) : (
-                                                <div className="bg-neutral-50/50 border border-neutral-200/50 border-dashed rounded-lg p-4 flex flex-col items-center justify-center text-neutral-400">
-                                                    <Clock size={16} className="mb-1.5 opacity-50" />
-                                                    <p className="text-[9px] font-semibold uppercase tracking-wider text-center">
-                                                        Sin método de pago registrado
-                                                    </p>
-                                                </div>
+                                                <p className="text-xs text-neutral-400">
+                                                    Sin método de pago registrado.
+                                                </p>
                                             )}
-                                        </div>
+                                        </section>
                                     )}
 
-                                    {/* Resumen Financiero y Cliente */}
-                                    <div
-                                        className={`flex justify-between items-start pt-5 border-t border-neutral-200/50 ${selectedOrder.status === 'quote' ? 'mt-2' : ''
-                                            }`}
-                                    >
-                                        <div className="min-w-0 pr-4 space-y-1">
-                                            <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">
-                                                Cliente
-                                            </p>
-                                            <p className="font-bold text-sm text-neutral-900 wrap-break-word">
-                                                {selectedOrder.customer_name}
-                                            </p>
-                                            {selectedOrder.customer_dni && (
-                                                <p className="text-[10px] font-mono text-neutral-500">
-                                                    CI/RIF: {selectedOrder.customer_dni}
-                                                </p>
-                                            )}
-                                            {selectedOrder.customer_phone && (
-                                                <a
-                                                    href={`https://wa.me/${selectedOrder.customer_phone.replace(/\D/g, '')}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 mt-1.5 w-fit bg-emerald-50 border border-emerald-100/40 px-2 py-1 rounded truncate transition-colors"
-                                                >
-                                                    <WhatsAppIcon size={12} className="shrink-0 fill-current" />
-                                                    <span className="truncate font-mono">
-                                                        {selectedOrder.customer_phone}
-                                                    </span>
-                                                </a>
-                                            )}
-                                        </div>
+                                    {/* SECCIÓN C: FACTURACIÓN DIGITAL (Lógica y componente intactos) */}
+                                    {storeId && (
+                                        <section className="px-6 py-5">
+                                            <FiscalOrderPanel
+                                                storeId={storeId}
+                                                storeName={storeName}
+                                                digitalInvoicingActive={digitalInvoicingActive}
+                                                order={selectedOrder}
+                                                onFiscalStatusChange={(newStatus) => {
+                                                    setOrders((prev) =>
+                                                        prev.map((o) =>
+                                                            o.id === selectedOrder.id
+                                                                ? { ...o, fiscal_status: newStatus }
+                                                                : o
+                                                        )
+                                                    )
+                                                    setSelectedOrder((prev) =>
+                                                        prev ? { ...prev, fiscal_status: newStatus } : null
+                                                    )
+                                                }}
+                                            />
+                                        </section>
+                                    )}
 
-                                        <div className="text-right shrink-0">
-                                            <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider mb-1">
-                                                Total Facturado
-                                            </p>
-                                            <p
-                                                className={`font-bold text-xl leading-none font-mono tabular-nums ${Number(selectedOrder?.iva_retention_usd || 0) > 0
-                                                    ? 'text-neutral-400 line-through'
-                                                    : 'text-neutral-900'
-                                                    }`}
-                                            >
-                                                {formatUSD(selectedOrder?.total_usd)}
-                                            </p>
+                                    {/* SECCIÓN D: ENTREGA, GUÍA Y VUELTO VIRTUAL */}
+                                    <section className="px-6 py-5 space-y-4">
+                                        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                            {effectiveFulfillment === 'dine_in'
+                                                ? 'Servicio en sala'
+                                                : effectiveFulfillment === 'pickup'
+                                                    ? storeType === 'restaurant'
+                                                        ? 'Para llevar'
+                                                        : 'Retiro personal'
+                                                    : effectiveFulfillment === 'shipping'
+                                                        ? `Envío nacional${courierBrand ? ` · ${courierBrand}` : ''}`
+                                                        : 'Delivery local'}
+                                        </span>
 
-                                            {Number(selectedOrder?.tip_amount_usd || 0) > 0 && (
-                                                <div className="mt-1.5 mb-1.5 flex flex-col items-end">
-                                                    <div className="flex items-center gap-2 text-[10px]">
-                                                        <span className="text-neutral-400 uppercase tracking-wider font-semibold">
-                                                            Propina:
-                                                        </span>
-                                                        <span className="font-mono font-bold text-emerald-600">
-                                                            +{formatUSD(selectedOrder?.tip_amount_usd)}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            {Number(selectedOrder?.iva_retention_usd || 0) > 0 && (
-                                                <div className="mt-2 text-right">
-                                                    <p className="text-[9px] font-semibold text-rose-500 uppercase tracking-wider mb-0.5">
-                                                        Retenido ({selectedOrder?.iva_retention_pct}%)
-                                                    </p>
-                                                    <p className="font-bold text-xs text-rose-600 leading-none font-mono">
-                                                        -{formatUSD(selectedOrder?.iva_retention_usd)}
-                                                    </p>
-
-                                                    <p className="text-[9px] font-semibold text-emerald-600 uppercase tracking-wider mt-2 mb-0.5">
-                                                        Líquido a cobrar
-                                                    </p>
-                                                    <p className="font-bold text-xl text-emerald-700 leading-none font-mono tabular-nums">
-                                                        {formatUSD(selectedOrder?.liquid_amount_usd)}
-                                                    </p>
-                                                </div>
-                                            )}
-
-                                            <p className="text-[10px] font-mono font-medium text-neutral-400 mt-1.5 text-right">
-                                                {formatVES(getBsAmount(selectedOrder || {}))}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {/* MODALIDAD DE ENTREGA OMNICANAL ADAPTATIVA */}
-                                    <div className="bg-white rounded-xl p-5 space-y-4 border border-neutral-200/50 shadow-[0_1px_3px_rgba(0,0,0,0.01)]">
-                                        <div className="space-y-2">
-                                            <div className="flex items-center justify-between">
-                                                <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">
-                                                    {effectiveFulfillment === 'dine_in'
-                                                        ? 'Servicio en Sala'
-                                                        : effectiveFulfillment === 'pickup'
-                                                            ? storeType === 'restaurant'
-                                                                ? 'Para Llevar'
-                                                                : 'Retiro Personal'
-                                                            : effectiveFulfillment === 'shipping'
-                                                                ? `Envío Nacional${courierBrand ? ` (${courierBrand})` : ''}`
-                                                                : 'Delivery Local'}
-                                                </p>
+                                        <div className="flex items-start gap-3">
+                                            <div className="w-9 h-9 rounded-xl bg-[#FAFAFB] border border-neutral-200/80 flex items-center justify-center shrink-0 text-neutral-600">
+                                                {effectiveFulfillment === 'dine_in' ? (
+                                                    <MapPin size={15} strokeWidth={1.75} />
+                                                ) : effectiveFulfillment === 'pickup' ? (
+                                                    <Store size={15} strokeWidth={1.75} />
+                                                ) : (
+                                                    <Truck size={15} strokeWidth={1.75} />
+                                                )}
                                             </div>
 
-                                            <div className="flex items-start gap-3 bg-neutral-50/50 p-3.5 rounded-lg border border-neutral-200/50">
-                                                <div className="p-2 bg-white rounded-md border border-neutral-200 shadow-xs shrink-0 text-neutral-700">
-                                                    {effectiveFulfillment === 'dine_in' ? (
-                                                        <MapPin size={16} />
-                                                    ) : effectiveFulfillment === 'pickup' ? (
-                                                        <Store size={16} />
-                                                    ) : (
-                                                        <Truck size={16} />
-                                                    )}
-                                                </div>
-
-                                                <div className="text-xs font-medium text-neutral-700 leading-snug flex-1 wrap-break-word">
-                                                    {effectiveFulfillment === 'dine_in' ? (
-                                                        <div className="flex flex-col gap-0.5">
-                                                            <span className="font-black text-neutral-900 uppercase tracking-wide">
-                                                                Comer en el Local
-                                                            </span>
-                                                            <span className="text-[11px] text-neutral-500">
-                                                                Llevar a:{' '}
-                                                                <strong className="text-neutral-900 font-mono text-xs">
-                                                                    Mesa {selectedOrder.table_number || 'Sin indicar'}
-                                                                </strong>
-                                                            </span>
-                                                        </div>
-                                                    ) : effectiveFulfillment === 'pickup' ? (
-                                                        <div className="flex flex-col gap-0.5">
-                                                            <span className="font-black text-neutral-900 uppercase tracking-wide">
-                                                                {storeType === 'restaurant'
-                                                                    ? 'Retiro en Barra'
-                                                                    : 'Retiro en Tienda Física'}
-                                                            </span>
-                                                            <span className="text-[11px] text-neutral-500">
-                                                                {selectedOrder.delivery_info?.split(' | ⚠️ ')[0] ||
-                                                                    'El cliente retirará su pedido personalmente.'}
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <p className="mt-0.5">
-                                                            {selectedOrder.delivery_info?.split(' | ⚠️ ')[0] ||
-                                                                'Detalles por confirmar'}
+                                            <div className="text-xs text-neutral-600 leading-relaxed flex-1 min-w-0 wrap-break-word">
+                                                {effectiveFulfillment === 'dine_in' ? (
+                                                    <>
+                                                        <p className="font-medium text-neutral-950">Comer en el local</p>
+                                                        <p className="text-neutral-500 mt-0.5">
+                                                            Mesa <strong className="font-mono text-neutral-950">{selectedOrder.table_number || 'Sin indicar'}</strong>
                                                         </p>
-                                                    )}
-                                                </div>
+                                                    </>
+                                                ) : effectiveFulfillment === 'pickup' ? (
+                                                    <>
+                                                        <p className="font-medium text-neutral-950">
+                                                            {storeType === 'restaurant' ? 'Retiro en barra' : 'Retiro en tienda física'}
+                                                        </p>
+                                                        <p className="text-neutral-500 mt-0.5">
+                                                            {selectedOrder.delivery_info?.split(' | ⚠️ ')[0] || 'El cliente retirará su pedido personalmente.'}
+                                                        </p>
+                                                    </>
+                                                ) : (
+                                                    <p className="text-neutral-800">
+                                                        {selectedOrder.delivery_info?.split(' | ⚠️ ')[0] || 'Detalles por confirmar'}
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
 
-                                        {/* Aviso WhatsApp 1-Clic Contextual para Retiro y Delivery Local */}
+                                        {/* Aviso WhatsApp 1-Clic Contextual (Sobrio monocromático) */}
                                         {(effectiveFulfillment === 'pickup' || effectiveFulfillment === 'delivery') &&
                                             selectedOrder.customer_phone &&
                                             selectedOrder.status !== 'cancelled' &&
@@ -1933,318 +1856,186 @@ export default function OrdersPage() {
                                                     )}`}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="w-full py-2 px-3 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 border border-emerald-200/70 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
+                                                    className="w-full h-10 px-4 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-900 text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
                                                 >
-                                                    <WhatsAppIcon size={12} className="fill-current" />
+                                                    <WhatsAppIcon size={13} className="fill-current text-neutral-600" />
                                                     <span>
                                                         {effectiveFulfillment === 'pickup'
-                                                            ? 'Avisar que ya está listo para retirar'
+                                                            ? 'Avisar que está listo para retirar'
                                                             : 'Avisar que el delivery va en camino'}
                                                     </span>
                                                 </a>
                                             )}
 
-                                        {/* Centro de Despacho para Envíos Nacionales */}
+                                        {/* Tracking de Envío Nacional */}
                                         {effectiveFulfillment === 'shipping' && (() => {
                                             const savedTracking = (selectedOrder.tracking_number || '').trim()
                                             const draftTracking = trackingInput.trim()
-                                            const hasTrackingChanged =
-                                                draftTracking.length > 0 && draftTracking !== savedTracking
-                                            const targetStatusOnSave =
-                                                selectedOrder.status === 'completed' ? 'completed' : 'shipped'
+                                            const hasTrackingChanged = draftTracking.length > 0 && draftTracking !== savedTracking
+                                            const targetStatusOnSave = selectedOrder.status === 'completed' ? 'completed' : 'shipped'
 
                                             return (
-                                                <div className="pt-3 border-t border-neutral-100 space-y-3">
-
-                                                    {/* {ENABLE_ZOOM_LOGISTICS_SUITE && courierBrand === 'Zoom' && (
-                                                        <div className="flex flex-wrap gap-2">
-                                                            <Link
-                                                                href={`/admin/orders/zoom-print?orders=${selectedOrder.id}`}
-                                                                className="flex-1 py-2 px-3 bg-neutral-100 hover:bg-neutral-200/80 text-neutral-900 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors"
-                                                            >
-                                                                <Printer size={13} />
-                                                                <span>Pre-Guía ZOOM 4x6&quot;</span>
-                                                            </Link>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setZoomScannerModal({
-                                                                        isOpen: true,
-                                                                        targetOrder: selectedOrder
-                                                                    })
-                                                                }
-                                                                className="flex-1 py-2 px-3 bg-neutral-950 hover:bg-black text-white rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                                                            >
-                                                                <ScanLine size={13} />
-                                                                <span>Escanear Ticket ZOOM</span>
-                                                            </button>
-                                                        </div>
-                                                    )}
-*/}
-                                                    {/* Modo Lectura de Guía Guardada (Con botón Editar explícito) */}
+                                                <div className="pt-2 space-y-3">
                                                     {savedTracking && !isEditingTracking ? (
-                                                        <div className="p-3.5 rounded-lg bg-neutral-50 border border-neutral-200/80 space-y-3">
+                                                        <div className="p-4 rounded-2xl bg-[#FAFAFB] border border-neutral-200/70 space-y-3">
                                                             <div className="flex items-center justify-between gap-2">
-                                                                <div className="flex flex-col min-w-0">
-                                                                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-neutral-400">
+                                                                <div className="min-w-0">
+                                                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
                                                                         Guía {courierBrand || 'Envío'}
                                                                     </span>
-                                                                    <span className="text-xs font-mono font-bold text-neutral-950 truncate mt-0.5">
+                                                                    <span className="text-sm font-mono font-medium text-neutral-950 truncate block mt-0.5">
                                                                         #{savedTracking}
                                                                     </span>
                                                                 </div>
 
-                                                                <div className="flex items-center gap-1.5 shrink-0">
-                                                                    {/* Etiqueta gris suave con letras negras */}
-                                                                    <span className="px-2 py-0.5 rounded bg-neutral-200/80 border border-neutral-300/60 text-neutral-900 font-mono text-[9px] font-bold uppercase tracking-wider">
-                                                                        {selectedOrder.shipping_details?.zoom_tracking?.currentStatus ||
-                                                                            'Despachado'}
-                                                                    </span>
-
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setTrackingInput(savedTracking)
-                                                                            setIsEditingTracking(true)
-                                                                        }}
-                                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-800 text-[10px] font-semibold transition-colors cursor-pointer active:scale-95"
-                                                                        title="Editar número de guía"
-                                                                    >
-                                                                        <PenSquare size={11} />
-                                                                        <span>Editar</span>
-                                                                    </button>
-                                                                    {/* ENABLE_ZOOM_LOGISTICS_SUITE && courierBrand === 'Zoom' && (
-    <button
-        type="button"
-        onClick={() =>
-            handleSyncSingleZoomTracking(
-                selectedOrder.id
-            )
-        }
-        disabled={
-            syncingZoomTrackingId ===
-            selectedOrder.id
-        }
-        className="p-1.5 bg-white border border-neutral-200 text-neutral-800 rounded-md hover:bg-neutral-100 disabled:opacity-50 cursor-pointer"
-        title="Consultar estatus actual en ZOOMTrack"
-    >
-        <RefreshCcw
-            size={12}
-            className={
-                syncingZoomTrackingId ===
-                    selectedOrder.id
-                    ? 'animate-spin'
-                    : ''
-            }
-        />
-    </button>
-) */}
-                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setTrackingInput(savedTracking)
+                                                                        setIsEditingTracking(true)
+                                                                    }}
+                                                                    className="h-8 px-3 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                                                                >
+                                                                    <PenSquare size={11} />
+                                                                    <span>Editar</span>
+                                                                </button>
                                                             </div>
 
-                                                            {/* Botón Transparente, Borde Negro, Texto e Ícono Negros + Descripción Clara */}
                                                             {selectedOrder.customer_phone && (
-                                                                <div className="space-y-1.5">
-                                                                    <a
-                                                                        href={`https://wa.me/${selectedOrder.customer_phone.replace(/\D/g, '')}?text=${encodeURIComponent(
-                                                                            `¡Hola ${selectedOrder.customer_name}! Tu pedido #${selectedOrder.order_number} fue enviado${courierBrand ? ` por *${courierBrand}*` : ''}.\n\n*N° de Guía:* ${savedTracking}`
-                                                                        )}`}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                        className="w-full py-2.5 px-3.5 bg-transparent hover:bg-neutral-950/[0.04] text-neutral-950 border border-neutral-950 rounded-md text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
-                                                                    >
-                                                                        <WhatsAppIcon
-                                                                            size={14}
-                                                                            className="shrink-0 fill-current text-neutral-950"
-                                                                        />
-                                                                        <span className="truncate">
-                                                                            Enviar guía al cliente por WhatsApp
-                                                                        </span>
-                                                                    </a>
-                                                                    <p className="text-[10px] text-neutral-500 text-center leading-snug">
-                                                                        Abre WhatsApp con el mensaje listo y el N° de guía para que tu cliente rastree su paquete.
-                                                                    </p>
-                                                                </div>
+                                                                <a
+                                                                    href={`https://wa.me/${selectedOrder.customer_phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                                                        `¡Hola ${selectedOrder.customer_name}! Tu pedido #${selectedOrder.order_number} fue enviado${courierBrand ? ` por *${courierBrand}*` : ''}.\n\n*N° de Guía:* ${savedTracking}`
+                                                                    )}`}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="w-full h-10 px-4 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
+                                                                >
+                                                                    <WhatsAppIcon size={13} className="shrink-0 fill-current" />
+                                                                    <span className="truncate">Enviar guía por WhatsApp</span>
+                                                                </a>
                                                             )}
                                                         </div>
                                                     ) : (
-                                                        /* Modo Ingreso o Edición de Guía (Guardar se desactiva si no hay cambios) */
-                                                        <div className="space-y-1.5">
-                                                            <div className="flex items-center gap-1.5">
-                                                                <input
-                                                                    type="text"
-                                                                    value={trackingInput}
-                                                                    onChange={e => setTrackingInput(e.target.value)}
-                                                                    placeholder={
-                                                                        courierBrand
-                                                                            ? `N° Guía ${courierBrand}...`
-                                                                            : 'N° de Guía / Tracking...'
-                                                                    }
-                                                                    className="flex-1 min-w-0 bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-mono font-bold text-neutral-900 outline-none focus:bg-white focus:border-neutral-900 transition-colors"
-                                                                />
+                                                        <div className="flex items-center gap-2">
+                                                            <input
+                                                                type="text"
+                                                                value={trackingInput}
+                                                                onChange={e => setTrackingInput(e.target.value)}
+                                                                placeholder={courierBrand ? `N° Guía ${courierBrand}...` : 'Número de guía / tracking...'}
+                                                                className="flex-1 min-w-0 h-10 bg-[#FAFAFB] focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-full px-4 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => updateStatus(selectedOrder.id, targetStatusOnSave, draftTracking)}
+                                                                disabled={!hasTrackingChanged || updatingId === selectedOrder.id}
+                                                                className="h-10 px-4 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium disabled:bg-neutral-200 disabled:text-neutral-400 disabled:cursor-not-allowed transition-colors shrink-0 cursor-pointer"
+                                                            >
+                                                                {updatingId === selectedOrder.id ? 'Guardando' : 'Guardar'}
+                                                            </button>
+                                                            {savedTracking && (
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() =>
-                                                                        updateStatus(
-                                                                            selectedOrder.id,
-                                                                            targetStatusOnSave,
-                                                                            draftTracking
-                                                                        )
-                                                                    }
-                                                                    disabled={
-                                                                        !hasTrackingChanged ||
-                                                                        updatingId === selectedOrder.id
-                                                                    }
-                                                                    className="px-3.5 py-2 bg-neutral-950 hover:bg-black text-white rounded-lg text-[10px] font-bold uppercase tracking-wider disabled:bg-neutral-200 disabled:text-neutral-400 disabled:cursor-not-allowed transition-colors shrink-0 cursor-pointer"
+                                                                    onClick={() => {
+                                                                        setTrackingInput(savedTracking)
+                                                                        setIsEditingTracking(false)
+                                                                    }}
+                                                                    className="w-10 h-10 rounded-full border border-neutral-200/90 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center shrink-0 cursor-pointer"
+                                                                    title="Cancelar edición"
                                                                 >
-                                                                    {updatingId === selectedOrder.id
-                                                                        ? 'Guardando...'
-                                                                        : 'Guardar'}
+                                                                    <X size={13} />
                                                                 </button>
-                                                                {savedTracking && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setTrackingInput(savedTracking)
-                                                                            setIsEditingTracking(false)
-                                                                        }}
-                                                                        className="p-2 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-500 hover:text-neutral-900 shrink-0 cursor-pointer"
-                                                                        title="Cancelar edición"
-                                                                    >
-                                                                        <X size={13} />
-                                                                    </button>
-                                                                )}
-                                                            </div>
+                                                            )}
                                                         </div>
                                                     )}
                                                 </div>
                                             )
                                         })()}
 
-                                        {/* ALERTA INTELIGENTE DE VUELTO VIRTUAL */}
+                                        {/* Alerta de Vuelto Virtual */}
                                         {(() => {
                                             if (selectedOrder.vuelto_processed) {
                                                 return (
-                                                    <div className="mt-3 p-3.5 bg-emerald-50 border border-emerald-100/40 rounded-lg flex items-start gap-2.5">
-                                                        <div className="p-1.5 bg-emerald-100/50 text-emerald-600 rounded-md shrink-0">
-                                                            <Check size={14} strokeWidth={2.5} />
-                                                        </div>
-                                                        <div className="space-y-0.5">
-                                                            <p className="text-[9px] font-bold text-emerald-600 uppercase tracking-wider">
-                                                                Estado Contable
-                                                            </p>
-                                                            <p className="text-[11px] font-medium text-emerald-800 leading-tight">
-                                                                El vuelto virtual para este pedido ya fue emitido en la cuenta del cliente.
-                                                            </p>
-                                                        </div>
+                                                    <div className="pt-2 flex items-center gap-2 text-xs text-neutral-500">
+                                                        <Check size={13} className="text-neutral-950 shrink-0" />
+                                                        <span>Vuelto virtual acreditado en la cuenta del cliente.</span>
                                                     </div>
                                                 )
                                             }
 
                                             if (vueltoMatch) {
                                                 const [_, expectedChange, tenderedAmount, userEmail] = vueltoMatch
-
                                                 return (
-                                                    <div className="mt-3 p-4 bg-white border border-amber-200/50 rounded-lg shadow-xs flex flex-col gap-3.5">
-                                                        <div className="flex items-start gap-2.5">
-                                                            <div className="p-1.5 bg-amber-50 text-amber-600 rounded-md shrink-0 border border-amber-100/50">
-                                                                <Gift size={14} />
-                                                            </div>
-                                                            <div className="space-y-0.5">
-                                                                <p className="text-[9px] font-bold text-amber-600 uppercase tracking-wider">
-                                                                    Acción Requerida
-                                                                </p>
-                                                                <p className="text-xs font-semibold text-neutral-900 leading-snug">
-                                                                    El cliente pagó con ${tenderedAmount} en efectivo. Requiere un vuelto de ${expectedChange}.
-                                                                </p>
-                                                                <p className="text-[10px] font-medium text-neutral-500 mt-1">
-                                                                    Cuenta vinculada:{' '}
-                                                                    <strong className="text-neutral-800 font-mono">
-                                                                        {userEmail}
-                                                                    </strong>
-                                                                </p>
-                                                            </div>
+                                                    <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/70 space-y-3">
+                                                        <div className="space-y-1">
+                                                            <span className="text-[10px] font-mono uppercase tracking-widest text-amber-700 block">
+                                                                Vuelto pendiente
+                                                            </span>
+                                                            <p className="text-xs text-neutral-900 leading-relaxed">
+                                                                Pagó con <strong className="font-mono">${tenderedAmount}</strong> en efectivo. Corresponde acreditar <strong className="font-mono">${expectedChange}</strong> a <span className="font-mono text-neutral-600">{userEmail}</span>.
+                                                            </p>
                                                         </div>
-
                                                         <button
                                                             type="button"
                                                             onClick={() => setCreditModalOpen(true)}
-                                                            className="w-full bg-neutral-950 hover:bg-black text-white rounded-lg py-2.5 text-[11px] font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] cursor-pointer"
+                                                            className="w-full h-10 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                                                         >
-                                                            <Gift size={13} /> Otorgar Vuelto de ${expectedChange}
+                                                            <Gift size={13} />
+                                                            <span>Otorgar vuelto de ${expectedChange}</span>
                                                         </button>
                                                     </div>
                                                 )
                                             }
                                             return null
                                         })()}
-                                    </div>
+                                    </section>
 
-                                    {/* 🌟 POST-VENTA: SOLICITAR RESEÑA VERIFICADA POR WHATSAPP */}
+                                    {/* SECCIÓN E: POST-VENTA / RESEÑA VERIFICADA */}
                                     {['paid', 'shipped', 'completed'].includes(selectedOrder.status) && (
-                                        <div className="bg-white rounded-xl p-4 border border-neutral-200/60 shadow-[0_1px_3px_rgba(0,0,0,0.01)] space-y-3">
-                                            <div className="flex items-start justify-between gap-2">
-                                                <div className="flex items-center gap-2.5 min-w-0">
-                                                    <div className="w-8 h-8 rounded-lg bg-neutral-50 border border-neutral-200/60 flex items-center justify-center shrink-0 text-neutral-700">
-                                                        <Star size={14} className="fill-amber-400 text-amber-400" />
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <p className="text-[10px] font-mono font-semibold uppercase tracking-widest text-neutral-400 leading-none">
-                                                            Prueba Social · Compra Verificada
-                                                        </p>
-                                                        <p className="text-xs font-bold text-neutral-900 mt-1 truncate">
-                                                            {orderReviewStatus?.completedAt
-                                                                ? 'Reseña completada por el cliente'
-                                                                : orderReviewStatus?.sentAt
-                                                                    ? orderReviewStatus.openedAt
-                                                                        ? 'El cliente abrió el enlace'
-                                                                        : 'Solicitud de reseña enviada'
-                                                                    : 'Solicitar calificación del pedido'}
-                                                        </p>
-                                                    </div>
+                                        <section className="px-6 py-5 space-y-3.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                                        Reseña verificada
+                                                    </span>
+                                                    <p className="text-xs font-medium text-neutral-950 mt-0.5 truncate">
+                                                        {orderReviewStatus?.completedAt
+                                                            ? 'Calificación completada'
+                                                            : orderReviewStatus?.sentAt
+                                                                ? orderReviewStatus.openedAt
+                                                                    ? 'Enlace abierto por el cliente'
+                                                                    : 'Solicitud enviada'
+                                                                : 'Solicitar calificación del pedido'}
+                                                    </p>
                                                 </div>
 
                                                 {loadingReviewStatus ? (
-                                                    <Loader2 size={13} className="animate-spin text-neutral-400 shrink-0 mt-1" />
+                                                    <Loader2 size={13} className="animate-spin text-neutral-400 shrink-0" />
                                                 ) : orderReviewStatus?.completedAt ? (
-                                                    <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200/60 text-emerald-700 font-mono text-[9px] font-bold uppercase tracking-wider shrink-0">
-                                                        {orderReviewStatus.reviewsCount > 0
-                                                            ? `${orderReviewStatus.reviewsCount}★ Listo`
-                                                            : 'Listo'}
-                                                    </span>
-                                                ) : orderReviewStatus?.sentAt ? (
-                                                    <span className="px-2 py-0.5 rounded bg-neutral-100 border border-neutral-200/70 text-neutral-600 font-mono text-[9px] font-bold uppercase tracking-wider shrink-0">
-                                                        Enviado
-                                                    </span>
+                                                    <Link
+                                                        href="/admin/reviews"
+                                                        className="h-7 px-3 rounded-full bg-[#FAFAFB] border border-neutral-200/80 hover:border-neutral-950 text-[11px] font-medium text-neutral-800 inline-flex items-center gap-1 shrink-0"
+                                                    >
+                                                        <Star size={11} className="fill-amber-400 text-amber-400" />
+                                                        <span>Ver ({orderReviewStatus.reviewsCount})</span>
+                                                    </Link>
                                                 ) : null}
                                             </div>
 
                                             {orderReviewStatus?.completedAt ? (
-                                                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200/50 text-[11px] text-emerald-800">
-                                                    <span>
-                                                        Calificó {orderReviewStatus.reviewsCount}{' '}
-                                                        {orderReviewStatus.reviewsCount === 1 ? 'artículo' : 'artículos'}.
-                                                        {orderReviewStatus.issuedCouponCode
-                                                            ? ` Cupón: ${orderReviewStatus.issuedCouponCode}`
-                                                            : ''}
-                                                    </span>
-                                                    <Link
-                                                        href="/admin/reviews"
-                                                        className="font-bold underline underline-offset-2 shrink-0"
-                                                    >
-                                                        Ver
-                                                    </Link>
-                                                </div>
+                                                <p className="text-xs text-neutral-500">
+                                                    Calificó {orderReviewStatus.reviewsCount} {orderReviewStatus.reviewsCount === 1 ? 'artículo' : 'artículos'}
+                                                    {orderReviewStatus.issuedCouponCode ? ` · Cupón emitido: ${orderReviewStatus.issuedCouponCode}` : ''}.
+                                                </p>
                                             ) : (
-                                                <div className="space-y-2">
+                                                <div className="space-y-2.5">
                                                     {orderReviewStatus?.incentive?.enabled && (
-                                                        <div className="flex items-center gap-1.5 text-[10px] font-medium text-emerald-700 bg-emerald-50/60 border border-emerald-200/50 rounded-lg px-2.5 py-1.5">
-                                                            <Sparkles size={11} className="shrink-0" />
+                                                        <p className="text-[11px] text-neutral-500 flex items-center gap-1.5">
+                                                            <Sparkles size={12} className="text-neutral-400 shrink-0" />
                                                             <span className="truncate">
-                                                                Incentivo activo: {formatIncentiveLabel(orderReviewStatus.incentive)}
+                                                                Incentivo: {formatIncentiveLabel(orderReviewStatus.incentive)}
                                                                 {orderReviewStatus.incentive.require_photo ? ' (con foto)' : ''}
                                                             </span>
-                                                        </div>
+                                                        </p>
                                                     )}
 
                                                     <div className="flex items-center gap-2">
@@ -2253,17 +2044,15 @@ export default function OrdersPage() {
                                                                 type="button"
                                                                 disabled={generatingReviewLink}
                                                                 onClick={() => handleRequestReviewWhatsApp(selectedOrder)}
-                                                                className="flex-1 min-w-0 h-9 px-3 bg-neutral-950 hover:bg-black text-white rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                                                                className="flex-1 min-w-0 h-9 px-4 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                                                             >
                                                                 {generatingReviewLink ? (
                                                                     <Loader2 size={13} className="animate-spin shrink-0" />
                                                                 ) : (
-                                                                    <WhatsAppIcon size={13} className="shrink-0 fill-current" />
+                                                                    <WhatsAppIcon size={12} className="shrink-0 fill-current" />
                                                                 )}
                                                                 <span className="truncate">
-                                                                    {orderReviewStatus?.sentAt
-                                                                        ? 'Reenviar por WhatsApp'
-                                                                        : 'Pedir por WhatsApp'}
+                                                                    {orderReviewStatus?.sentAt ? 'Reenviar WhatsApp' : 'Pedir por WhatsApp'}
                                                                 </span>
                                                             </button>
                                                         )}
@@ -2272,115 +2061,89 @@ export default function OrdersPage() {
                                                             type="button"
                                                             disabled={generatingReviewLink}
                                                             onClick={() => handleCopyReviewLink(selectedOrder)}
-                                                            className={`${selectedOrder.customer_phone ? 'shrink-0 px-3' : 'flex-1'
-                                                                } h-9 rounded-lg bg-white hover:bg-neutral-50 border border-neutral-200/80 text-neutral-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer`}
-                                                            title="Copiar enlace mágico de reseña"
+                                                            className={`${selectedOrder.customer_phone ? 'shrink-0 px-4' : 'flex-1'} h-9 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200/90 hover:border-neutral-950 text-neutral-800 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer`}
                                                         >
-                                                            {copiedReviewLink ? (
-                                                                <Check size={13} className="text-emerald-600" />
-                                                            ) : (
-                                                                <Copy size={13} />
-                                                            )}
-                                                            <span>{copiedReviewLink ? 'Copiado' : 'Copiar Link'}</span>
+                                                            {copiedReviewLink ? <Check size={12} /> : <Copy size={12} className="text-neutral-500" />}
+                                                            <span>{copiedReviewLink ? 'Copiado' : 'Link'}</span>
                                                         </button>
                                                     </div>
                                                 </div>
                                             )}
-                                        </div>
+                                        </section>
                                     )}
 
-                                    {/* Artículos / Comanda Unificada con Conteo Exacto de Unidades */}
-                                    <div>
-                                        <div className="flex items-center justify-between mb-2.5">
-                                            <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">
-                                                {storeType === 'restaurant' ? 'Comanda de Pedido' : 'Artículos del Pedido'} (
-                                                {groupedOrderItems.length})
-                                            </p>
-                                            <span className="text-[10px] font-mono text-neutral-400">
-                                                {totalUnitsInSelectedOrder}{' '}
-                                                {totalUnitsInSelectedOrder === 1 ? 'unidad total' : 'unidades totales'}
+                                    {/* SECCIÓN F: ARTÍCULOS / COMANDA */}
+                                    <section className="px-6 py-5 space-y-3.5">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                                                {storeType === 'restaurant' ? 'Comanda' : 'Artículos'} ({groupedOrderItems.length})
+                                            </span>
+                                            <span className="text-[11px] font-mono text-neutral-400 tabular-nums">
+                                                {totalUnitsInSelectedOrder} {totalUnitsInSelectedOrder === 1 ? 'unidad' : 'unidades'}
                                             </span>
                                         </div>
 
-                                        <div className="space-y-2.5 mb-2">
+                                        <div className="divide-y divide-neutral-100">
                                             {groupedOrderItems.map((group, gIdx) => {
                                                 if (group.type === 'combo') {
                                                     return (
-                                                        <div
-                                                            key={`combo-group-${gIdx}`}
-                                                            className="bg-neutral-50/80 rounded-xl p-3 border border-neutral-200/80 space-y-2.5 shadow-2xs"
-                                                        >
+                                                        <div key={`combo-group-${gIdx}`} className="py-3.5 first:pt-0 last:pb-0 space-y-2.5">
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <div className="flex items-center gap-2 min-w-0">
-                                                                    <span className="text-[9px] font-mono font-black uppercase tracking-wider bg-neutral-950 text-white px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 shadow-2xs">
-                                                                        <Package size={10} strokeWidth={2.5} />
-                                                                        <span>COMBO</span>
+                                                                    <span className="text-[10px] font-mono bg-neutral-950 text-white px-2 py-0.5 rounded-full shrink-0">
+                                                                        Combo
                                                                     </span>
-                                                                    <h4 className="font-black text-xs text-neutral-900 truncate leading-tight capitalize">
+                                                                    <h4 className="font-medium text-xs text-neutral-950 truncate capitalize">
                                                                         {group.comboName}
                                                                     </h4>
                                                                 </div>
-                                                                <span className="font-mono font-black text-xs text-neutral-900 bg-white px-2.5 py-0.5 rounded-md border border-neutral-200/80 shadow-2xs shrink-0">
-                                                                    x{group.quantity}
+                                                                <span className="font-mono text-xs font-medium text-neutral-950 tabular-nums shrink-0">
+                                                                    ×{group.quantity}
                                                                 </span>
                                                             </div>
 
-                                                            <div className="bg-white rounded-lg p-2.5 border border-neutral-200/60 divide-y divide-neutral-100 space-y-2">
+                                                            <div className="pl-3 border-l border-neutral-200 space-y-2.5">
                                                                 {group.items.map((subItem, sIdx) => {
-                                                                    const hasModifiers =
-                                                                        Array.isArray(subItem.modifiers_selected) &&
-                                                                        subItem.modifiers_selected.length > 0
-                                                                    const hasCustomerNotes = Boolean(
-                                                                        subItem.customer_notes &&
-                                                                        subItem.customer_notes.trim() !== ''
-                                                                    )
+                                                                    const hasModifiers = Array.isArray(subItem.modifiers_selected) && subItem.modifiers_selected.length > 0
+                                                                    const hasCustomerNotes = Boolean(subItem.customer_notes && subItem.customer_notes.trim() !== '')
 
                                                                     return (
-                                                                        <div key={subItem.id || sIdx} className="pt-2 first:pt-0 space-y-1">
+                                                                        <div key={subItem.id || sIdx} className="space-y-1">
                                                                             <div className="flex items-center justify-between gap-2">
-                                                                                <div className="flex items-center gap-2 min-w-0 flex-1">
-                                                                                    <div className="w-7 h-7 rounded-md bg-neutral-100 border border-neutral-200/70 overflow-hidden shrink-0 relative flex items-center justify-center">
+                                                                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                                    <div className="w-8 h-8 rounded-lg bg-neutral-100 overflow-hidden shrink-0 relative flex items-center justify-center">
                                                                                         {subItem.resolvedImage ? (
-                                                                                            <Image
-                                                                                                src={getOptimizedUrl(subItem.resolvedImage)}
-                                                                                                alt={subItem.product_name}
-                                                                                                fill
-                                                                                                sizes="28px"
-                                                                                                className="object-cover"
-                                                                                            />
+                                                                                            <Image src={getOptimizedUrl(subItem.resolvedImage)} alt={subItem.product_name} fill sizes="32px" className="object-cover" />
                                                                                         ) : (
-                                                                                            <Package size={12} className="text-neutral-400" />
+                                                                                            <Package size={12} className="text-neutral-300" />
                                                                                         )}
                                                                                     </div>
-                                                                                    <span className="font-mono font-black text-[11px] text-neutral-900 bg-neutral-100 px-1.5 py-0.5 rounded border border-neutral-200/80 shrink-0">
-                                                                                        {subItem.quantity}x
-                                                                                    </span>
                                                                                     <div className="min-w-0">
-                                                                                        <p className="font-bold text-xs text-neutral-800 truncate leading-snug">
+                                                                                        <p className="text-xs font-medium text-neutral-900 truncate">
+                                                                                            <span className="font-mono text-neutral-500 mr-1.5">{subItem.quantity}×</span>
                                                                                             {subItem.product_name}
                                                                                             {(subItem.itemRatio ?? 1) > 1 && (
-                                                                                                <span className="text-[10px] font-mono text-neutral-400 font-normal ml-1.5">
-                                                                                                    ({subItem.itemRatio}x/combo)
+                                                                                                <span className="text-[10px] font-mono text-neutral-400 ml-1">
+                                                                                                    ({subItem.itemRatio}×/combo)
                                                                                                 </span>
                                                                                             )}
                                                                                         </p>
                                                                                         {subItem.cleanVariantInfo && (
-                                                                                            <span className="text-[10px] text-neutral-500 font-mono block truncate">
+                                                                                            <span className="text-[11px] font-mono text-neutral-400 block truncate">
                                                                                                 {subItem.cleanVariantInfo}
                                                                                             </span>
                                                                                         )}
                                                                                     </div>
                                                                                 </div>
-
                                                                                 {subItem.resolvedSku && (
-                                                                                    <span className="text-[9px] font-mono font-medium text-neutral-500 bg-neutral-50 px-1.5 py-0.5 rounded border border-neutral-200/70 shrink-0 max-w-[95px] truncate">
+                                                                                    <span className="text-[10px] font-mono text-neutral-400 shrink-0 max-w-[90px] truncate">
                                                                                         {subItem.resolvedSku}
                                                                                     </span>
                                                                                 )}
                                                                             </div>
 
                                                                             {hasModifiers && (
-                                                                                <div className="pl-9 text-[11px] space-y-0.5 text-neutral-600">
+                                                                                <div className="pl-10 text-[11px] space-y-0.5 text-neutral-500">
                                                                                     {subItem.modifiers_selected!.map((mod, mIdx) => (
                                                                                         <p key={mIdx}>+ {mod.name}</p>
                                                                                     ))}
@@ -2388,12 +2151,9 @@ export default function OrdersPage() {
                                                                             )}
 
                                                                             {hasCustomerNotes && (
-                                                                                <div className="ml-9 mt-1 bg-amber-50/80 border border-amber-200/60 rounded px-2 py-1 text-[10px] text-amber-900 font-medium">
-                                                                                    <span className="font-bold uppercase tracking-wider text-amber-700 mr-1 font-mono">
-                                                                                        Nota:
-                                                                                    </span>
-                                                                                    &quot;{subItem.customer_notes}&quot;
-                                                                                </div>
+                                                                                <p className="pl-10 text-[11px] text-amber-800">
+                                                                                    Nota: &quot;{subItem.customer_notes}&quot;
+                                                                                </p>
                                                                             )}
                                                                         </div>
                                                                     )
@@ -2404,105 +2164,75 @@ export default function OrdersPage() {
                                                 }
 
                                                 const item = group.items[0]
-                                                const hasModifiers =
-                                                    Array.isArray(item.modifiers_selected) &&
-                                                    item.modifiers_selected.length > 0
-                                                const hasCustomerNotes = Boolean(
-                                                    item.customer_notes && item.customer_notes.trim() !== ''
-                                                )
+                                                const hasModifiers = Array.isArray(item.modifiers_selected) && item.modifiers_selected.length > 0
+                                                const hasCustomerNotes = Boolean(item.customer_notes && item.customer_notes.trim() !== '')
 
                                                 return (
-                                                    <div
-                                                        key={item.id}
-                                                        className="bg-white p-3 rounded-lg border border-neutral-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.01)] space-y-2"
-                                                    >
+                                                    <div key={item.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
                                                         <div className="flex items-center justify-between gap-3">
-                                                            {/* Izquierda: Miniatura + Nombre + Variante real (Cero N/A) */}
                                                             <div className="flex items-center gap-3 min-w-0 flex-1">
-                                                                <div className="w-10 h-10 rounded-lg bg-neutral-100 border border-neutral-200/70 overflow-hidden shrink-0 relative flex items-center justify-center">
+                                                                <div className="w-10 h-10 rounded-xl bg-neutral-100 overflow-hidden shrink-0 relative flex items-center justify-center">
                                                                     {item.resolvedImage ? (
-                                                                        <Image
-                                                                            src={getOptimizedUrl(item.resolvedImage)}
-                                                                            alt={item.product_name}
-                                                                            fill
-                                                                            sizes="44px"
-                                                                            className="object-cover"
-                                                                        />
+                                                                        <Image src={getOptimizedUrl(item.resolvedImage)} alt={item.product_name} fill sizes="40px" className="object-cover" />
                                                                     ) : (
-                                                                        <Package size={15} className="text-neutral-400" />
+                                                                        <Package size={15} strokeWidth={1.5} className="text-neutral-300" />
                                                                     )}
                                                                 </div>
-
                                                                 <div className="min-w-0 flex-1">
-                                                                    <p className="font-bold text-xs text-neutral-900 tracking-tight leading-snug line-clamp-2">
+                                                                    <p className="font-medium text-[13px] text-neutral-950 leading-snug line-clamp-2 tracking-[-0.01em]">
                                                                         {item.product_name}
                                                                     </p>
-                                                                    {!hasModifiers && item.cleanVariantInfo && (
-                                                                        <p className="text-[10px] text-neutral-500 font-mono mt-0.5 truncate">
-                                                                            {item.cleanVariantInfo}
-                                                                        </p>
-                                                                    )}
+                                                                    <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-mono text-neutral-400">
+                                                                        {!hasModifiers && item.cleanVariantInfo && (
+                                                                            <span className="truncate">{item.cleanVariantInfo}</span>
+                                                                        )}
+                                                                        {item.resolvedSku && (
+                                                                            <span className="truncate">
+                                                                                {!hasModifiers && item.cleanVariantInfo ? '· ' : ''}
+                                                                                {item.resolvedSku}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 </div>
                                                             </div>
 
-                                                            {/* Costado Derecho: SKU (si tiene) + Cantidad */}
-                                                            <div className="flex items-center gap-1.5 shrink-0">
-                                                                {item.resolvedSku && (
-                                                                    <span
-                                                                        className="text-[9px] font-mono font-medium text-neutral-500 bg-neutral-50 px-2 py-0.5 rounded border border-neutral-200/70 max-w-[105px] truncate"
-                                                                        title={`SKU: ${item.resolvedSku}`}
-                                                                    >
-                                                                        {item.resolvedSku}
-                                                                    </span>
-                                                                )}
-                                                                <span className="font-mono font-bold text-xs text-neutral-900 bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200/60">
-                                                                    x{item.quantity}
-                                                                </span>
-                                                            </div>
+                                                            <span className="font-mono text-xs font-medium text-neutral-950 bg-neutral-100 px-2.5 py-1 rounded-full tabular-nums shrink-0">
+                                                                ×{item.quantity}
+                                                            </span>
                                                         </div>
 
                                                         {hasModifiers && (
-                                                            <div className="pl-[52px] space-y-1 pt-0.5">
-                                                                <div className="pl-2.5 border-l-2 border-neutral-200 space-y-1">
-                                                                    {item.modifiers_selected!.map((mod, mIdx) => (
-                                                                        <div
-                                                                            key={mIdx}
-                                                                            className="flex items-center justify-between text-[11px]"
-                                                                        >
-                                                                            <span className="text-neutral-700 font-medium leading-tight">
-                                                                                + {mod.name}
+                                                            <div className="pl-[52px] space-y-1">
+                                                                {item.modifiers_selected!.map((mod, mIdx) => (
+                                                                    <div key={mIdx} className="flex items-center justify-between text-[11px] text-neutral-500">
+                                                                        <span>+ {mod.name}</span>
+                                                                        {Number(mod.priceAdjustment || 0) > 0 && (
+                                                                            <span className="font-mono text-[10px] text-neutral-400">
+                                                                                +${Number(mod.priceAdjustment).toFixed(2)}
                                                                             </span>
-                                                                            {Number(mod.priceAdjustment || 0) > 0 && (
-                                                                                <span className="text-neutral-400 font-mono text-[10px] shrink-0 ml-2">
-                                                                                    +${Number(mod.priceAdjustment).toFixed(2)}
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
+                                                                        )}
+                                                                    </div>
+                                                                ))}
                                                             </div>
                                                         )}
 
                                                         {hasCustomerNotes && (
-                                                            <div className="bg-amber-50/80 border border-amber-200/70 rounded p-2 text-[11px] text-amber-900 font-medium">
-                                                                <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700 block mb-0.5 font-mono">
-                                                                    Instrucción Especial:
-                                                                </span>
-                                                                &quot;{item.customer_notes}&quot;
+                                                            <div className="pl-[52px] text-[11px] text-amber-800">
+                                                                Nota: &quot;{item.customer_notes}&quot;
                                                             </div>
                                                         )}
                                                     </div>
                                                 )
                                             })}
                                         </div>
-                                    </div>
+                                    </section>
 
-                                    {/* Cambio Manual de Estado (Secundario y Cancelación Segura) */}
-                                    <div className="pt-5 border-t border-neutral-200/50 space-y-2.5">
-                                        <p className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">
-                                            Cambiar Estado Manualmente
-                                        </p>
-                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    {/* SECCIÓN G: CAMBIO MANUAL DE ESTADO */}
+                                    <section className="px-6 py-5 space-y-3">
+                                        <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                            Cambiar estado
+                                        </span>
+                                        <div className="flex flex-wrap gap-1.5">
                                             {[
                                                 { id: 'pending', label: 'Pendiente' },
                                                 { id: 'paid', label: 'Pagado' },
@@ -2517,15 +2247,12 @@ export default function OrdersPage() {
                                                         key={st.id}
                                                         type="button"
                                                         onClick={() => handleStatusClick(selectedOrder.id, st.id)}
-                                                        disabled={
-                                                            updatingId === selectedOrder.id ||
-                                                            (isCurrent && st.id !== 'shipped')
-                                                        }
-                                                        className={`px-3 py-2 rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${isCurrent
-                                                            ? 'bg-neutral-950 text-white shadow-xs'
+                                                        disabled={updatingId === selectedOrder.id || (isCurrent && st.id !== 'shipped')}
+                                                        className={`h-8 px-3.5 rounded-full text-xs transition-all inline-flex items-center justify-center cursor-pointer disabled:opacity-45 ${isCurrent
+                                                            ? 'bg-neutral-950 text-white font-medium'
                                                             : isCancelBtn
-                                                                ? 'bg-rose-50/60 text-rose-700 border border-rose-200/60 hover:bg-rose-100/70'
-                                                                : 'bg-white text-neutral-600 hover:text-neutral-900 border border-neutral-200/70 hover:bg-neutral-50'
+                                                                ? 'bg-white text-rose-600 border border-rose-200/80 hover:bg-rose-50 font-normal'
+                                                                : 'bg-white text-neutral-600 hover:text-neutral-950 border border-neutral-200/80 hover:border-neutral-400 font-normal'
                                                             }`}
                                                     >
                                                         {st.label}
@@ -2533,19 +2260,18 @@ export default function OrdersPage() {
                                                 )
                                             })}
                                         </div>
-                                    </div>
-                                    <div className="h-2 shrink-0" />
+                                    </section>
                                 </div>
 
-                                {/* 💎 BARRA STICKY DE ACCIÓN PRIMARIA CONTEXTUAL (Calibrada a 375px) */}
+                                {/* 3. BARRA STICKY DE ACCIÓN PRIMARIA ESCULTÓRICA */}
                                 {nextStepAction && (
-                                    <div className="p-3.5 sm:p-4 md:px-6 bg-white border-t border-neutral-200/80 shrink-0 flex items-center gap-2.5">
+                                    <div className="px-5 sm:px-6 py-4 bg-[#FAFAFB] border-t border-neutral-200/70 shrink-0 flex items-center gap-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
                                         {selectedOrder.status !== 'cancelled' && (
                                             <button
                                                 type="button"
                                                 onClick={() => handleStatusClick(selectedOrder.id, 'cancelled')}
                                                 disabled={updatingId === selectedOrder.id}
-                                                className="px-3.5 h-11 rounded-xl border border-neutral-200/90 hover:border-rose-300 hover:bg-rose-50 text-neutral-600 hover:text-rose-700 text-xs font-medium transition-colors shrink-0 cursor-pointer"
+                                                className="h-11 px-4 rounded-full bg-white border border-neutral-200/90 hover:border-rose-300 hover:text-rose-600 text-neutral-600 text-xs font-medium transition-colors shrink-0 cursor-pointer"
                                                 title="Cancelar pedido y devolver inventario"
                                             >
                                                 Cancelar
@@ -2556,14 +2282,14 @@ export default function OrdersPage() {
                                             type="button"
                                             disabled={updatingId === selectedOrder.id}
                                             onClick={() => handleStatusClick(selectedOrder.id, nextStepAction.status)}
-                                            className="flex-1 min-w-0 h-11 px-4 bg-neutral-950 hover:bg-black text-white rounded-xl font-semibold text-xs tracking-tight transition-all active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-xs"
+                                            className="flex-1 min-w-0 h-11 px-5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white font-medium text-[13px] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                                         >
                                             {updatingId === selectedOrder.id ? (
                                                 <Loader2 size={15} className="animate-spin shrink-0" />
                                             ) : needsQuoteModal ? (
                                                 <SlidersHorizontal size={14} className="shrink-0" />
                                             ) : (
-                                                <CheckCircle2 size={15} className="shrink-0" />
+                                                <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0" />
                                             )}
                                             <span className="truncate">{nextStepAction.label}</span>
                                         </button>
@@ -2574,56 +2300,56 @@ export default function OrdersPage() {
                     )
                 })()}
             </AnimatePresence>
-
-            {/* ===================================================================== */}
-            {/* MODAL DE CONCILIACIÓN DE COTIZACIONES (MÉTODO + ENTREGA + RETENCIÓN)  */}
+         {/* ===================================================================== */}
+            {/* MODAL EDITORIAL DE CONCILIACIÓN (MÉTODO + ENTREGA + RETENCIÓN B2B)    */}
             {/* ===================================================================== */}
             <AnimatePresence>
                 {reconcileModal.isOpen && (
-                    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+                    <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4">
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
-                            className="absolute inset-0 bg-neutral-950/40 backdrop-blur-xs"
+                            className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
                             onClick={() => setReconcileModal(prev => ({ ...prev, isOpen: false }))}
                         />
                         <motion.div
-                            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                            initial={{ opacity: 0, scale: 0.98, y: 14 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-                            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                            className="relative bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-[0_24px_60px_-15px_rgba(0,0,0,0.18)] flex flex-col max-h-[90dvh] border border-neutral-200/70"
+                            exit={{ opacity: 0, scale: 0.98, y: 12 }}
+                            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                            className="relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-[0_24px_64px_-16px_rgba(0,0,0,0.2)] flex flex-col max-h-[90dvh] border border-neutral-200/70"
                         >
-                            <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between shrink-0">
+                            {/* Cabecera */}
+                            <div className="px-6 py-5 border-b border-neutral-200/70 flex items-start justify-between gap-3 shrink-0">
                                 <div>
-                                    <h3 className="font-bold text-base text-neutral-950 tracking-tight">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                        {reconcileModal.isManualB2BEdit ? 'Ajuste fiscal' : 'Conciliación'}
+                                    </span>
+                                    <h3 className="font-medium text-lg text-neutral-950 tracking-[-0.02em] mt-0.5 leading-none">
                                         {reconcileModal.isManualB2BEdit
-                                            ? 'Retención de IVA (B2B)'
-                                            : 'Conciliar Cotización'}
+                                            ? 'Retención de IVA'
+                                            : 'Conciliar cotización'}
                                     </h3>
-                                    <p className="text-[11px] font-medium text-neutral-500 mt-0.5">
-                                        {reconcileModal.isManualB2BEdit
-                                            ? 'Ajusta el porcentaje de retención fiscal aplicado.'
-                                            : 'Define cómo pagó el cliente y cómo se entregará el pedido.'}
-                                    </p>
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => setReconcileModal(prev => ({ ...prev, isOpen: false }))}
-                                    className="w-8 h-8 rounded-lg bg-neutral-50 hover:bg-neutral-100 flex items-center justify-center text-neutral-500 hover:text-neutral-950 cursor-pointer"
+                                    aria-label="Cerrar"
+                                    className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 flex items-center justify-center text-neutral-500 hover:text-neutral-950 transition-colors cursor-pointer shrink-0"
                                 >
-                                    <X size={15} />
+                                    <X size={14} strokeWidth={1.75} />
                                 </button>
                             </div>
 
-                            <div className="p-6 space-y-5 overflow-y-auto no-scrollbar">
+                            {/* Cuerpo */}
+                            <div className="px-6 py-5 space-y-6 overflow-y-auto no-scrollbar">
                                 {!reconcileModal.isManualB2BEdit && (
                                     <>
                                         {/* 1. Método de Pago Real */}
-                                        <div>
-                                            <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mb-2 block">
-                                                1. Método con el que pagó el cliente
+                                        <div className="space-y-2.5">
+                                            <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                                Método de pago
                                             </label>
                                             <div className="flex flex-wrap gap-1.5">
                                                 {[
@@ -2643,9 +2369,9 @@ export default function OrdersPage() {
                                                         onClick={() =>
                                                             setReconcileModal(prev => ({ ...prev, method: pm }))
                                                         }
-                                                        className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all border cursor-pointer ${reconcileModal.method === pm
-                                                            ? 'bg-neutral-950 text-white border-transparent shadow-xs'
-                                                            : 'bg-neutral-50/70 text-neutral-600 border-neutral-200/70 hover:bg-neutral-100 hover:text-neutral-900'
+                                                        className={`h-8 px-3.5 rounded-full text-xs transition-all border cursor-pointer ${reconcileModal.method === pm
+                                                            ? 'bg-neutral-950 text-white border-neutral-950 font-medium'
+                                                            : 'bg-white text-neutral-600 border-neutral-200/80 hover:border-neutral-400 hover:text-neutral-950 font-normal'
                                                             }`}
                                                     >
                                                         {pm}
@@ -2664,15 +2390,15 @@ export default function OrdersPage() {
                                                         }))
                                                     }
                                                     placeholder="Especificar método de pago..."
-                                                    className="mt-2.5 w-full bg-neutral-50 border border-neutral-200 focus:bg-white focus:border-neutral-900 rounded-lg px-3 py-2 text-xs font-medium outline-none"
+                                                    className="mt-2 w-full h-10 bg-[#FAFAFB] focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl px-3.5 text-xs font-normal text-neutral-950 outline-none transition-colors"
                                                 />
                                             )}
                                         </div>
 
                                         {/* 2. Referencia Bancaria */}
-                                        <div>
-                                            <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mb-1.5 block">
-                                                Referencia o Nota de Pago (Opcional)
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                                Referencia · Opcional
                                             </label>
                                             <input
                                                 type="text"
@@ -2684,17 +2410,17 @@ export default function OrdersPage() {
                                                     }))
                                                 }
                                                 placeholder="Ej: 123456"
-                                                className="w-full bg-neutral-50/70 border border-neutral-200/80 focus:bg-white focus:border-neutral-900 rounded-lg px-3.5 py-2.5 text-xs font-semibold text-neutral-900 outline-none transition-all placeholder:text-neutral-400 font-mono"
+                                                className="w-full h-10 bg-[#FAFAFB] focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl px-3.5 text-xs font-mono font-medium text-neutral-950 outline-none transition-colors placeholder:text-neutral-400"
                                             />
                                         </div>
 
                                         {/* 3. Modalidad de Entrega (Para Cotizaciones) */}
                                         {reconcileModal.showDeliverySection && (
-                                            <div className="pt-4 border-t border-neutral-100 space-y-3">
-                                                <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">
-                                                    2. ¿Cómo se entregará este pedido?
+                                            <div className="pt-5 border-t border-neutral-200/70 space-y-3.5">
+                                                <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                                                    Modalidad de entrega
                                                 </label>
-                                                <div className="grid grid-cols-3 gap-1.5 bg-neutral-100 p-1 rounded-xl">
+                                                <div className="grid grid-cols-3 gap-1.5">
                                                     {[
                                                         { id: 'pickup', label: 'Retiro' },
                                                         { id: 'delivery', label: 'Delivery' },
@@ -2709,9 +2435,9 @@ export default function OrdersPage() {
                                                                     fulfillmentType: opt.id as any
                                                                 }))
                                                             }
-                                                            className={`py-2 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${reconcileModal.fulfillmentType === opt.id
-                                                                ? 'bg-white text-neutral-950 shadow-2xs'
-                                                                : 'text-neutral-600 hover:text-neutral-900'
+                                                            className={`h-9 rounded-full text-xs border transition-all cursor-pointer ${reconcileModal.fulfillmentType === opt.id
+                                                                ? 'bg-neutral-950 text-white border-neutral-950 font-medium'
+                                                                : 'bg-white text-neutral-600 border-neutral-200/80 hover:border-neutral-400 hover:text-neutral-950 font-normal'
                                                                 }`}
                                                         >
                                                             {opt.label}
@@ -2731,9 +2457,9 @@ export default function OrdersPage() {
                                                                         courier: prev.courier === c ? '' : c
                                                                     }))
                                                                 }
-                                                                className={`flex-1 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-all cursor-pointer ${reconcileModal.courier === c
-                                                                    ? 'bg-neutral-950 text-white border-neutral-950'
-                                                                    : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-400'
+                                                                className={`flex-1 h-8 rounded-full text-xs font-mono border transition-all cursor-pointer ${reconcileModal.courier === c
+                                                                    ? 'bg-neutral-950 text-white border-neutral-950 font-medium'
+                                                                    : 'bg-white text-neutral-600 border-neutral-200/80 hover:border-neutral-400'
                                                                     }`}
                                                             >
                                                                 {c}
@@ -2757,7 +2483,7 @@ export default function OrdersPage() {
                                                                 ? 'Ciudad, Estado y agencia destino...'
                                                                 : 'Dirección o zona de delivery...'
                                                         }
-                                                        className="w-full bg-neutral-50/70 border border-neutral-200/80 focus:bg-white focus:border-neutral-900 rounded-lg px-3.5 py-2.5 text-xs text-neutral-900 outline-none transition-all placeholder:text-neutral-400"
+                                                        className="w-full h-10 bg-[#FAFAFB] focus:bg-white border border-neutral-200/80 focus:border-neutral-950 rounded-xl px-3.5 text-xs text-neutral-950 outline-none transition-colors placeholder:text-neutral-400"
                                                     />
                                                 )}
                                             </div>
@@ -2779,16 +2505,14 @@ export default function OrdersPage() {
                                     const liquidUsd = Number(targetOrder.total_usd) - retentionUsd
 
                                     return (
-                                        <div className="pt-4 border-t border-neutral-100">
-                                            <div className="flex items-center justify-between mb-2.5">
-                                                <label className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
-                                                    Retención IVA
+                                        <div className={`${!reconcileModal.isManualB2BEdit ? 'pt-5 border-t border-neutral-200/70' : ''} space-y-4`}>
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                                                    Retención IVA · B2B
                                                 </label>
-                                                <span className="text-[8px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-100/40 px-1.5 py-0.5 rounded">
-                                                    Solo B2B
-                                                </span>
                                             </div>
-                                            <div className="flex gap-1.5 mb-3.5">
+
+                                            <div className="grid grid-cols-3 gap-1.5">
                                                 {[0, 75, 100].map(pct => (
                                                     <button
                                                         key={pct}
@@ -2796,30 +2520,30 @@ export default function OrdersPage() {
                                                         onClick={() =>
                                                             setReconcileModal(prev => ({ ...prev, retentionPct: pct }))
                                                         }
-                                                        className={`flex-1 py-1.5 rounded-md text-[11px] font-semibold transition-all border cursor-pointer ${reconcileModal.retentionPct === pct
-                                                            ? 'bg-neutral-950 text-white border-transparent shadow-xs'
-                                                            : 'bg-neutral-50/50 text-neutral-500 border-neutral-200/50 hover:bg-neutral-100'
+                                                        className={`h-9 rounded-full text-xs border transition-all cursor-pointer ${reconcileModal.retentionPct === pct
+                                                            ? 'bg-neutral-950 text-white border-neutral-950 font-medium'
+                                                            : 'bg-white text-neutral-600 border-neutral-200/80 hover:border-neutral-400 font-normal'
                                                             }`}
                                                     >
-                                                        {pct === 0 ? 'No Aplica' : `${pct}%`}
+                                                        {pct === 0 ? 'No aplica' : `${pct}%`}
                                                     </button>
                                                 ))}
                                             </div>
 
-                                            <div className="bg-neutral-50/50 p-3.5 rounded-lg border border-neutral-200/50 space-y-1.5">
-                                                <div className="flex justify-between text-[10px] font-semibold text-neutral-500">
-                                                    <span>Total Facturado:</span>
-                                                    <span className="font-mono">{formatUSD(targetOrder.total_usd)}</span>
+                                            <div className="py-3.5 border-y border-neutral-200/70 space-y-2 text-xs">
+                                                <div className="flex justify-between text-neutral-500">
+                                                    <span>Total facturado</span>
+                                                    <span className="font-mono tabular-nums">{formatUSD(targetOrder.total_usd)}</span>
                                                 </div>
                                                 {reconcileModal.retentionPct > 0 && (
-                                                    <div className="flex justify-between text-[10px] font-semibold text-rose-500">
-                                                        <span>Retenido (Crédito Fiscal):</span>
-                                                        <span className="font-mono">-{formatUSD(retentionUsd)}</span>
+                                                    <div className="flex justify-between text-rose-600">
+                                                        <span>Retenido (crédito fiscal)</span>
+                                                        <span className="font-mono tabular-nums">-{formatUSD(retentionUsd)}</span>
                                                     </div>
                                                 )}
-                                                <div className="flex justify-between text-xs font-bold text-neutral-900 pt-1.5 border-t border-neutral-200/50 mt-1.5">
-                                                    <span>A depositar en Banco:</span>
-                                                    <span className="font-mono">{formatUSD(liquidUsd)}</span>
+                                                <div className="flex justify-between text-sm font-medium text-neutral-950 pt-2 border-t border-neutral-100">
+                                                    <span>Líquido a recibir</span>
+                                                    <span className="font-mono tabular-nums">{formatUSD(liquidUsd)}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -2827,11 +2551,12 @@ export default function OrdersPage() {
                                 })()}
                             </div>
 
-                            <div className="px-6 py-4 bg-neutral-50/60 border-t border-neutral-100 flex gap-2 shrink-0">
+                            {/* Footer */}
+                            <div className="px-6 py-4 bg-[#FAFAFB] border-t border-neutral-200/70 flex items-center justify-end gap-2.5 shrink-0 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
                                 <button
                                     type="button"
                                     onClick={() => setReconcileModal(prev => ({ ...prev, isOpen: false }))}
-                                    className="flex-1 bg-white border border-neutral-200/80 text-neutral-700 font-semibold text-[11px] py-2.5 rounded-xl hover:bg-neutral-50 transition-all cursor-pointer"
+                                    className="h-10 px-4 rounded-full text-xs font-medium text-neutral-500 hover:text-neutral-950 hover:bg-neutral-200/50 transition-colors cursor-pointer"
                                 >
                                     Cancelar
                                 </button>
@@ -2839,15 +2564,15 @@ export default function OrdersPage() {
                                     type="button"
                                     onClick={processReconciliation}
                                     disabled={updatingId === reconcileModal.orderId}
-                                    className="flex-1 bg-neutral-950 text-white font-semibold text-[11px] py-2.5 rounded-xl shadow-xs hover:bg-black active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="h-11 px-6 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white font-medium text-[13px] active:scale-[0.97] transition-all disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
                                 >
                                     {updatingId === reconcileModal.orderId ? (
                                         <Loader2 size={14} className="animate-spin" />
                                     ) : (
-                                        <ShieldCheck size={14} />
+                                        <ShieldCheck size={14} strokeWidth={1.75} />
                                     )}
                                     <span>
-                                        {reconcileModal.isManualB2BEdit ? 'Guardar Retención' : 'Confirmar Pago'}
+                                        {reconcileModal.isManualB2BEdit ? 'Guardar retención' : 'Confirmar pago'}
                                     </span>
                                 </button>
                             </div>
@@ -2857,49 +2582,63 @@ export default function OrdersPage() {
             </AnimatePresence>
 
             {/* ===================================================================== */}
-            {/* MODAL NATIVO DE CONFIRMACIÓN SEGURA DE CANCELACIÓN                    */}
+            {/* MODAL EDITORIAL DE CONFIRMACIÓN SEGURA DE CANCELACIÓN                 */}
             {/* ===================================================================== */}
             <AnimatePresence>
                 {cancelModal.isOpen && cancelModal.order && (
-                    <div className="fixed inset-0 z-[210] flex items-center justify-center p-4">
+                    <div className="fixed inset-0 z-[210] flex items-end sm:items-center justify-center p-0 sm:p-4">
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
-                            className="absolute inset-0 bg-neutral-950/45 backdrop-blur-xs"
+                            className="absolute inset-0 bg-neutral-950/35 backdrop-blur-xs"
                             onClick={() => setCancelModal({ isOpen: false, order: null })}
                         />
                         <motion.div
-                            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                            initial={{ opacity: 0, scale: 0.98, y: 14 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-                            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                            className="relative bg-white w-full max-w-sm rounded-2xl p-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.2)] border border-neutral-200/70 space-y-5"
+                            exit={{ opacity: 0, scale: 0.98, y: 12 }}
+                            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                            className="relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl overflow-hidden shadow-[0_24px_64px_-16px_rgba(0,0,0,0.2)] border border-neutral-200/70"
                         >
-                            <div className="flex items-start gap-3.5">
-                                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200/70 text-rose-600 flex items-center justify-center shrink-0">
-                                    <AlertTriangle size={18} />
-                                </div>
-                                <div className="space-y-1">
-                                    <h3 className="text-sm font-bold text-neutral-950">
-                                        ¿Cancelar el pedido #{cancelModal.order.order_number}?
+                            <div className="px-6 py-5 border-b border-neutral-200/70 flex items-start justify-between gap-3">
+                                <div>
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-rose-600 block">
+                                        Acción destructiva
+                                    </span>
+                                    <h3 className="text-lg font-medium tracking-[-0.02em] text-neutral-950 mt-0.5 leading-snug">
+                                        Cancelar pedido #{cancelModal.order.order_number}
                                     </h3>
-                                    <p className="text-xs text-neutral-500 leading-relaxed">
-                                        El pedido de <strong className="text-neutral-800">{cancelModal.order.customer_name}</strong> pasará a estado Cancelado y su inventario se devolverá automáticamente al catálogo.
-                                    </p>
-                                    {cancelModal.order.fiscal_status === 'issued' && (
-                                        <div className="mt-2.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 leading-snug">
-                                            <strong>Aviso SENIAT:</strong> Este pedido ya posee una Factura Fiscal emitida. Cancelarlo aquí solo devuelve stock; recuerda emitir una <strong>Nota de Crédito (02)</strong> en el panel fiscal.
-                                        </div>
-                                    )}
                                 </div>
-                            </div>
-
-                            <div className="flex gap-2 pt-1">
                                 <button
                                     type="button"
                                     onClick={() => setCancelModal({ isOpen: false, order: null })}
-                                    className="flex-1 py-2.5 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
+                                    className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                >
+                                    <X size={14} strokeWidth={1.75} />
+                                </button>
+                            </div>
+
+                            <div className="px-6 py-5 space-y-4">
+                                <p className="text-xs text-neutral-500 leading-relaxed">
+                                    El pedido de <strong className="font-medium text-neutral-950">{cancelModal.order.customer_name}</strong> se marcará como cancelado y su inventario se devolverá automáticamente al catálogo.
+                                </p>
+
+                                {cancelModal.order.fiscal_status === 'issued' && (
+                                    <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/70 flex items-start gap-2.5 text-xs text-amber-900 leading-relaxed">
+                                        <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                                        <span>
+                                            <strong className="font-medium">Aviso SENIAT:</strong> Este pedido tiene Factura Fiscal emitida. Cancelarlo aquí solo devuelve el stock; recuerda emitir la <strong className="font-medium">Nota de Crédito (02)</strong> en el panel fiscal.
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="px-6 py-4 bg-[#FAFAFB] border-t border-neutral-200/70 flex items-center justify-end gap-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setCancelModal({ isOpen: false, order: null })}
+                                    className="h-10 px-4 rounded-full text-xs font-medium text-neutral-500 hover:text-neutral-950 hover:bg-neutral-200/50 transition-colors cursor-pointer"
                                 >
                                     Volver
                                 </button>
@@ -2911,12 +2650,12 @@ export default function OrdersPage() {
                                         setCancelModal({ isOpen: false, order: null })
                                         await updateStatus(targetId, 'cancelled')
                                     }}
-                                    className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="h-11 px-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[13px] font-medium transition-all active:scale-[0.97] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                                 >
                                     {updatingId === cancelModal.order.id && (
                                         <Loader2 size={13} className="animate-spin" />
                                     )}
-                                    <span>Sí, Cancelar</span>
+                                    <span>Confirmar cancelación</span>
                                 </button>
                             </div>
                         </motion.div>

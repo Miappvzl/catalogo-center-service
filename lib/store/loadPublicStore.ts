@@ -54,8 +54,8 @@ export const getPublicProductForMetadata = cache(
         const supabase = createPublicCachedClient([`store-${store.slug}`, `store-${store.id}`]);
         const { data } = await supabase
             .from('products')
-            .select(
-                'id, name, description, image_url, usd_cash_price, usd_penalty, compare_at_usd, rating_avg, rating_count, status'
+           .select(
+                'id, name, description, image_url, usd_cash_price, usd_penalty, compare_at_usd, wholesale_active, wholesale_price_usd, wholesale_discount_pct, wholesale_min_qty, catalog_visibility, rating_avg, rating_count, status'
             )
             .eq('id', numericId)
             .eq('user_id', store.user_id)
