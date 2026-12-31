@@ -1290,16 +1290,16 @@ export default function InventoryPage() {
                                     <span>Panel</span>
                                 </Link>
 
-                                <span className="inline-flex items-center gap-2 text-xs font-mono text-neutral-400">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
-                                    <span className="tabular-nums">{stats.active} en vitrina</span>
-                                    {stats.draft > 0 && (
-                                        <>
-                                            <span>·</span>
-                                            <span className="tabular-nums">{stats.draft} borradores</span>
-                                        </>
-                                    )}
-                                </span>
+                               <button
+                                    type="button"
+                                    onClick={() => setFilterStatus('all')}
+                                    className="inline-flex items-center gap-1.5 text-xs font-mono text-neutral-400 hover:text-neutral-950 transition-colors tabular-nums cursor-pointer"
+                                    title="Ver todo el inventario"
+                                >
+                                    <span>
+                                        Total: <strong className="font-medium text-neutral-600">{stats.total}</strong> {stats.total === 1 ? 'artículo' : 'artículos'}
+                                    </span>
+                                </button>
                             </div>
 
                             <div className="flex items-center justify-between gap-3">
@@ -1383,83 +1383,64 @@ export default function InventoryPage() {
                             </button>
                         </div>
                     </header>
-                    {/* 2. CINTA DE TELEMETRÍA ABIERTA (SIN CAJAS — LÍNEAS CAPILARES CLICKEABLES) */}
-                    <section className="grid grid-cols-2 lg:grid-cols-4 border-y border-neutral-200/70 divide-y lg:divide-y-0 lg:divide-x divide-neutral-200/70">
-                        <button
-                            type="button"
-                            onClick={() => setFilterStatus('all')}
-                            className="py-5 pr-6 text-left group cursor-pointer"
-                        >
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
-                                Total Referencias
-                            </span>
-                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform">
-                                {stats.total}
-                                <span className="text-xs font-normal text-neutral-400 ml-2">
-                                    · {stats.active} activas
-                                </span>
-                            </p>
-                        </button>
-
+              {/* 2. CINTA DE TELEMETRÍA COMPACTA (1 sola fila, 0 redundancia, lenguaje natural) */}
+                    <section className="grid grid-cols-3 border-y border-neutral-200/70 divide-x divide-neutral-200/70">
                         <button
                             type="button"
                             onClick={() => setFilterStatus('out')}
-                            className="py-5 pl-4 lg:px-6 text-left group cursor-pointer"
+                            className="flex flex-col items-start justify-start py-3.5 sm:py-4 pr-3 sm:pr-6 text-left group cursor-pointer min-w-0"
                         >
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 leading-none truncate max-w-full">
                                 Agotados
                             </span>
-                            <p className={`text-xl sm:text-2xl font-medium tracking-[-0.025em] mt-1.5 tabular-nums flex items-center gap-2 group-hover:translate-x-0.5 transition-transform ${stats.out > 0 ? 'text-rose-600' : 'text-neutral-950'}`}>
+                            <div className="flex items-center gap-1.5 mt-2 leading-none">
                                 {stats.out > 0 && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />}
-                                <span>{stats.out}</span>
-                                <span className="text-xs font-normal text-neutral-400">
-                                    sin stock
+                                <span className={`text-xl sm:text-2xl font-medium tracking-[-0.025em] font-mono tabular-nums leading-none group-hover:translate-x-0.5 transition-transform ${stats.out > 0 ? 'text-rose-600' : 'text-neutral-950'}`}>
+                                    {stats.out}
                                 </span>
-                            </p>
+                            </div>
+                            <span className="text-[11px] font-mono text-neutral-400 mt-1.5 leading-none truncate max-w-full">
+                                sin stock
+                            </span>
                         </button>
 
                         <button
                             type="button"
                             onClick={() => setFilterStatus('low')}
-                            className="py-5 pr-6 lg:px-6 text-left group cursor-pointer"
+                            className="flex flex-col items-start justify-start py-3.5 sm:py-4 px-3 sm:px-6 text-left group cursor-pointer min-w-0"
                         >
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
-                                Stock Crítico
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 leading-none truncate max-w-full">
+                                Stock Bajo
                             </span>
-                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums flex items-center gap-2 group-hover:translate-x-0.5 transition-transform">
+                            <div className="flex items-center gap-1.5 mt-2 leading-none">
                                 {stats.low > 0 && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
-                                <span>{stats.low}</span>
-                                <span className="text-xs font-normal text-neutral-400">
-                                    ≤ 3 und
+                                <span className="text-xl sm:text-2xl font-medium tracking-[-0.025em] font-mono text-neutral-950 tabular-nums leading-none group-hover:translate-x-0.5 transition-transform">
+                                    {stats.low}
                                 </span>
-                            </p>
+                            </div>
+                            <span className="text-[11px] font-mono text-neutral-400 mt-1.5 leading-none truncate max-w-full">
+                                1 a 3 und
+                            </span>
                         </button>
 
                         <button
                             type="button"
                             onClick={() => setFilterStatus(stats.belowCost > 0 ? 'below_cost' : 'featured')}
-                            className="py-5 pl-4 lg:pl-6 text-left group cursor-pointer"
+                            className="flex flex-col items-start justify-start py-3.5 sm:py-4 pl-3 sm:pl-6 text-left group cursor-pointer min-w-0"
                         >
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
-                                {stats.belowCost > 0 ? 'Alerta de Margen' : 'Destacados'}
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 leading-none truncate max-w-full">
+                                {stats.belowCost > 0 ? 'Bajo Costo' : 'Destacados'}
                             </span>
-                            <p className={`text-xl sm:text-2xl font-medium tracking-[-0.025em] mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform ${stats.belowCost > 0 ? 'text-rose-600' : 'text-neutral-950'}`}>
-                                {stats.belowCost > 0 ? (
-                                    <>
-                                        {stats.belowCost}
-                                        <span className="text-xs font-normal text-rose-500/80 ml-2">bajo costo</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        {stats.featured}
-                                        {stats.discounted > 0 && (
-                                            <span className="text-xs font-normal text-neutral-400 ml-2">
-                                                · {stats.discounted} en oferta
-                                            </span>
-                                        )}
-                                    </>
-                                )}
-                            </p>
+                            <span className={`text-xl sm:text-2xl font-medium tracking-[-0.025em] font-mono tabular-nums leading-none mt-2 group-hover:translate-x-0.5 transition-transform ${stats.belowCost > 0 ? 'text-rose-600' : 'text-neutral-950'}`}>
+                                {stats.belowCost > 0 ? stats.belowCost : stats.featured}
+                            </span>
+                            <span className="text-[11px] font-mono text-neutral-400 mt-1.5 leading-none truncate max-w-full">
+                                {stats.belowCost > 0
+                                    ? 'en pérdida'
+                                    : stats.discounted > 0
+                                        ? `${stats.discounted} en oferta`
+                                        : 'en vitrina'}
+                            </span>
                         </button>
                     </section>
 
@@ -1796,144 +1777,177 @@ export default function InventoryPage() {
                                                             : 'hover:bg-neutral-50/50'
                                                             }`}
                                                     >
-                                                        {/* 1. PRODUCTO + PRECIO/MARGEN SILENCIOSO */}
-                                                        <td className="px-5 py-4 md:px-6 align-middle">
-                                                            <div className="flex items-center gap-3.5 min-w-0">
-                                                                <Link
-                                                                    href={`/admin/product/edit/${item.productId}`}
-                                                                    prefetch={false}
-                                                                    onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
-                                                                    className={`w-11 h-11 rounded-xl bg-neutral-100/70 overflow-hidden shrink-0 relative transition-all block ${isRecentlyEdited ? 'ring-2 ring-neutral-950/20' : ''}`}
-                                                                    title="Editar producto"
-                                                                >
-                                                                    {item.image ? (
-                                                                        <Image
-                                                                            src={getOptimizedUrl(item.image)}
-                                                                            alt={item.name}
-                                                                            fill
-                                                                            sizes="44px"
-                                                                            className="object-cover mix-blend-multiply group-hover:scale-105 transition-transform duration-500"
-                                                                        />
-                                                                    ) : (
-                                                                        <div className="w-full h-full flex items-center justify-center text-neutral-300">
-                                                                            <Package size={15} strokeWidth={1.5} />
+                                                      {/* 1. PRODUCTO + BOTÓN COMPARTIR ACCESIBLE SIN SCROLL */}
+                                                        <td className="px-4 py-3.5 md:px-6 md:py-4 align-middle">
+                                                            <div className="flex items-center justify-between gap-2.5 min-w-0">
+                                                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                                    <Link
+                                                                        href={`/admin/product/edit/${item.productId}`}
+                                                                        prefetch={false}
+                                                                        onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
+                                                                        className={`w-11 h-11 rounded-xl bg-neutral-100/70 overflow-hidden shrink-0 relative transition-all block ${isRecentlyEdited ? 'ring-2 ring-neutral-950/20' : ''}`}
+                                                                        title="Editar producto"
+                                                                    >
+                                                                        {item.image ? (
+                                                                            <Image
+                                                                                src={getOptimizedUrl(item.image)}
+                                                                                alt={item.name}
+                                                                                fill
+                                                                                sizes="44px"
+                                                                                className="object-cover mix-blend-multiply group-hover:scale-105 transition-transform duration-500"
+                                                                            />
+                                                                        ) : (
+                                                                            <div className="w-full h-full flex items-center justify-center text-neutral-300">
+                                                                                <Package size={15} strokeWidth={1.5} />
+                                                                            </div>
+                                                                        )}
+                                                                    </Link>
+
+                                                                    <div className="min-w-0 flex-1 space-y-1">
+                                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                                            <Link
+                                                                                href={`/admin/product/edit/${item.productId}`}
+                                                                                prefetch={false}
+                                                                                onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
+                                                                                className="font-medium text-[13px] text-neutral-950 hover:opacity-70 transition-opacity leading-snug truncate tracking-[-0.01em]"
+                                                                            >
+                                                                                {item.name}
+                                                                            </Link>
+                                                                            {item.status === 'draft' && (
+                                                                                <span className="shrink-0 text-[10px] font-mono text-neutral-400 bg-neutral-100 px-1.5 py-0.5 rounded">
+                                                                                    Borrador
+                                                                                </span>
+                                                                            )}
+                                                                            {isRecentlyEdited && (
+                                                                                <span className="shrink-0 text-[9px] font-mono uppercase tracking-wider bg-neutral-950 text-white px-1.5 py-0.5 rounded-full">
+                                                                                    Actualizado
+                                                                                </span>
+                                                                            )}
                                                                         </div>
-                                                                    )}
-                                                                </Link>
 
-                                                                <div className="min-w-0 flex-1 space-y-1">
-                                                                    <div className="flex items-center gap-2 min-w-0">
-                                                                        <Link
-                                                                            href={`/admin/product/edit/${item.productId}`}
-                                                                            prefetch={false}
-                                                                            onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
-                                                                            className="font-medium text-[13px] text-neutral-950 hover:opacity-70 transition-opacity leading-snug truncate tracking-[-0.01em]"
-                                                                        >
-                                                                            {item.name}
-                                                                        </Link>
-                                                                        {item.status === 'draft' && (
-                                                                            <span className="shrink-0 text-[10px] font-mono text-neutral-400 bg-neutral-100 px-1.5 py-0.5 rounded">
-                                                                                Borrador
-                                                                            </span>
-                                                                        )}
-                                                                        {isRecentlyEdited && (
-                                                                            <span className="shrink-0 text-[9px] font-mono uppercase tracking-wider bg-neutral-950 text-white px-1.5 py-0.5 rounded-full">
-                                                                                Actualizado
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-
-                                                                    {/* Fila de Precio + Margen + Metadatos (Cero spam de colores) */}
-                                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(e) => {
-                                                                                e.preventDefault()
-                                                                                e.stopPropagation()
-                                                                                setPricingModalTarget({
-                                                                                    productId: String(item.productId),
-                                                                                    variantId: item.variantId ? String(item.variantId) : null
-                                                                                })
-                                                                            }}
-                                                                            title="Editar precio, costo y margen"
-                                                                            className="inline-flex items-center gap-1.5 -ml-1.5 px-1.5 py-0.5 rounded-md hover:bg-neutral-100 transition-colors cursor-pointer group/pricebtn"
-                                                                        >
-                                                                            <span className="font-mono text-xs font-medium text-neutral-950 tabular-nums leading-none">
-                                                                                {formatUSD(item.listPrice)}
-                                                                            </span>
-                                                                            {item.compareAtPrice && item.compareAtPrice > item.listPrice && (
-                                                                                <span className="font-mono text-[10px] text-neutral-400 line-through tabular-nums leading-none">
-                                                                                    {formatUSD(item.compareAtPrice)}
+                                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.preventDefault()
+                                                                                    e.stopPropagation()
+                                                                                    setPricingModalTarget({
+                                                                                        productId: String(item.productId),
+                                                                                        variantId: item.variantId ? String(item.variantId) : null
+                                                                                    })
+                                                                                }}
+                                                                                title="Editar precio, costo y margen"
+                                                                                className="inline-flex items-center gap-1.5 -ml-1.5 px-1.5 py-0.5 rounded-md hover:bg-neutral-100 transition-colors cursor-pointer group/pricebtn"
+                                                                            >
+                                                                                <span className="font-mono text-xs font-medium text-neutral-950 tabular-nums leading-none">
+                                                                                    {formatUSD(item.listPrice)}
                                                                                 </span>
-                                                                            )}
-                                                                            {item.unitCost !== null ? (
-                                                                                item.isBelowCost ? (
-                                                                                    <span className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-rose-600 tabular-nums leading-none">
-                                                                                        <AlertTriangle size={10} />
-                                                                                        <span>{formatUSD(item.profitUsd || 0)}</span>
+                                                                                {item.compareAtPrice && item.compareAtPrice > item.listPrice && (
+                                                                                    <span className="font-mono text-[10px] text-neutral-400 line-through tabular-nums leading-none">
+                                                                                        {formatUSD(item.compareAtPrice)}
                                                                                     </span>
-                                                                                ) : item.marginPct !== null ? (
-                                                                                    <span className="font-mono text-[10px] text-neutral-500 tabular-nums leading-none">
-                                                                                        +{formatUSD(item.profitUsd || 0)} ({item.marginPct}%)
-                                                                                    </span>
-                                                                                ) : null
-                                                                            ) : (
-                                                                                <span className="font-mono text-[10px] text-neutral-400 group-hover/pricebtn:text-neutral-900 transition-colors leading-none">
-                                                                                    + costo
-                                                                                </span>
-                                                                            )}
-                                                                        </button>
-
-                                                                        {item.hasActiveDiscount && item.discountLabel && (
-                                                                            <span className="font-mono text-[10px] text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded leading-none">
-                                                                                {item.discountLabel}
-                                                                            </span>
-                                                                        )}
-
-                                                                        {item.category && (
-                                                                            <span className="text-[11px] text-neutral-400 hidden md:inline truncate max-w-[140px]">
-                                                                                · {item.category}
-                                                                            </span>
-                                                                        )}
-
-                                                                        {item.sku && (
-                                                                            <span className="hidden md:inline font-mono text-[10px] text-neutral-400 tabular-nums uppercase">
-                                                                                · {item.sku}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-
-                                                                    {/* Sub-metadata compacta en Mobile */}
-                                                                    {!isRestaurant ? (
-                                                                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-neutral-400 md:hidden">
-                                                                            {!item.variantId ? (
-                                                                                <span>Único</span>
-                                                                            ) : (
-                                                                                <>
-                                                                                    {item.color && !['talla', 'tallas', 'medida', 'medidas'].includes(item.color.trim().toLowerCase()) && (
-                                                                                        <span className="inline-flex items-center gap-1 text-neutral-600">
-                                                                                            {item.hex && item.hex !== 'transparent' && item.hex !== '#transparent' && (
-                                                                                                <span
-                                                                                                    className="w-2 h-2 rounded-full shrink-0 border border-neutral-300"
-                                                                                                    style={getVariantSwatchStyle(item.hex)}
-                                                                                                />
-                                                                                            )}
-                                                                                            <span className="truncate max-w-[80px]">{item.color}</span>
+                                                                                )}
+                                                                                {item.unitCost !== null ? (
+                                                                                    item.isBelowCost ? (
+                                                                                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-rose-600 tabular-nums leading-none">
+                                                                                            <AlertTriangle size={10} />
+                                                                                            <span>{formatUSD(item.profitUsd || 0)}</span>
                                                                                         </span>
-                                                                                    )}
-                                                                                    {item.size && !['única', 'unica', 'u'].includes(item.size.trim().toLowerCase()) && (
-                                                                                        <span>Talla {item.size}</span>
-                                                                                    )}
-                                                                                </>
+                                                                                    ) : item.marginPct !== null ? (
+                                                                                        <span className="font-mono text-[10px] text-neutral-500 tabular-nums leading-none">
+                                                                                            +{formatUSD(item.profitUsd || 0)} ({item.marginPct}%)
+                                                                                        </span>
+                                                                                    ) : null
+                                                                                ) : (
+                                                                                    <span className="font-mono text-[10px] text-neutral-400 group-hover/pricebtn:text-neutral-900 transition-colors leading-none">
+                                                                                        + costo
+                                                                                    </span>
+                                                                                )}
+                                                                            </button>
+
+                                                                            {item.hasActiveDiscount && item.discountLabel && (
+                                                                                <span className="font-mono text-[10px] text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded leading-none">
+                                                                                    {item.discountLabel}
+                                                                                </span>
                                                                             )}
-                                                                            {item.sku && <span>· {item.sku}</span>}
+
+                                                                            {item.category && (
+                                                                                <span className="text-[11px] text-neutral-400 hidden md:inline truncate max-w-[140px]">
+                                                                                    · {item.category}
+                                                                                </span>
+                                                                            )}
+
+                                                                            {item.sku && (
+                                                                                <span className="hidden md:inline font-mono text-[10px] text-neutral-400 tabular-nums uppercase">
+                                                                                    · {item.sku}
+                                                                                </span>
+                                                                            )}
                                                                         </div>
-                                                                    ) : (
-                                                                        <div className="text-[10px] font-mono text-neutral-400 md:hidden">
-                                                                            {item.hasModifiers ? 'Con modificadores' : 'Plato directo'}
-                                                                        </div>
-                                                                    )}
+
+                                                                        {!isRestaurant ? (
+                                                                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-neutral-400 md:hidden">
+                                                                                {!item.variantId ? (
+                                                                                    <span>Único</span>
+                                                                                ) : (
+                                                                                    <>
+                                                                                        {item.color && !['talla', 'tallas', 'medida', 'medidas'].includes(item.color.trim().toLowerCase()) && (
+                                                                                            <span className="inline-flex items-center gap-1 text-neutral-600">
+                                                                                                {item.hex && item.hex !== 'transparent' && item.hex !== '#transparent' && (
+                                                                                                    <span
+                                                                                                        className="w-2 h-2 rounded-full shrink-0 border border-neutral-300"
+                                                                                                        style={getVariantSwatchStyle(item.hex)}
+                                                                                                    />
+                                                                                                )}
+                                                                                                <span className="truncate max-w-[80px]">{item.color}</span>
+                                                                                            </span>
+                                                                                        )}
+                                                                                        {item.size && !['única', 'unica', 'u'].includes(item.size.trim().toLowerCase()) && (
+                                                                                            <span>Talla {item.size}</span>
+                                                                                        )}
+                                                                                    </>
+                                                                                )}
+                                                                                {item.sku && <span>· {item.sku}</span>}
+                                                                            </div>
+                                                                        ) : (
+                                                                            <div className="text-[10px] font-mono text-neutral-400 md:hidden">
+                                                                                {item.hasModifiers ? 'Con modificadores' : 'Plato directo'}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
                                                                 </div>
+
+                                                                {/* Botón Compartir directo en la 1ra columna (0 scroll en móvil) */}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation()
+                                                                        const isGenericColor = !item.color || ['talla', 'tallas', 'medida', 'medidas', 'único', 'unico', 'estándar', 'estandar'].includes(item.color.trim().toLowerCase())
+                                                                        const isGenericSize = !item.size || ['única', 'unica', 'u'].includes(item.size.trim().toLowerCase())
+                                                                        const cleanVar = !item.variantId
+                                                                            ? null
+                                                                            : [
+                                                                                !isGenericColor ? item.color : null,
+                                                                                !isGenericSize ? `Talla ${item.size}` : null
+                                                                            ].filter(Boolean).join(' · ') || null
+
+                                                                        setShareModalTarget({
+                                                                            productId: String(item.productId),
+                                                                            name: item.name,
+                                                                            image: item.image,
+                                                                            listPrice: item.listPrice,
+                                                                            cashPrice: item.cashPrice,
+                                                                            compareAtPrice: item.compareAtPrice,
+                                                                            status: item.status,
+                                                                            stock: item.stock,
+                                                                            variantLabel: cleanVar
+                                                                        })
+                                                                    }}
+                                                                    className="w-8 h-8 rounded-full border border-neutral-200/80 hover:border-neutral-950 bg-white text-neutral-500 hover:text-neutral-950 flex items-center justify-center transition-colors active:scale-95 shrink-0 cursor-pointer"
+                                                                    title="Compartir enlace o ficha de este producto"
+                                                                    aria-label={`Compartir ${item.name}`}
+                                                                >
+                                                                    <Share2 size={13} strokeWidth={1.75} />
+                                                                </button>
                                                             </div>
                                                         </td>
 
@@ -2003,9 +2017,9 @@ export default function InventoryPage() {
                                                             )}
                                                         </td>
 
-                                                        {/* 3. STOCK Y CONTROLES COMPACTOS (Input silencioso + fila horizontal sobria) */}
-                                                        <td className="px-4 py-4 align-middle">
-                                                            <div className="flex flex-col items-center justify-center gap-2">
+                                                      {/* 3. STOCK Y CONTROLES COMPACTOS (Grid 2x2 sin torre vertical) */}
+                                                        <td className="pl-12 pr-4 md:px-4 py-3.5 md:py-4 align-middle">
+                                                            <div className="flex flex-col items-center justify-center gap-2 min-w-[144px]">
                                                                 <div className="flex items-center gap-1.5">
                                                                     <input
                                                                         type="text"
@@ -2030,8 +2044,7 @@ export default function InventoryPage() {
                                                                     )}
                                                                 </div>
 
-                                                                {/* Micro-acciones monocromáticas horizontales (Sin pila de cajas) */}
-                                                                <div className="flex flex-wrap items-center justify-center gap-1">
+                                                                <div className="grid grid-cols-2 gap-1 w-full max-w-[152px]">
                                                                     <button
                                                                         type="button"
                                                                         onClick={() =>
@@ -2040,7 +2053,7 @@ export default function InventoryPage() {
                                                                                 variantId: item.variantId ? String(item.variantId) : null
                                                                             })
                                                                         }
-                                                                        className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.isBelowCost
+                                                                        className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${item.isBelowCost
                                                                             ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                                                                             : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100'
                                                                             }`}
@@ -2053,7 +2066,7 @@ export default function InventoryPage() {
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => setVisibilityModalTarget(item)}
-                                                                        className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.status === 'draft'
+                                                                        className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${item.status === 'draft'
                                                                             ? 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200/70'
                                                                             : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100'
                                                                             }`}
@@ -2070,7 +2083,7 @@ export default function InventoryPage() {
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => toggleTaxExempt(item.productId, item.isTaxExempt)}
-                                                                            className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.isTaxExempt
+                                                                            className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${item.isTaxExempt
                                                                                 ? 'text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100'
                                                                                 : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100'
                                                                                 }`}
@@ -2085,7 +2098,7 @@ export default function InventoryPage() {
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => toggleRequiresShipping(item.productId, item.requiresShipping)}
-                                                                            className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${item.requiresShipping
+                                                                            className={`h-6 px-2 rounded-full text-[10px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${item.requiresShipping
                                                                                 ? 'text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100'
                                                                                 : 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200/70'
                                                                                 }`}
@@ -2101,7 +2114,6 @@ export default function InventoryPage() {
                                                                 </div>
                                                             </div>
                                                         </td>
-
                                                         {/* 4. DESTACADO */}
                                                         <td className="px-3 py-4 align-middle text-center">
                                                             <button
@@ -2117,56 +2129,23 @@ export default function InventoryPage() {
                                                             </button>
                                                         </td>
 
-                                                        {/* 5. ESTADO SOBRIO + ACCIONES GHOST */}
-                                                        <td className="px-5 py-4 md:px-6 text-right align-middle">
-                                                            <div className="flex justify-end items-center gap-2.5">
-                                                                <div className={`inline-flex items-center gap-1.5 text-[11px] shrink-0 ${statusTextClass}`}>
+                                                      {/* 5. ESTADO COMPLETO (Palabra visible siempre en móvil y desktop) */}
+                                                        <td className="px-4 py-3.5 md:px-6 md:py-4 text-right align-middle whitespace-nowrap">
+                                                            <div className="flex justify-end items-center gap-2">
+                                                                <div className={`inline-flex items-center gap-1.5 text-[11px] shrink-0 whitespace-nowrap ${statusTextClass}`}>
                                                                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot}`} />
-                                                                    <span className="hidden sm:inline">{statusText}</span>
+                                                                    <span>{statusText}</span>
                                                                 </div>
 
-                                                                <div className="flex items-center gap-1 shrink-0">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            const isGenericColor = !item.color || ['talla', 'tallas', 'medida', 'medidas', 'único', 'unico', 'estándar', 'estandar'].includes(item.color.trim().toLowerCase())
-                                                                            const isGenericSize = !item.size || ['única', 'unica', 'u'].includes(item.size.trim().toLowerCase())
-                                                                            const cleanVar = !item.variantId
-                                                                                ? null
-                                                                                : [
-                                                                                    !isGenericColor ? item.color : null,
-                                                                                    !isGenericSize ? `Talla ${item.size}` : null
-                                                                                ].filter(Boolean).join(' · ') || null
-
-                                                                            setShareModalTarget({
-                                                                                productId: String(item.productId),
-                                                                                name: item.name,
-                                                                                image: item.image,
-                                                                                listPrice: item.listPrice,
-                                                                                cashPrice: item.cashPrice,
-                                                                                compareAtPrice: item.compareAtPrice,
-                                                                                status: item.status,
-                                                                                stock: item.stock,
-                                                                                variantLabel: cleanVar
-                                                                            })
-                                                                        }}
-                                                                        className="w-8 h-8 rounded-full text-neutral-400 hover:text-neutral-950 hover:bg-neutral-100 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
-                                                                        title="Compartir enlace o ficha de este producto"
-                                                                        aria-label={`Compartir ${item.name}`}
-                                                                    >
-                                                                        <Share2 size={14} strokeWidth={1.75} />
-                                                                    </button>
-
-                                                                    <Link
-                                                                        href={`/admin/product/edit/${item.productId}`}
-                                                                        prefetch={false}
-                                                                        onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
-                                                                        className="hidden md:flex w-8 h-8 rounded-full text-neutral-400 hover:text-neutral-950 hover:bg-neutral-100 items-center justify-center transition-colors"
-                                                                        title="Editar producto completo"
-                                                                    >
-                                                                        <ArrowUpRight size={15} strokeWidth={1.75} />
-                                                                    </Link>
-                                                                </div>
+                                                                <Link
+                                                                    href={`/admin/product/edit/${item.productId}`}
+                                                                    prefetch={false}
+                                                                    onClick={() => recordInventoryReturnPoint(item.productId, item.rowId)}
+                                                                    className="hidden md:flex w-8 h-8 rounded-full text-neutral-400 hover:text-neutral-950 hover:bg-neutral-100 items-center justify-center transition-colors shrink-0"
+                                                                    title="Editar producto completo"
+                                                                >
+                                                                    <ArrowUpRight size={15} strokeWidth={1.75} />
+                                                                </Link>
                                                             </div>
                                                         </td>
                                                     </tr>
