@@ -24,31 +24,30 @@ const SORT_OPTIONS: { value: SortOptionValue; label: string; shortLabel: string 
     { value: 'price_desc', label: 'Precio: mayor a menor', shortLabel: 'Mayor precio' },
 ]
 
-export default function CatalogToolbar({
-    selectedCategory,
-    totalCount,
+interface CatalogSortDropdownProps {
+    sortBy: SortOptionValue
+    onSortChange: (value: SortOptionValue) => void
+    cardStyle?: string
+    templateId?: string
+}
+
+export function CatalogSortDropdown({
     sortBy,
     onSortChange,
-    onResetCategory,
-    isBoutiqueMode = false,
     cardStyle = 'standard',
     templateId = 'classic',
-    customTitle = null,
-}: CatalogToolbarProps) {
+}: CatalogSortDropdownProps) {
     const [isOpen, setIsOpen] = useState(false)
     const dropdownRef = useRef<HTMLDivElement>(null)
 
     const activeOption = SORT_OPTIONS.find((o) => o.value === sortBy) || SORT_OPTIONS[0]
-    const isAllCategories = selectedCategory === 'Todos'
     const isSortedByPrice = sortBy !== 'featured'
 
-    // Arquetipos de plantilla
     const isIndustrial = templateId === 'hardware_dense' || cardStyle === 'dense_hardware'
     const isLuxury = templateId === 'minimal_luxury' || cardStyle === 'editorial'
     const isBrutalist = templateId === 'streetwear_bold' || cardStyle === 'brutalist'
     const isTechBento = templateId === 'modular_tech' || cardStyle === 'modular_tech'
 
-    // Cierre automático al hacer clic fuera o presionar Escape
     useEffect(() => {
         if (!isOpen) return
         const handleClickOutside = (e: MouseEvent | TouchEvent) => {
@@ -68,6 +67,134 @@ export default function CatalogToolbar({
             document.removeEventListener('keydown', handleKeyDown)
         }
     }, [isOpen])
+
+    return (
+        <div ref={dropdownRef} className="relative shrink-0 z-30">
+            <button
+                type="button"
+                onClick={() => setIsOpen((prev) => !prev)}
+                aria-expanded={isOpen}
+                aria-haspopup="listbox"
+                className={`group flex items-center justify-between gap-2 min-h-[40px] px-3.5 md:px-4 transition-all duration-200 select-none cursor-pointer active:scale-[0.98] ${
+                    isBrutalist
+                        ? 'rounded-none border-2 border-[var(--store-text-main)] bg-[var(--store-surface)] font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--store-text-main)]'
+                        : isIndustrial
+                          ? 'rounded-none border border-[var(--store-border)] hover:border-[var(--store-text-main)] bg-[var(--store-surface)] font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--store-text-main)]'
+                          : isLuxury
+                            ? 'rounded-none border border-[var(--store-border)] hover:border-[var(--store-text-main)] bg-[var(--store-surface)] text-[11px] font-sans font-medium uppercase tracking-[0.14em] text-[var(--store-text-main)]'
+                            : isTechBento
+                              ? 'rounded-xl border border-[var(--store-border)] hover:border-[var(--store-text-main)]/50 bg-[var(--store-surface)] text-xs font-medium text-[var(--store-text-main)]'
+                              : 'rounded-[var(--radius-btn)] border border-[var(--store-border)] hover:border-[var(--store-text-main)]/40 bg-[var(--store-surface)] text-xs font-medium text-[var(--store-text-main)]'
+                } ${isSortedByPrice || isOpen ? 'border-[var(--store-text-main)]' : ''}`}
+            >
+                <ArrowUpDown
+                    size={13}
+                    strokeWidth={2}
+                    className={`shrink-0 transition-colors ${
+                        isSortedByPrice
+                            ? 'text-[var(--store-text-main)]'
+                            : 'text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)]'
+                    }`}
+                />
+
+                <span className="hidden md:inline text-[var(--store-surface-text)] font-normal">
+                    Ordenar:
+                </span>
+
+                <span className="font-semibold text-[var(--store-text-main)] whitespace-nowrap">
+                    <span className="md:hidden">{activeOption.shortLabel}</span>
+                    <span className="hidden md:inline">{activeOption.label}</span>
+                </span>
+
+                <ChevronDown
+                    size={14}
+                    strokeWidth={2}
+                    className={`shrink-0 text-[var(--store-surface-text)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        isOpen ? 'rotate-180 text-[var(--store-text-main)]' : ''
+                    }`}
+                />
+            </button>
+
+            <AnimatePresence>
+                {isOpen && (
+                    <motion.div
+                        role="listbox"
+                        initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className={`absolute right-0 mt-2 w-56 origin-top-right overflow-hidden bg-[var(--store-surface)] ${
+                            isBrutalist
+                                ? 'rounded-none border-2 border-[var(--store-text-main)] p-1 shadow-[6px_6px_0px_rgba(0,0,0,0.85)]'
+                                : isIndustrial
+                                  ? 'rounded-none border border-[var(--store-text-main)]/40 p-1 shadow-[0_12px_30px_rgba(0,0,0,0.24)]'
+                                  : isLuxury
+                                    ? 'rounded-none border border-[var(--store-border)] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.12)]'
+                                    : 'rounded-2xl border border-[var(--store-border)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.12)]'
+                        }`}
+                    >
+                        <div className="px-3 py-1.5 border-b border-[var(--store-border)]/40 mb-1">
+                            <span className="text-[9px] font-mono font-bold uppercase tracking-[0.15em] text-[var(--store-surface-text)]">
+                                Ordenar catálogo
+                            </span>
+                        </div>
+
+                        <div className="flex flex-col gap-0.5">
+                            {SORT_OPTIONS.map((option) => {
+                                const isSelected = sortBy === option.value
+                                return (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isSelected}
+                                        onClick={() => {
+                                            onSortChange(option.value)
+                                            setIsOpen(false)
+                                        }}
+                                        className={`w-full min-h-[38px] px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                            isBrutalist || isIndustrial
+                                                ? 'rounded-none font-mono text-[11px] uppercase tracking-wider'
+                                                : isLuxury
+                                                  ? 'rounded-none font-sans text-xs tracking-wide'
+                                                  : 'rounded-xl text-xs'
+                                        } ${
+                                            isSelected
+                                                ? 'bg-[var(--store-primary)] text-[var(--store-primary-text)] font-semibold'
+                                                : 'text-[var(--store-text-main)] hover:bg-[var(--store-bg)] font-normal'
+                                        }`}
+                                    >
+                                        <span>{option.label}</span>
+                                        {isSelected && (
+                                            <Check size={14} strokeWidth={2.2} className="shrink-0" />
+                                        )}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    )
+}
+
+export default function CatalogToolbar({
+    selectedCategory,
+    totalCount,
+    sortBy,
+    onSortChange,
+    onResetCategory,
+    isBoutiqueMode = false,
+    cardStyle = 'standard',
+    templateId = 'classic',
+    customTitle = null,
+}: CatalogToolbarProps) {
+    const isAllCategories = selectedCategory === 'Todos'
+    const isIndustrial = templateId === 'hardware_dense' || cardStyle === 'dense_hardware'
+    const isLuxury = templateId === 'minimal_luxury' || cardStyle === 'editorial'
+    const isBrutalist = templateId === 'streetwear_bold' || cardStyle === 'brutalist'
+    const isTechBento = templateId === 'modular_tech' || cardStyle === 'modular_tech'
 
    // Título agnóstico y editorial (Funciona en cualquier industria sin sesgo de nicho)
    const sectionTitle = isAllCategories
@@ -138,125 +265,13 @@ export default function CatalogToolbar({
             {/* ========================================================= */}
             {/* LADO DERECHO: COMPONENTE DESPLEGABLE PERSONALIZADO        */}
             {/* ========================================================= */}
-            {totalCount > 1 && (
-                <div ref={dropdownRef} className="relative shrink-0 z-30">
-                    {/* Gatillo Táctil Polimórfico */}
-                    <button
-                        type="button"
-                        onClick={() => setIsOpen((prev) => !prev)}
-                        aria-expanded={isOpen}
-                        aria-haspopup="listbox"
-                        className={`group flex items-center justify-between gap-2 min-h-[40px] px-3.5 md:px-4 transition-all duration-200 select-none cursor-pointer active:scale-[0.98] ${
-                            isBrutalist
-                                ? 'rounded-none border-2 border-[var(--store-text-main)] bg-[var(--store-surface)] font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--store-text-main)]'
-                                : isIndustrial
-                                  ? 'rounded-none border border-[var(--store-border)] hover:border-[var(--store-text-main)] bg-[var(--store-surface)] font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--store-text-main)]'
-                                  : isLuxury
-                                    ? 'rounded-none border border-[var(--store-border)] hover:border-[var(--store-text-main)] bg-[var(--store-surface)] text-[11px] font-sans font-medium uppercase tracking-[0.14em] text-[var(--store-text-main)]'
-                                    : isTechBento
-                                      ? 'rounded-xl border border-[var(--store-border)] hover:border-[var(--store-text-main)]/50 bg-[var(--store-surface)] text-xs font-medium text-[var(--store-text-main)]'
-                                      : 'rounded-[var(--radius-btn)] border border-[var(--store-border)] hover:border-[var(--store-text-main)]/40 bg-[var(--store-surface)] text-xs font-medium text-[var(--store-text-main)]'
-                        } ${
-                            isSortedByPrice || isOpen
-                                ? 'border-[var(--store-text-main)]'
-                                : ''
-                        }`}
-                    >
-                        <ArrowUpDown
-                            size={13}
-                            strokeWidth={2}
-                            className={`shrink-0 transition-colors ${
-                                isSortedByPrice
-                                    ? 'text-[var(--store-text-main)]'
-                                    : 'text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)]'
-                            }`}
-                        />
-
-                        {/* En Desktop muestra prefijo "Ordenar:" para máxima visibilidad; en Mobile muestra la opción directa sin truncar */}
-                        <span className="hidden md:inline text-[var(--store-surface-text)] font-normal">
-                            Ordenar:
-                        </span>
-
-                        <span className="font-semibold text-[var(--store-text-main)] whitespace-nowrap">
-                            <span className="md:hidden">{activeOption.shortLabel}</span>
-                            <span className="hidden md:inline">{activeOption.label}</span>
-                        </span>
-
-                        <ChevronDown
-                            size={14}
-                            strokeWidth={2}
-                            className={`shrink-0 text-[var(--store-surface-text)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                                isOpen ? 'rotate-180 text-[var(--store-text-main)]' : ''
-                            }`}
-                        />
-                    </button>
-
-                    {/* Menú Flotante Personalizado (Framer Motion 120fps) */}
-                    <AnimatePresence>
-                        {isOpen && (
-                            <motion.div
-                                role="listbox"
-                                initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                                className={`absolute right-0 mt-2 w-56 origin-top-right overflow-hidden bg-[var(--store-surface)] ${
-                                    isBrutalist
-                                        ? 'rounded-none border-2 border-[var(--store-text-main)] p-1 shadow-[6px_6px_0px_rgba(0,0,0,0.85)]'
-                                        : isIndustrial
-                                          ? 'rounded-none border border-[var(--store-text-main)]/40 p-1 shadow-[0_12px_30px_rgba(0,0,0,0.24)]'
-                                          : isLuxury
-                                            ? 'rounded-none border border-[var(--store-border)] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.12)]'
-                                            : 'rounded-2xl border border-[var(--store-border)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.12)]'
-                                }`}
-                            >
-                                <div className="px-3 py-1.5 border-b border-[var(--store-border)]/40 mb-1">
-                                    <span className="text-[9px] font-mono font-bold uppercase tracking-[0.15em] text-[var(--store-surface-text)]">
-                                        Ordenar catálogo
-                                    </span>
-                                </div>
-
-                                <div className="flex flex-col gap-0.5">
-                                    {SORT_OPTIONS.map((option) => {
-                                        const isSelected = sortBy === option.value
-                                        return (
-                                            <button
-                                                key={option.value}
-                                                type="button"
-                                                role="option"
-                                                aria-selected={isSelected}
-                                                onClick={() => {
-                                                    onSortChange(option.value)
-                                                    setIsOpen(false)
-                                                }}
-                                                className={`w-full min-h-[38px] px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                                    isBrutalist || isIndustrial
-                                                        ? 'rounded-none font-mono text-[11px] uppercase tracking-wider'
-                                                        : isLuxury
-                                                          ? 'rounded-none font-sans text-xs tracking-wide'
-                                                          : 'rounded-xl text-xs'
-                                                } ${
-                                                    isSelected
-                                                        ? 'bg-[var(--store-primary)] text-[var(--store-primary-text)] font-semibold'
-                                                        : 'text-[var(--store-text-main)] hover:bg-[var(--store-bg)] font-normal'
-                                                }`}
-                                            >
-                                                <span>{option.label}</span>
-                                                {isSelected && (
-                                                    <Check
-                                                        size={14}
-                                                        strokeWidth={2.2}
-                                                        className="shrink-0"
-                                                    />
-                                                )}
-                                            </button>
-                                        )
-                                    })}
-                                </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-                </div>
+         {totalCount > 1 && (
+                <CatalogSortDropdown
+                    sortBy={sortBy}
+                    onSortChange={onSortChange}
+                    cardStyle={cardStyle}
+                    templateId={templateId}
+                />
             )}
         </div>
     )

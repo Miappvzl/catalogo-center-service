@@ -2,8 +2,9 @@
 
 import React, { memo } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Check, ShoppingBag } from 'lucide-react'
+import { ArrowRight, Check, ShoppingBag, X } from 'lucide-react'
 import { formatUSD } from '@/utils/currency'
+import { CatalogSortDropdown, type SortOptionValue } from './CatalogToolBar'
 import type {
   CatalogMode,
   CartWholesaleSummary,
@@ -17,6 +18,13 @@ interface WholesalePortalBarProps {
   wholesaleCount: number
   summary: CartWholesaleSummary
   cardStyle?: string
+  templateId?: string
+  selectedCategory?: string
+  totalCount?: number
+  sortBy?: SortOptionValue
+  onSortChange?: (value: SortOptionValue) => void
+  onResetCategory?: () => void
+  showSort?: boolean
   onOpenBag?: () => void
 }
 
@@ -27,12 +35,20 @@ function WholesalePortalBarComponent({
   wholesaleCount,
   summary,
   cardStyle = 'standard',
+  templateId = 'classic',
+  selectedCategory = 'Todos',
+  totalCount = 0,
+  sortBy = 'featured',
+  onSortChange,
+  onResetCategory,
+  showSort = false,
   onOpenBag,
 }: WholesalePortalBarProps) {
   const isWholesale = catalogMode === 'wholesale'
   const isSharp = cardStyle === 'brutalist' || cardStyle === 'dense_hardware'
   const isEditorial = cardStyle === 'editorial'
   const isMono = cardStyle === 'brutalist' || cardStyle === 'dense_hardware'
+  const isAllCategories = selectedCategory === 'Todos'
 
   const ruleSummary = config.active
     ? config.requirement_type === 'min_amount_usd'
@@ -48,22 +64,29 @@ function WholesalePortalBarComponent({
   const missingLabel =
     summary.requirementType === 'min_amount_usd'
       ? `Faltan ${formatUSD(summary.missing)}`
-      : `Faltan ${summary.missing} ${summary.missing === 1 ? 'pieza' : 'piezas'}`
+      : `Faltan ${summary.missing}`
 
   const savingsAmount =
     summary.appliedSavingsListUsd > 0
       ? summary.appliedSavingsListUsd
       : summary.projectedSavingsListUsd
 
+  const headingTitle = isAllCategories
+    ? config.headline || 'Catálogo Mayorista'
+    : selectedCategory
+
+  const displayCount = isWholesale ? totalCount : wholesaleCount
+
   return (
     <div
-      className={`w-full mb-7 md:mb-9 ${
-        isWholesale ? 'pb-5 md:pb-6 border-b border-[var(--store-border)]/50' : 'pb-4 border-b border-[var(--store-border)]/35'
+      className={`w-full mb-6 md:mb-8 ${
+        isWholesale
+          ? isBrutalistBorder(cardStyle, templateId)
+          : 'pb-4 border-b border-[var(--store-border)]/35'
       }`}
     >
-      {/* Fila Principal: Segmented Control Escultórico + Señal Contextual */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-        {/* Tactile Mode Switcher (Framer Spring) */}
+      {/* FILA 1: Switcher Detal | Mayorista + Tracker de Meta (Sin textos duplicados) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="Modo de catálogo"
@@ -78,6 +101,9 @@ function WholesalePortalBarComponent({
             ]
           ).map((tab) => {
             const active = catalogMode === tab.id
+            // En Detal mostramos cuántos productos hay al mayor; en Mayorista el conteo ya vive junto al título
+            const showTabCount = tab.id === 'wholesale' && !isWholesale
+
             return (
               <button
                 key={tab.id}
@@ -104,12 +130,8 @@ function WholesalePortalBarComponent({
                 )}
                 <span className="relative z-10 flex items-center gap-2 whitespace-nowrap">
                   <span>{tab.label}</span>
-                  {tab.id === 'wholesale' && (
-                    <span
-                      className={`text-[10px] font-mono tabular-nums transition-opacity ${
-                        active ? 'opacity-80' : 'opacity-55'
-                      }`}
-                    >
+                  {showTabCount && (
+                    <span className="text-[10px] font-mono tabular-nums opacity-55">
                       {wholesaleCount}
                     </span>
                   )}
@@ -119,7 +141,7 @@ function WholesalePortalBarComponent({
           })}
         </div>
 
-        {/* Lado Derecho: Invitación discreta en Detal / Progreso vivo en Mayorista */}
+        {/* Derecha: Invitación en Detal / Progreso compacto con barra w-full en Mayorista */}
         {!isWholesale ? (
           <button
             type="button"
@@ -145,12 +167,12 @@ function WholesalePortalBarComponent({
             <button
               type="button"
               onClick={onOpenBag}
-              className={`group flex items-center justify-between sm:justify-end gap-3.5 px-4 py-2 border border-[var(--store-border)]/70 bg-[var(--store-surface)] hover:border-[var(--store-text-main)]/50 transition-all cursor-pointer ${
+              className={`group flex items-center justify-between gap-3.5 h-11 px-4 border border-[var(--store-border)]/70 bg-[var(--store-surface)] hover:border-[var(--store-text-main)]/45 transition-all cursor-pointer w-full sm:w-auto sm:min-w-[190px] ${
                 isSharp ? 'rounded-none' : 'rounded-full'
               }`}
             >
-              <div className="flex flex-col items-start sm:items-end min-w-0">
-                <div className="flex items-center gap-1.5 text-[11px] leading-none">
+              <div className="flex flex-col justify-center flex-1 min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] leading-none whitespace-nowrap">
                   {summary.isGlobalUnlocked ? (
                     <>
                       <Check
@@ -160,14 +182,14 @@ function WholesalePortalBarComponent({
                         className="shrink-0"
                       />
                       <span className="font-semibold text-[var(--store-text-main)]">
-                        Tarifa mayorista activa
+                        Tarifa activa
                       </span>
                       {savingsAmount > 0 && (
                         <span
                           style={{ color: 'var(--store-incentive)' }}
                           className="font-mono font-semibold tabular-nums"
                         >
-                          (-{formatUSD(savingsAmount)})
+                          -{formatUSD(savingsAmount)}
                         </span>
                       )}
                     </>
@@ -176,16 +198,20 @@ function WholesalePortalBarComponent({
                       <span className="font-mono font-semibold text-[var(--store-text-main)] tabular-nums">
                         {progressLabel}
                       </span>
-                      <span className="text-[var(--store-surface-text)]">·</span>
-                      <span className="text-[var(--store-surface-text)] truncate">
-                        {summary.current === 0 ? ruleSummary : missingLabel}
-                      </span>
+                      {summary.current > 0 && (
+                        <>
+                          <span className="text-[var(--store-surface-text)] opacity-50">·</span>
+                          <span className="text-[var(--store-surface-text)] tabular-nums">
+                            {missingLabel}
+                          </span>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
 
-                {/* Hairline Progress Bar */}
-                <div className="w-full sm:w-44 h-[2px] bg-[var(--store-border)]/60 rounded-full overflow-hidden mt-1.5">
+                {/* Barra w-full alineada milimétricamente con el ancho real del texto */}
+                <div className="w-full h-[2px] bg-[var(--store-border)]/60 rounded-full overflow-hidden mt-1.5">
                   <motion.div
                     initial={false}
                     animate={{ width: `${summary.progressPct}%` }}
@@ -201,7 +227,7 @@ function WholesalePortalBarComponent({
               </div>
 
               <ShoppingBag
-                size={14}
+                size={15}
                 strokeWidth={1.75}
                 className="text-[var(--store-surface-text)] group-hover:text-[var(--store-text-main)] transition-colors shrink-0"
               />
@@ -210,49 +236,98 @@ function WholesalePortalBarComponent({
         )}
       </div>
 
-      {/* Cinta Editorial Contextual al estar en Modo Mayorista */}
+      {/* FILA 2 (UNIFICADA): Título Único + Conteo + Condición + Ordenar en el mismo eje */}
       <AnimatePresence initial={false}>
         {isWholesale && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className="overflow-hidden"
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-visible"
           >
-            <div className="pt-5 flex flex-col md:flex-row md:items-end justify-between gap-2.5">
-              <div className="space-y-1 min-w-0">
-                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--store-surface-text)] block">
-                  Portal Mayorista · Precios Publicados
+            <div className="pt-6 md:pt-7 flex items-end justify-between gap-3">
+              {/* Izquierda: Kicker discreto + Título único + Condición única */}
+              <div className="min-w-0 flex-1 space-y-1">
+                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--store-surface-text)] block leading-none">
+                  {isAllCategories ? 'Precios publicados' : config.headline || 'Catálogo Mayorista'}
                 </span>
-                <h2
-                  className={`text-2xl md:text-[28px] leading-tight tracking-[-0.025em] text-[var(--store-text-main)] ${
-                    isEditorial
-                      ? 'font-heading font-normal'
-                      : isMono
-                        ? 'font-mono font-bold uppercase'
-                        : 'font-medium'
-                  }`}
-                >
-                  {config.headline || 'Catálogo Mayorista'}
-                </h2>
+
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <h2
+                    className={`text-xl sm:text-2xl md:text-[28px] leading-tight tracking-[-0.025em] text-[var(--store-text-main)] truncate ${
+                      isEditorial
+                        ? 'font-heading font-normal'
+                        : isMono
+                          ? 'font-mono font-bold uppercase'
+                          : 'font-semibold'
+                    }`}
+                  >
+                    {headingTitle}
+                  </h2>
+
+                  {displayCount > 0 && (
+                    <span
+                      className={`shrink-0 inline-flex items-center justify-center font-mono tabular-nums leading-none ${
+                        isMono
+                          ? 'text-[10px] font-bold px-2 py-1 bg-[var(--store-surface)] text-[var(--store-text-main)] border border-[var(--store-border)] rounded-none'
+                          : 'text-[11px] font-medium px-2.5 py-1 rounded-full bg-[var(--store-surface)] text-[var(--store-surface-text)] border border-[var(--store-border)]/60'
+                      }`}
+                    >
+                      {displayCount}
+                    </span>
+                  )}
+
+                  {!isAllCategories && onResetCategory && (
+                    <button
+                      type="button"
+                      onClick={onResetCategory}
+                      className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--store-surface-text)] hover:text-[var(--store-text-main)] transition-colors cursor-pointer"
+                    >
+                      <X size={12} strokeWidth={2.2} />
+                      <span className="hidden sm:inline underline underline-offset-4">Ver todo</span>
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-xs text-[var(--store-surface-text)] leading-snug pt-0.5">
+                  <span className="font-medium text-[var(--store-text-main)]/85">{ruleSummary}</span>
+                  {config.conditions_note && (
+                    <>
+                      <span className="opacity-35 mx-2">·</span>
+                      <span>{config.conditions_note}</span>
+                    </>
+                  )}
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--store-surface-text)] md:text-right">
-                <span className="font-medium text-[var(--store-text-main)]">{ruleSummary}</span>
-                {config.conditions_note && (
-                  <>
-                    <span className="opacity-35">·</span>
-                    <span className="leading-snug">{config.conditions_note}</span>
-                  </>
-                )}
-              </div>
+              {/* Derecha: Ordenamiento integrado en la misma línea base */}
+              {showSort && onSortChange && (
+                <div className="shrink-0 pb-0.5">
+                  <CatalogSortDropdown
+                    sortBy={sortBy}
+                    onSortChange={onSortChange}
+                    cardStyle={cardStyle}
+                    templateId={templateId}
+                  />
+                </div>
+              )}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
   )
+}
+
+function isBrutalistBorder(cardStyle: string, templateId: string) {
+  if (templateId === 'streetwear_bold' || cardStyle === 'brutalist') {
+    return 'pb-4 md:pb-5 border-b-2 border-[var(--store-border)]'
+  }
+  if (templateId === 'hardware_dense' || cardStyle === 'dense_hardware') {
+    return 'pb-4 md:pb-5 border-b border-[var(--store-border)]'
+  }
+  return 'pb-4 md:pb-5 border-b border-[var(--store-border)]/50'
 }
 
 export default memo(WholesalePortalBarComponent)

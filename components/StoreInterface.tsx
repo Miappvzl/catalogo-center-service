@@ -2067,8 +2067,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
         ? 'px-2 md:px-8'
         : 'px-4 md:px-8'
         }`}>
-        <>
-        {/* 🚀 PORTAL MAYORISTA: SELECTOR TÁCTIL DETAL | MAYORISTA + SHOWROOM BRIEFING */}
+        <>{/* 🚀 PORTAL MAYORISTA: SELECTOR + CABECERA UNIFICADA (Cero redundancia con CatalogToolbar) */}
           {canShowWholesalePortal && !selectedPromoData && !selectedCollectionData && !isBoutiqueMode && (
             <WholesalePortalBar
               catalogMode={effectiveCatalogMode}
@@ -2077,6 +2076,16 @@ export default function StoreInterface({ store: initialStore, products: initialP
               wholesaleCount={wholesaleEligibleCount}
               summary={liveWholesaleSummary}
               cardStyle={activeTheme.layout?.card_style || 'standard'}
+              templateId={activeTheme.template_id || 'classic'}
+              selectedCategory={selectedCategory}
+              totalCount={standardProducts.length}
+              sortBy={sortBy}
+              onSortChange={(val) => setSortBy(val)}
+              onResetCategory={() => {
+                setSelectedCategory('Todos');
+                setCurrentPage(1);
+              }}
+              showSort={standardProducts.length > 1 && debouncedSearch.trim() === ''}
               onOpenBag={() => document.dispatchEvent(new CustomEvent('toggleCartDrawer'))}
             />
           )}
@@ -2370,8 +2379,10 @@ export default function StoreInterface({ store: initialStore, products: initialP
             </div>
           )}
 
-          {/* 🚀 CABECERA EDITORIAL DEL CATÁLOGO + SELECTOR PERSONALIZADO POLIMÓRFICO */}
-          {standardProducts.length > 0 && debouncedSearch.trim() === '' && (
+        {/* 🚀 CABECERA EDITORIAL DEL CATÁLOGO (Se oculta en Mayorista porque ya vive integrada arriba) */}
+          {standardProducts.length > 0 &&
+            debouncedSearch.trim() === '' &&
+            !(canShowWholesalePortal && effectiveCatalogMode === 'wholesale' && !selectedPromoData && !selectedCollectionData && !isBoutiqueMode) && (
             <CatalogToolbar
               selectedCategory={selectedCategory}
               totalCount={standardProducts.length}
@@ -2384,7 +2395,7 @@ export default function StoreInterface({ store: initialStore, products: initialP
               isBoutiqueMode={isBoutiqueMode}
               cardStyle={activeTheme.layout?.card_style || 'standard'}
               templateId={activeTheme.template_id || 'classic'}
-              customTitle={effectiveCatalogMode === 'wholesale' ? wholesaleConfig.headline : null}
+              customTitle={null}
             />
           )}
 
