@@ -975,14 +975,16 @@ export default function OrdersPage() {
                                     <span>Panel</span>
                                 </Link>
 
-                                <span className="inline-flex items-center gap-2 text-xs font-mono text-neutral-400 tabular-nums">
-                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpiStats.pending > 0 ? 'bg-amber-500' : 'bg-emerald-600'}`} />
+                                <button
+                                    type="button"
+                                    onClick={() => setFilterStatus('all')}
+                                    className="inline-flex items-center gap-1.5 text-xs font-mono text-neutral-400 hover:text-neutral-950 transition-colors tabular-nums cursor-pointer"
+                                    title="Ver todos los pedidos"
+                                >
                                     <span>
-                                        {kpiStats.pending > 0
-                                            ? `${kpiStats.pending} por confirmar`
-                                            : 'Todo al día'}
+                                        Total: <strong className="font-medium text-neutral-600">{kpiStats.total}</strong> {kpiStats.total === 1 ? 'orden' : 'órdenes'}
                                     </span>
-                                </span>
+                                </button>
                             </div>
 
                             <h1 className="text-3xl sm:text-[34px] font-medium tracking-[-0.035em] text-neutral-950 leading-none">
@@ -1015,55 +1017,43 @@ export default function OrdersPage() {
                         </div>
                     </header>
 
-                    {/* 2. CINTA DE TELEMETRÍA ABIERTA (SIN CAJAS — LÍNEAS CAPILARES CLICKEABLES) */}
-                    <section className="grid grid-cols-2 md:grid-cols-3 border-y border-neutral-200/70 divide-y md:divide-y-0 md:divide-x divide-neutral-200/70">
+                   {/* 2. CINTA DE TELEMETRÍA ABIERTA (2 columnas simétricas, alineación top y baseline exacta) */}
+                    <section className="grid grid-cols-2 border-y border-neutral-200/70 divide-x divide-neutral-200/70">
                         <button
                             type="button"
                             onClick={() => setFilterStatus('pending')}
-                            className="py-5 pr-6 text-left group cursor-pointer"
+                            className="flex flex-col items-start justify-start py-4 sm:py-5 pr-4 sm:pr-6 text-left group cursor-pointer min-w-0"
                         >
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 leading-none truncate max-w-full">
                                 Por Confirmar
                             </span>
-                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums flex items-center gap-2 group-hover:translate-x-0.5 transition-transform">
-                                {kpiStats.pending > 0 && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
-                                <span>{kpiStats.pending}</span>
-                                <span className="text-xs font-normal text-neutral-400">
-                                    pendientes
+                            <div className="flex items-center gap-2 mt-2 leading-none">
+                                {kpiStats.pending > 0 && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                                )}
+                                <span className="text-2xl sm:text-[26px] font-medium tracking-[-0.025em] text-neutral-950 font-mono tabular-nums leading-none group-hover:translate-x-0.5 transition-transform">
+                                    {kpiStats.pending}
                                 </span>
-                            </p>
+                            </div>
+                            <span className="text-[11px] font-mono text-neutral-400 mt-1.5 leading-none truncate max-w-full">
+                                {kpiStats.pending === 1 ? 'pedido pendiente' : 'pendientes'}
+                            </span>
                         </button>
 
                         <button
                             type="button"
                             onClick={() => setFilterStatus('paid')}
-                            className="py-5 pl-4 md:px-6 text-left group cursor-pointer"
+                            className="flex flex-col items-start justify-start py-4 sm:py-5 pl-4 sm:pl-6 text-left group cursor-pointer min-w-0"
                         >
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
+                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 leading-none truncate max-w-full">
                                 Cobrado Hoy
                             </span>
-                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform truncate">
+                            <span className="text-2xl sm:text-[26px] font-medium tracking-[-0.025em] text-neutral-950 font-mono tabular-nums leading-none mt-2 group-hover:translate-x-0.5 transition-transform truncate max-w-full">
                                 {formatUSD(kpiStats.salesTodayUSD)}
-                            </p>
-                            <span className="text-[11px] font-mono text-neutral-400 tabular-nums block mt-0.5 truncate">
+                            </span>
+                            <span className="text-[11px] font-mono text-neutral-400 mt-1.5 leading-none tabular-nums truncate max-w-full">
                                 {formatVES(kpiStats.salesTodayBs)}
                             </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setFilterStatus('all')}
-                            className="col-span-2 md:col-span-1 py-5 md:pl-6 text-left group cursor-pointer"
-                        >
-                            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 block">
-                                Total Histórico
-                            </span>
-                            <p className="text-xl sm:text-2xl font-medium tracking-[-0.025em] text-neutral-950 mt-1.5 tabular-nums group-hover:translate-x-0.5 transition-transform">
-                                {kpiStats.total}
-                                <span className="text-xs font-normal text-neutral-400 ml-2">
-                                    órdenes
-                                </span>
-                            </p>
                         </button>
                     </section>
 
