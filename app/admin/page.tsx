@@ -920,7 +920,7 @@ export default async function AdminDashboard() {
             </div>
 
             <WelcomeModal storeName={store.name} />
-             <FiscalLaunchModal digitalInvoicingActive={store?.digital_invoicing_active} />
+          
              <WholesaleLaunchModal storeType={store?.store_type} storeSlug={store?.slug} />
 
         </div>
