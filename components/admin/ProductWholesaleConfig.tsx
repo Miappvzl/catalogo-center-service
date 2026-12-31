@@ -157,21 +157,14 @@ export default function ProductWholesaleConfig({
       ? Number((((basePrice - Number(unitCost)) / basePrice) * 100).toFixed(2))
       : 0
 
-  return (
-    <div className="bg-white p-6 border border-neutral-200/60 mb-4 rounded-[var(--radius-card)] w-full space-y-5">
-      {/* Encabezado */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <span className="text-[10px] font-mono font-medium uppercase tracking-widest text-neutral-400 block">
-            Canal B2B & Visibilidad
-          </span>
-          <h3 className="text-sm font-bold text-neutral-900 mt-0.5">
-            Catálogo Mayorista y Precios por Volumen
-          </h3>
-        </div>
-
-        {/* Selector de Visibilidad */}
-        <div className="inline-flex p-1 bg-neutral-100/80 border border-neutral-200/60 rounded-xl">
+ return (
+    <div className="w-full space-y-5">
+      {/* Selector de Visibilidad en Catálogo */}
+      <div className="space-y-2">
+        <label className="text-[11px] font-medium text-neutral-700 block">
+          ¿Dónde aparecerá este producto?
+        </label>
+        <div className="inline-flex p-1 bg-neutral-100/90 rounded-full w-full sm:w-auto">
           {VISIBILITY_OPTIONS.map((opt) => {
             const active = visibility === opt.value
             return (
@@ -179,10 +172,10 @@ export default function ProductWholesaleConfig({
                 key={opt.value}
                 type="button"
                 onClick={() => handleVisibilityChange(opt.value)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all duration-200 cursor-pointer ${
+                className={`flex-1 sm:flex-none h-8 px-4 rounded-full text-xs transition-all duration-200 cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-neutral-950 text-white shadow-xs'
-                    : 'text-neutral-500 hover:text-neutral-900'
+                    ? 'bg-neutral-950 text-white font-medium'
+                    : 'text-neutral-500 hover:text-neutral-950 font-normal'
                 }`}
               >
                 {opt.label}
@@ -193,19 +186,19 @@ export default function ProductWholesaleConfig({
       </div>
 
       {visibility === 'retail_only' ? (
-        <div className="p-3.5 rounded-xl bg-neutral-50/80 border border-neutral-200/60 text-xs text-neutral-500">
-          Este producto aparecerá únicamente en tu catálogo al detal y quedará excluido de las reglas y descuentos mayoristas.
-        </div>
+        <p className="text-xs text-neutral-500 leading-relaxed pt-1">
+          Este producto solo se mostrará en tu catálogo al detal y quedará excluido de las tarifas y descuentos mayoristas.
+        </p>
       ) : (
         <>
-          {/* Precio Fijo al Mayor (Surtido compatible) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+          {/* Precio Fijo al Mayor + Toggle Mínimo Individual */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
             <div>
-              <label className="text-[10px] font-mono font-medium text-neutral-400 uppercase tracking-widest block mb-1.5">
-                Precio Fijo al Mayor (USD) · Opcional
+              <label className="text-[11px] font-medium text-neutral-700 block mb-1.5">
+                Precio fijo al mayor (USD) <span className="text-neutral-400 font-normal">· Opcional</span>
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-sm font-bold">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">
                   $
                 </span>
                 <input
@@ -219,60 +212,63 @@ export default function ProductWholesaleConfig({
                   }
                   value={wholesalePriceInput}
                   onChange={(e) => handleFixedPriceChange(e.target.value)}
-                  className={`w-full bg-neutral-50 hover:bg-neutral-100/70 focus:bg-white border rounded-[var(--radius-btn)] pl-8 pr-4 py-3 text-sm font-bold outline-none transition-all tabular-nums font-mono ${
+                  className={`w-full h-10 bg-white border rounded-xl pl-7 pr-3.5 text-sm font-mono font-medium outline-none transition-colors tabular-nums ${
                     isBelowCost && fixedPriceUsd !== null
                       ? 'border-rose-300 text-rose-700 focus:border-rose-500 bg-rose-50/40'
-                      : 'border-neutral-200/60 text-neutral-900 focus:border-neutral-900'
+                      : 'border-neutral-200/90 hover:border-neutral-300 text-neutral-950 focus:border-neutral-950'
                   }`}
                 />
               </div>
-              <p className="text-[11px] text-neutral-400 mt-1.5 leading-relaxed">
-                Fija un precio exacto al mayor (participa en el surtido global de tu tienda). Si lo dejas vacío, aplica tu % mayorista.
+              <p className="text-[11px] text-neutral-400 mt-1.5 leading-snug">
+                Si lo dejas vacío, heredará tu descuento mayorista global.
               </p>
             </div>
 
-            {/* Toggle Regla de Mínimo Individual */}
-            <div className="p-4 rounded-xl bg-neutral-50/60 border border-neutral-200/60 flex items-center justify-between gap-3">
-              <div>
-                <h4 className="text-xs font-bold text-neutral-900">Mínimo Individual Propio</h4>
-                <p className="text-[11px] text-neutral-500 mt-0.5 leading-snug">
-                  Actívalo solo si este producto exige su propia cantidad mínima aparte del surtido global.
+            <div
+              onClick={handleToggleIndividual}
+              className="p-3.5 rounded-2xl bg-white border border-neutral-200/80 flex items-center justify-between gap-3 cursor-pointer hover:border-neutral-300 transition-colors"
+            >
+              <div className="min-w-0">
+                <h4 className="text-xs font-medium text-neutral-950">Mínimo individual propio</h4>
+                <p className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
+                  Actívalo solo si exige su propia cantidad mínima aparte del surtido.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={handleToggleIndividual}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  isActive ? 'bg-neutral-950' : 'bg-neutral-200'
+                role="switch"
+                aria-checked={isActive}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleToggleIndividual()
+                }}
+                className={`w-10 h-5.5 rounded-full flex items-center px-0.5 shrink-0 transition-colors duration-200 cursor-pointer ${
+                  isActive ? 'bg-neutral-950 justify-end' : 'bg-neutral-200/90 justify-start'
                 }`}
               >
-                <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    isActive ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
+                <span className="w-4.5 h-4.5 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.12)]" />
               </button>
             </div>
           </div>
 
           {/* Controles de Regla Individual */}
           {isActive && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 animate-in fade-in slide-in-from-top-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div>
-                <label className="text-[10px] font-mono font-medium text-neutral-400 uppercase tracking-widest block mb-1.5">
-                  Cantidad Mínima (Este Producto)
+                <label className="text-[11px] font-medium text-neutral-700 block mb-1.5">
+                  Cantidad mínima (este producto)
                 </label>
                 <input
                   type="number"
                   min="2"
                   value={minQty}
                   onChange={(e) => handleUpdateIndividual('minQty', parseInt(e.target.value, 10))}
-                  className="w-full bg-neutral-50 hover:bg-neutral-100/70 focus:bg-white border border-neutral-200/60 focus:border-neutral-900 rounded-[var(--radius-btn)] px-4 py-3 text-sm font-bold text-neutral-900 outline-none transition-all font-mono"
+                  className="w-full h-10 bg-white border border-neutral-200/90 focus:border-neutral-950 rounded-xl px-3.5 text-sm font-mono font-medium text-neutral-950 outline-none transition-colors tabular-nums"
                 />
               </div>
               <div>
-                <label className="text-[10px] font-mono font-medium text-neutral-400 uppercase tracking-widest block mb-1.5">
-                  % Descuento {fixedPriceUsd !== null ? '(Reemplazado por Precio Fijo)' : ''}
+                <label className="text-[11px] font-medium text-neutral-700 block mb-1.5">
+                  % Descuento {fixedPriceUsd !== null ? '(reemplazado por precio fijo)' : ''}
                 </label>
                 <div className="relative">
                   <input
@@ -283,13 +279,13 @@ export default function ProductWholesaleConfig({
                     disabled={fixedPriceUsd !== null}
                     value={discountPct}
                     onChange={(e) => handleUpdateIndividual('discountPct', parseFloat(e.target.value))}
-                    className={`w-full bg-neutral-50 hover:bg-neutral-100/70 focus:bg-white border rounded-[var(--radius-btn)] pl-4 pr-8 py-3 text-sm font-bold outline-none transition-all tabular-nums font-mono disabled:opacity-45 disabled:cursor-not-allowed ${
+                    className={`w-full h-10 bg-white border rounded-xl pl-3.5 pr-8 text-sm font-mono font-medium outline-none transition-colors tabular-nums disabled:opacity-45 disabled:bg-neutral-100 disabled:cursor-not-allowed ${
                       isBelowCost && fixedPriceUsd === null
                         ? 'border-rose-300 text-rose-700 focus:border-rose-500 bg-rose-50/40'
-                        : 'border-neutral-200/60 text-neutral-900 focus:border-neutral-900'
+                        : 'border-neutral-200/90 text-neutral-950 focus:border-neutral-950'
                     }`}
                   />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-neutral-400 font-bold font-mono">
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 font-mono text-xs">
                     %
                   </span>
                 </div>
@@ -297,41 +293,39 @@ export default function ProductWholesaleConfig({
             </div>
           )}
 
-          {/* Telemetría Mayorista en Vivo */}
+          {/* Telemetría Mayorista Viva (Sobria y Abierta) */}
           {effectiveWholesalePrice > 0 && (
             <div
-              className={`p-3.5 rounded-xl border transition-colors ${
+              className={`p-3.5 rounded-2xl border transition-colors ${
                 isBelowCost
-                  ? 'bg-rose-50/80 border-rose-200/80 text-rose-950'
-                  : 'bg-neutral-50/80 border-neutral-200/60 text-neutral-800'
+                  ? 'bg-rose-50/60 border-rose-200/80 text-rose-900'
+                  : 'bg-white border-neutral-200/80 text-neutral-800'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-neutral-500">
-                    {effectiveSourceLabel}:
-                  </span>
-                  <span className="text-xs font-mono font-black text-neutral-950">
+                <div className="flex items-center gap-2 flex-wrap text-xs">
+                  <span className="text-neutral-500">{effectiveSourceLabel}:</span>
+                  <span className="font-mono font-medium text-neutral-950 tabular-nums">
                     ${effectiveWholesalePrice.toFixed(2)}
                   </span>
                   {impliedDiscountPct > 0 && (
-                    <span className="text-[10px] font-mono font-semibold text-neutral-500">
-                      (-{impliedDiscountPct}% vs detal)
+                    <span className="text-[11px] font-mono text-neutral-400">
+                      (-{impliedDiscountPct}%)
                     </span>
                   )}
                   {hasValidCost && wholesaleUnitProfit !== null && (
                     <span
-                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                      className={`text-[11px] font-mono tabular-nums ${
                         isBelowCost
-                          ? 'bg-rose-100/90 text-rose-800 border-rose-300'
+                          ? 'text-rose-600 font-medium'
                           : wholesaleMarginPct !== null && wholesaleMarginPct < 10
-                            ? 'bg-amber-50 text-amber-800 border-amber-200'
-                            : 'bg-emerald-50 text-emerald-800 border-emerald-200/70'
+                            ? 'text-amber-700'
+                            : 'text-neutral-600'
                       }`}
                     >
-                      {isBelowCost
-                        ? `Pérdida: -$${Math.abs(wholesaleUnitProfit).toFixed(2)}/und`
-                        : `Ganancia: +$${wholesaleUnitProfit.toFixed(2)}/und (${wholesaleMarginPct}%)`}
+                      · {isBelowCost
+                        ? `Pérdida -$${Math.abs(wholesaleUnitProfit).toFixed(2)}/und`
+                        : `+$${wholesaleUnitProfit.toFixed(2)}/und (${wholesaleMarginPct}%)`}
                     </span>
                   )}
                 </div>
@@ -346,18 +340,18 @@ export default function ProductWholesaleConfig({
                         handleUpdateIndividual('discountPct', maxSafeDiscountPct)
                       }
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-black text-white text-[10px] font-mono font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+                    className="h-7 px-3 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-medium transition-all active:scale-95 cursor-pointer"
                   >
                     {fixedPriceUsd !== null
-                      ? `Ajustar a $${Number(unitCost).toFixed(2)} (Equilibrio)`
-                      : `Topar en ${maxSafeDiscountPct}% (Equilibrio)`}
+                      ? `Ajustar a $${Number(unitCost).toFixed(2)}`
+                      : `Topar en ${maxSafeDiscountPct}%`}
                   </button>
                 )}
               </div>
 
               {isBelowCost && (
-                <p className="text-[11px] font-medium text-rose-800 mt-2 leading-relaxed">
-                  🚨 <b>Alerta de Pérdida al Mayor:</b> El precio mayorista (${effectiveWholesalePrice.toFixed(2)}) cae por debajo de tu costo guardado (${Number(unitCost).toFixed(2)}).
+                <p className="text-[11px] text-rose-800 mt-2 leading-relaxed">
+                  El precio al mayor (${effectiveWholesalePrice.toFixed(2)}) está por debajo de tu costo guardado (${Number(unitCost).toFixed(2)}).
                 </p>
               )}
             </div>
